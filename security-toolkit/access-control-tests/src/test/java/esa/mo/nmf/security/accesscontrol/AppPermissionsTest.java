@@ -105,14 +105,6 @@ public class AppPermissionsTest {
         for (Map.Entry<String, String> call : expected.entrySet()) {
             String actual = valueOf(report, call.getKey());
             boolean ok = actual.startsWith(call.getValue());
-            if (!ok && call.getKey().startsWith("Publish.")) {
-                // MO 15.0 does not return the broker's refusal to the publisher, which then gets
-                // no answer (fixed in MO 15.1, mo-services-java d9288f17). Until the NMF moves to
-                // 15.1, no answer counts as refused, provided the event was not delivered.
-                // TODO: remove this once the parent is MO 15.1.
-                ok = actual.contains("no answer within")
-                        && "NO".equals(valueOf(report, call.getKey() + ".delivered"));
-            }
             // A refused permission tells the App's developer what is missing and where to declare it
             if (ok && REFUSED.equals(call.getValue()) && call.getKey().startsWith("Supervisor.")
                     && !call.getKey().startsWith("Supervisor.GroundCredential")) {
