@@ -1218,21 +1218,23 @@ It is skipped where bubblewrap is not available.
 | Package | `int.esa.nmf.core:nmf-services-impl` |
 | Affected versions | >= 5.0, < 6.0 |
 | Fixed in | 6.0 |
-| Reported | The resource limits, Mari ([mpiirstatebuilding](https://github.com/mpiirstatebuilding)), reported privately; the NMF root, found by the NMF maintainers while reviewing that report |
-| Severity | High (under docker-containers isolation, an App can change the software of the Supervisor and of the other Apps) |
+| Reported | The resource limits, Mari ([mpiirstatebuilding](https://github.com/mpiirstatebuilding)), reported privately; the NMF root, found by the NMF maintainers while reviewing that report; the bootloader configuration, reported through Intigriti |
+| Severity | High (under docker-containers isolation, an App can change the software of the Supervisor and of the other Apps, and turn App isolation off) |
 | Weaknesses | CWE-732: Incorrect Permission Assignment for Critical Resource; CWE-250: Execution with Unnecessary Privileges; CWE-770: Allocation of Resources Without Limits or Throttling |
 
 #### Impact
 
 Under docker-containers isolation, the Supervisor starts each App in a container of its own.
 
-The container mounts the whole NMF root read-write, with only the `bootloader` directory hidden,
+The container mounts the whole NMF root read-write, the `bootloader` directory included,
 and runs as the default user of its image, which is root for the default image.
 The App can therefore change any file of the NMF root:
-the software of the Supervisor in `jars-nmf`, the other Apps, the packages and the receipts,
-and it can create files there that belong to root.
+the software of the Supervisor in `jars-nmf`, the other Apps, the packages, the receipts
+and the bootloader configuration, and it can create files there that belong to root.
 The Supervisor runs the software in `jars-nmf` when it next starts,
 so a change to it gives the App's code the privileges of the Supervisor.
+The bootloader passes the `apps-isolation` setting of `bootloader/config.properties` to the Supervisor when it next starts,
+so an App that sets it to `none` turns App isolation off for every App.
 The App can also read the files of the other Apps and their logs.
 
 The container sets no limit on the number of processes, the memory or the processor time of the App,
@@ -1252,7 +1254,7 @@ The container now runs as the Supervisor's own user and mounts only what the App
 * `--user <uid>:<gid>` of the Supervisor's user, so the App never runs as root, and a file it writes belongs to that user, as under the other modes.
 * Read-only, the `jars-nmf`, `jars-shared-libraries` and `java` directories of the NMF, which the start script uses.
   Read-write, the App's own directory, its logs and its storage.
-  The whole NMF root is no longer mounted, so the App cannot change the Supervisor's software, the other Apps, the packages or the receipts.
+  The whole NMF root is no longer mounted, so the App cannot change the Supervisor's software, the other Apps, the packages, the receipts or the bootloader configuration.
 * `--cap-drop ALL` and `--security-opt no-new-privileges`, so the App has no Linux capability and cannot gain one.
 
 The container is also given resource caps, so that one App cannot starve the others:
@@ -1266,8 +1268,8 @@ The container is also given resource caps, so that one App cannot starve the oth
 [1] Container: `AppsLauncherManagerDocker.assembleCommand` in `nmf-services-impl` (`nmf-core` in 6.0).
 
 [2] Regression test: `Nmf2026015Test` (`security-toolkit/vulnerability-tests`),
-which starts a real container through the launcher, on an NMF root that holds another App and a Supervisor jar,
-and checks that the App is not root, cannot change the Supervisor's jar or the other App, and cannot read the other App,
+which starts a real container through the launcher, on an NMF root that holds another App, a Supervisor jar and a bootloader configuration,
+and checks that the App is not root, cannot change the Supervisor's jar, the other App or the bootloader configuration, and cannot read the other App or the bootloader configuration,
 and that the container is given the process and memory caps; it fails on the earlier code.
 It is skipped where Docker or the image is not available.
 `AppsLauncherManagerDockerTest` and `AppSandboxSecretsTest` (`nmf-core`) check the command and that an App in a container reads only its own credential.
