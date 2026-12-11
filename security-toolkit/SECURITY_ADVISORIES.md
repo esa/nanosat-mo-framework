@@ -751,8 +751,9 @@ and checks that no marker appears; it fails on the earlier code.
 | Package | `int.esa.nmf.core:nmf-services-impl`, `int.esa.nmf.core:nmf-composites` |
 | Affected versions | >= 2.0.0, < 6.0 |
 | Fixed in | 6.0 |
-| Reported | — |
+| Reported | [kemrec](https://github.com/kemrec), through Intigriti |
 | Severity | Critical (any party that can reach the Supervisor runs shell commands as the Supervisor's user, without credentials) |
+| CVSS | 9.8, `CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` |
 | Weaknesses | CWE-306: Missing Authentication for Critical Function; CWE-862: Missing Authorization |
 
 #### Impact
