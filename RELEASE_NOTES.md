@@ -21,6 +21,7 @@ The different versions and respective updates are the following:
 * Fixes the Geofence of the Raspberry Pi mission
 * Removes the Facebook ground example
 * Adds additional errors that say why a request was refused: App Not Running, Package Installed, Package Not Installed, Integrity Check Failed, Checksum Mismatch and Permissions Not Acknowledged in Software Management, and Execution Failed in Platform
+* Adds the grayscale picture formats GRAY8, BMPGRAY, PNGGRAY and JPGGRAY to the Camera service, supported by the Orekit simulator and the CLI
 * Renumbers the COM errors Invalid Argument and Duplicate to 100 and 101: as 1 and 2 they had the numbers of the MC, SM and Platform errors, so a consumer could receive the wrong error, such as Read Only for an Invalid Argument
 
 ### Version 5.1 (25 September 2026)

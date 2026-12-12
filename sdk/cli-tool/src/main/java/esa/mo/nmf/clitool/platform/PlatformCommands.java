@@ -58,6 +58,29 @@ public class PlatformCommands {
     }
 
     /**
+     * Returns the file extension of a picture in the given format: the grayscale
+     * file formats keep the extension of their file type, and a grayscale raw
+     * stream is saved as a .gray file.
+     *
+     * @param format the picture format.
+     * @return the file extension, without the dot.
+     */
+    static String fileExtension(final PictureFormat format) {
+        switch (format.getValue()) {
+            case PictureFormat.GRAY8_VALUE:
+                return "gray";
+            case PictureFormat.BMPGRAY_VALUE:
+                return "bmp";
+            case PictureFormat.PNGGRAY_VALUE:
+                return "png";
+            case PictureFormat.JPGGRAY_VALUE:
+                return "jpg";
+            default:
+                return format.toString().toLowerCase();
+        }
+    }
+
+    /**
      * Implements the {@code camera take-picture} CLI command.
      */
     public static class TakePicture extends BaseCommand {
@@ -114,7 +137,7 @@ public class PlatformCommands {
             } catch (RuntimeException e) {
                 // The generated fromString throws a RuntimeException for an unknown name
                 System.out.println("Unknown picture format: " + format
-                        + ". Choose from: RAW, RGB24, BMP, PNG, JPG");
+                        + ". Choose from: RAW, RGB24, BMP, PNG, JPG, GRAY8, BMPGRAY, PNGGRAY, JPGGRAY");
                 return;
             }
             CameraSettings settings;
@@ -148,7 +171,7 @@ public class PlatformCommands {
                 return;
             }
 
-            final String finalFormat = format;
+            final String extension = fileExtension(pictureFormat);
             final String finalFilename = filename;
 
             final Object lock = new Object();
@@ -159,7 +182,7 @@ public class PlatformCommands {
                             Picture picture, Map qosProperties) {
                         System.out.println("Picture received: " + picture);
                         try {
-                            String outFile = finalFilename + "." + finalFormat.toLowerCase();
+                            String outFile = finalFilename + "." + extension;
                             Files.write(Paths.get(outFile), picture.getContent().getValue());
                             System.out.println("File " + outFile + " saved!");
                         } catch (IOException e) {
