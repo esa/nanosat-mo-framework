@@ -63,12 +63,10 @@ public class MCSupervisorBasicAdapter extends MonitorAndControlNMFAdapter {
     private static final Logger LOGGER = Logger.getLogger(MCSupervisorBasicAdapter.class.getName());
 
     private static final String DATE_PATTERN = "dd MMM yyyy HH:mm:ss.SSS";
-    private static final String CMD_CURRENT_PARTITION = "mount -l | grep \"on / \" | grep -o 'mmc.*[0-9]p[0-9]'";
     private static final String CMD_LINUX_VERSION = "uname -a";
     private static final String CMD_WINDOWS_VERSION = "systeminfo | findstr Version";
 
     private static final String PARAM_OS_VERSION = "os.version";
-    private static final String PARAM_OS_PARTITION = "os.partition";
     private static final String PARAM_ATTITUDE_QUAT_A = "adcs.attitude-quat.a";
     private static final String PARAM_ATTITUDE_QUAT_B = "adcs.attitude-quat.b";
     private static final String PARAM_ATTITUDE_QUAT_C = "adcs.attitude-quat.c";
@@ -122,9 +120,6 @@ public class MCSupervisorBasicAdapter extends MonitorAndControlNMFAdapter {
         paramDefs.add(new ParameterDefinition(new Identifier(PARAM_OS_VERSION),
                 "The version of the operating system.",
                 AttributeType.STRING, "", false, new Duration(0), null, true));
-        paramDefs.add(new ParameterDefinition(new Identifier(PARAM_OS_PARTITION),
-                "The current partition where the OS is running. Only works for Linux.",
-                AttributeType.STRING, "", false, new Duration(5), null, true));
         paramDefs.add(new ParameterDefinition(new Identifier(PARAM_ATTITUDE_QUAT_A),
                 "Attitude quaternion component A.",
                 AttributeType.FLOAT, "", false, new Duration(5), null, true));
@@ -204,13 +199,6 @@ public class MCSupervisorBasicAdapter extends MonitorAndControlNMFAdapter {
             case PARAM_OS_VERSION: {
                 String cmd = osValidator.isWindows() ? CMD_WINDOWS_VERSION : CMD_LINUX_VERSION;
                 return (Attribute) Attribute.javaType2Attribute(shellCommander.runCommandAndGetOutputMessage(cmd));
-            }
-            case PARAM_OS_PARTITION: {
-                if (osValidator.isUnix()) {
-                    return (Attribute) Attribute.javaType2Attribute(
-                            shellCommander.runCommandAndGetOutputMessage(CMD_CURRENT_PARTITION));
-                }
-                return (Attribute) Attribute.javaType2Attribute("");
             }
             case PARAM_ATTITUDE_QUAT_A:
                 // null (not yet received) becomes an INVALID_RAW validity state
