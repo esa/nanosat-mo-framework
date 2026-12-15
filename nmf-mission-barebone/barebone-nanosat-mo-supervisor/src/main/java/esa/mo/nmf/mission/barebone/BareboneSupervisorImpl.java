@@ -22,7 +22,6 @@ package esa.mo.nmf.mission.barebone;
 
 import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
-import esa.mo.nmf.mcadapters.MCSupervisorBasicAdapter;
 import esa.mo.nmf.composites.NanoSatMOSupervisor;
 import esa.mo.platform.impl.util.PlatformServicesConsumer;
 import java.util.logging.Logger;
@@ -50,9 +49,10 @@ public class BareboneSupervisorImpl extends NanoSatMOSupervisor {
      * @throws Exception If there is an error.
      */
     public static void main(final String[] args) throws Exception {
+        // No mission adapter: without Platform services, the default MC set of
+        // every Supervisor is all this mission exposes.
         BareboneSupervisorImpl supervisor = new BareboneSupervisorImpl();
-        MCSupervisorBasicAdapter adapter = new MCSupervisorBasicAdapter(supervisor);
-        supervisor.init(adapter);
+        supervisor.init(null);
     }
 
     @Override

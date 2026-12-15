@@ -92,7 +92,8 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
      * services backend, which installs the Apps of the packages directory.
      *
      * @param mcAdapter The adapter to connect the actions and parameters to the
-     * corresponding methods and variables of a specific entity.
+     * corresponding methods and variables of a specific entity, or NULL when
+     * the mission adds nothing to the default MC set.
      * @param platformServices The Platform services consumer stubs
      */
     public void init(MonitorAndControlNMFAdapter mcAdapter,
@@ -107,7 +108,8 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
      * SimpleMonitorAndControlAdapter class which contains a simpler interface.
      *
      * @param mcAdapter The adapter to connect the actions and parameters to the
-     * corresponding methods and variables of a specific entity.
+     * corresponding methods and variables of a specific entity, or NULL when
+     * the mission adds nothing to the default MC set.
      * @param platformServices The Platform services consumer stubs
      * @param packageManagementBackend The Package Management services backend.
      */

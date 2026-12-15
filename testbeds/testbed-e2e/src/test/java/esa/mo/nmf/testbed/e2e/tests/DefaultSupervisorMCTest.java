@@ -50,8 +50,9 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SETUP_CLASS_MSG;
 /**
  * End-to-end tests for the default Supervisor MC set: parameters that every
  * NMF Supervisor exposes regardless of mission (NMF Bootloader / default MC
- * contract). Verifies they are present alongside the mission-specific
- * parameters, readable, and read-only.
+ * contract). Verifies they are present, readable, and read-only. The
+ * Barebone Supervisor run here has no mission adapter, so the default set is
+ * all it exposes.
  */
 public class DefaultSupervisorMCTest {
 
@@ -59,7 +60,7 @@ public class DefaultSupervisorMCTest {
 
     private static final String NMF_VERSION = "nmf.version";
     private static final String NMF_UPTIME = "nmf.uptime";
-    private static final String MISSION_PARAM = "os.version"; // from MCSupervisorBasicAdapter
+    private static final String OS_VERSION = "os.version";
 
     private static GroundMOAdapterImpl adapter;
     private static ParameterStub parameterStub;
@@ -93,26 +94,13 @@ public class DefaultSupervisorMCTest {
         IdentifierList names = new IdentifierList();
         names.add(new Identifier(NMF_VERSION));
         names.add(new Identifier(NMF_UPTIME));
+        names.add(new Identifier(OS_VERSION));
 
         LongList ids = parameterStub.listDefinition(names);
-        Assert.assertEquals("Both default parameters must be defined", 2, ids.size());
+        Assert.assertEquals("The three default parameters must be defined", 3, ids.size());
         for (Long id : ids) {
             Assert.assertNotEquals("A default parameter id must be non-zero", Long.valueOf(0), id);
         }
-    }
-
-    // Test — The default set coexists with the mission's own parameters
-
-    @Test
-    public void testDefaultAndMissionParametersCoexist() throws Exception {
-        LOGGER.info(SEP + "\nRunning: testDefaultAndMissionParametersCoexist()\n" + SEP);
-        IdentifierList names = new IdentifierList();
-        names.add(new Identifier(NMF_VERSION));   // default (composite)
-        names.add(new Identifier(MISSION_PARAM)); // mission (MCSupervisorBasicAdapter)
-
-        LongList ids = parameterStub.listDefinition(names);
-        Assert.assertEquals("Default and mission parameters must both resolve on one provider",
-                2, ids.size());
     }
 
     // Test — The default parameters are readable and carry sensible values

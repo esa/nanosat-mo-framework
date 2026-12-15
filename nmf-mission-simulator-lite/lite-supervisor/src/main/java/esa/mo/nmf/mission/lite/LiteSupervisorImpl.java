@@ -25,7 +25,7 @@ import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionConsumer;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.mcadapters.MCSupervisorBasicAdapter;
+import esa.mo.nmf.mcadapters.GPSMCAdapter;
 import esa.mo.nmf.composites.NanoSatMOSupervisor;
 import esa.mo.platform.impl.util.PlatformServicesConsumer;
 import esa.mo.platform.impl.util.PlatformServicesProviderLite;
@@ -63,8 +63,8 @@ public class LiteSupervisorImpl extends NanoSatMOSupervisor {
      */
     public static void main(final String[] args) throws Exception {
         LiteSupervisorImpl supervisor = new LiteSupervisorImpl();
-        MCSupervisorBasicAdapter adapter = new MCSupervisorBasicAdapter(supervisor);
-        supervisor.init(adapter);
+        // The GPS is the only Platform service of this mission
+        supervisor.init(new GPSMCAdapter(supervisor));
     }
 
     @Override

@@ -23,10 +23,13 @@ package esa.mo.nmf.mission.orekit;
 import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.mcadapters.MCSupervisorBasicAdapter;
+import esa.mo.nmf.mcadapters.ADCSMCAdapter;
+import esa.mo.nmf.mcadapters.CompositeMCAdapter;
+import esa.mo.nmf.mcadapters.GPSMCAdapter;
 import esa.mo.nmf.composites.NanoSatMOSupervisor;
 import esa.mo.platform.impl.util.PlatformServicesConsumer;
 import esa.mo.platform.impl.util.PlatformServicesProviderSoftSim;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
@@ -89,9 +92,9 @@ public class NanosatMOSupervisorBasicImpl extends NanoSatMOSupervisor {
      */
     public static void main(final String[] args) throws Exception {
         NanosatMOSupervisorBasicImpl supervisor = new NanosatMOSupervisorBasicImpl();
-        MCSupervisorBasicAdapter adapter = new MCSupervisorBasicAdapter(supervisor);
-        supervisor.init(adapter);
-        adapter.startAdcsAttitudeMonitoring();
+        ADCSMCAdapter adcsAdapter = new ADCSMCAdapter(supervisor);
+        supervisor.init(new CompositeMCAdapter(List.of(new GPSMCAdapter(supervisor), adcsAdapter)));
+        adcsAdapter.startAdcsAttitudeMonitoring();
     }
 
 }
