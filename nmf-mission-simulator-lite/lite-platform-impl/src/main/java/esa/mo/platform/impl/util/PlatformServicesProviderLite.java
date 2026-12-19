@@ -103,7 +103,7 @@ public class PlatformServicesProviderLite implements PlatformServicesProviderInt
         Thread thread = new Thread(feeder, "lite-" + CelestiaFeeder.class.getSimpleName());
         thread.setDaemon(true);
         thread.start();
-        LOGGER.log(Level.INFO, "The Celestia feed is on: {0} will be drawn from {1}:{2}.",
+        LOGGER.log(Level.INFO, "The Celestia feed is on: {0} will be drawn from {1}:{2,number,#}.",
                 new Object[]{name, host, port});
     }
 
@@ -121,7 +121,7 @@ public class PlatformServicesProviderLite implements PlatformServicesProviderInt
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException ex) {
             LOGGER.log(Level.WARNING, "The Celestia port in {0} is not a number: ''{1}''. "
-                    + "Using {2}.", new Object[]{name, value, fallback});
+                    + "Using {2,number,#}.", new Object[]{name, value, fallback});
             return fallback;
         }
     }

@@ -182,7 +182,7 @@ public class CelestiaFeeder implements Runnable {
                 // many spacecraft as it has room for. Said once, or a spacecraft
                 // that is one too many fills the log with it.
                 if (!refusalReported) {
-                    logger.log(Level.INFO, "Celestia at {0}:{1} did not answer the greeting of {2}, "
+                    logger.log(Level.INFO, "Celestia at {0}:{1,number,#} did not answer the greeting of {2}, "
                             + "which it does when it already draws as many spacecraft as it has room "
                             + "for. Retrying every {3} s, and this will not be reported again until it "
                             + "answers.", new Object[]{host, port, spacecraftName, DURATION_RETRY / 1000});
@@ -192,7 +192,7 @@ public class CelestiaFeeder implements Runnable {
                 return null;
             }
 
-            logger.log(Level.INFO, "CelestiaFeeder: connected to Celestia at {0}:{1} as {2}.",
+            logger.log(Level.INFO, "CelestiaFeeder: connected to Celestia at {0}:{1,number,#} as {2}.",
                     new Object[]{host, port, spacecraftName});
             absenceReported = false;
             refusalReported = false;
@@ -201,7 +201,7 @@ public class CelestiaFeeder implements Runnable {
             // Nothing is listening, which is the ordinary state of affairs when
             // Celestia has not been started. Reported once, then not again.
             if (!absenceReported) {
-                logger.log(Level.INFO, "Celestia is not listening at {0}:{1}. Retrying every {2} s, "
+                logger.log(Level.INFO, "Celestia is not listening at {0}:{1,number,#}. Retrying every {2} s, "
                         + "and this will not be reported again until it answers.",
                         new Object[]{host, port, DURATION_RETRY / 1000});
                 absenceReported = true;
