@@ -90,7 +90,7 @@ whatever mission-specific distribution path applies (file uplink, ground network
 
 **Install.** The Supervisor's ``PackageManagement`` service handles installation.
 It verifies the metadata file, checks each entry's SHA-256 against the value declared in metadata,
-and extracts files to their target locations under ``NMF_HOME``.
+and extracts files to their target locations in the NMF directory.
 A package whose files do not match is refused with the ``Integrity Check Failed`` error.
 An install never replaces an installed App:
 an App package with the name of an installed App is refused with the ``Package Installed`` error, whatever its version,

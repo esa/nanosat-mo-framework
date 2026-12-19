@@ -31,7 +31,7 @@ After generation the output tree looks like::
         └── public/                  ← arbitrary shared resources
 
 The constants for each directory name live in ``esa.mo.nmf.environment.Deployment``; helper getters such as
-``Deployment.getAppsDir()`` and ``Deployment.getDriversDir()`` return absolute paths under ``NMF_HOME``.
+``Deployment.getAppsDir()`` and ``Deployment.getDriversDir()`` return absolute paths in the NMF directory.
 
 The Supervisor startup script — the NMF Bootloader, see the
 :doc:`../background/bootloader-specification` — is placed at the root of the output.

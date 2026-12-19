@@ -174,7 +174,7 @@ practice the CLI approach is simpler, safer, and easier to test on a development
 The drivers directory
 ----------------------
 
-The ``drivers/`` directory under ``NMF_HOME`` holds the mission's driver executables.
+The ``drivers/`` directory in the NMF directory holds the mission's driver executables.
 Its path is available at runtime via ``Deployment.getDriversDir()``.
 The ``nmf-linux-maven-plugin`` creates it only in the linux-userspace isolation mode, for ``set-clock`` (see below);
 a mission adds it otherwise.
@@ -185,7 +185,7 @@ Driver binaries placed here are available to all adapters without the need to ha
 
 .. code-block:: text
 
-    NMF_HOME/
+    nanosat-mo-framework/
     ├── drivers/           ← native driver binaries and support files
     │   ├── gps-driver
     │   ├── adcs-daemon
@@ -194,10 +194,10 @@ Driver binaries placed here are available to all adapters without the need to ha
     ├── jars-nmf/
     └── ...
 
-The Supervisor runs the drivers as its own user, which owns ``NMF_HOME``.
+The Supervisor runs the drivers as its own user, which owns the NMF directory.
 A driver that needs root must therefore not be given root rights itself:
 whoever controls the Supervisor could replace the file and run anything as root.
-It calls a root-owned helper outside ``NMF_HOME`` through ``sudo`` instead, as ``set-clock`` does.
+It calls a root-owned helper outside the NMF directory through ``sudo`` instead, as ``set-clock`` does.
 
 .. _setting-the-clock:
 

@@ -135,7 +135,7 @@ check_security_drift() {
 # Step 1 — Initialisation
 # =============================================================================
 initialisation() {
-    mkdir -p "$REPORT_DIR" "$NMF_HOME/logs/supervisor"
+    mkdir -p "$REPORT_DIR" "$NMF_DIR/logs/supervisor"
 
     # Load the configuration overrides (non-critical: defaults apply if absent)
     CONFIG_STATUS="using built-in defaults"
@@ -177,7 +177,7 @@ initialisation() {
         echo "======================================================================" >> "$REPORT_FILE"
         echo "$_now BOOTLOADER Boot started at: $_now$(date +%z)" >> "$REPORT_FILE"
     fi
-    report "INITIALISATION nmf-home: $NMF_HOME"
+    report "INITIALISATION nmf-dir: $NMF_DIR"
     report "INITIALISATION config: $CONFIG_STATUS"
     _security="apps-isolation=${APPS_ISOLATION:-<missing>} access-control=$ACCESS_CONTROL access-control-credentials=$ACCESS_CONTROL_CREDENTIALS"
     report "INITIALISATION security: $_security require-package-checksum=$REQUIRE_PACKAGE_CHECKSUM"
@@ -224,19 +224,19 @@ initialisation() {
 # =============================================================================
 self_tests() {
     for _dir in bootloader etc jars-nmf jars-mission logs; do
-        if [ -d "$NMF_HOME/$_dir" ]; then
+        if [ -d "$NMF_DIR/$_dir" ]; then
             report "SELF-TESTS OK directory $_dir"
         else
             report "SELF-TESTS FAIL directory $_dir - not found"
         fi
     done
-    if [ -w "$NMF_HOME/logs" ]; then
+    if [ -w "$NMF_DIR/logs" ]; then
         report "SELF-TESTS OK logs writable"
     else
         report "SELF-TESTS FAIL logs writable"
     fi
 
-    _free_kb=$(df -kP "$NMF_HOME" 2>/dev/null | awk 'NR==2 {print $4}')
+    _free_kb=$(df -kP "$NMF_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
     if [ -n "$_free_kb" ] && [ "$_free_kb" -ge "$MIN_FREE_DISK_KB" ]; then
         report "SELF-TESTS OK free-disk (${_free_kb} KB)"
     else
@@ -293,9 +293,9 @@ baseline_selection() {
 # =============================================================================
 integrity_test() {
     for _jardir in "jars-nmf/$NMF_VERSION" "jars-mission/$MISSION_VERSION"; do
-        if [ ! -f "$NMF_HOME/$_jardir/SHA256SUMS" ]; then
+        if [ ! -f "$NMF_DIR/$_jardir/SHA256SUMS" ]; then
             report "INTEGRITY-TEST FAIL $_jardir - SHA256SUMS missing"
-        elif (cd "$NMF_HOME/$_jardir" && sha256sum -c SHA256SUMS > /dev/null 2>&1); then
+        elif (cd "$NMF_DIR/$_jardir" && sha256sum -c SHA256SUMS > /dev/null 2>&1); then
             report "INTEGRITY-TEST OK $_jardir"
         else
             report "INTEGRITY-TEST FAIL $_jardir - checksum mismatch"
@@ -306,7 +306,7 @@ integrity_test() {
     case "$JAVA_SPEC" in
         system) JAVA_CMD=java ;;
         /*)     JAVA_CMD=$JAVA_SPEC ;;
-        *)      JAVA_CMD=$NMF_HOME/$JAVA_SPEC ;;
+        *)      JAVA_CMD=$NMF_DIR/$JAVA_SPEC ;;
     esac
     if "$JAVA_CMD" -version > /dev/null 2>&1; then
         report "INTEGRITY-TEST OK java-runtime ($JAVA_CMD)"
@@ -319,15 +319,15 @@ integrity_test() {
 # Step 5 — Execution
 # =============================================================================
 execution() {
-    SUPERVISOR_LOG=$NMF_HOME/logs/supervisor/supervisor_$(date +%F).log
-    CLASSPATH="$NMF_HOME/jars-mission/$MISSION_VERSION/*:$NMF_HOME/jars-nmf/$NMF_VERSION/*"
+    SUPERVISOR_LOG=$NMF_DIR/logs/supervisor/supervisor_$(date +%F).log
+    CLASSPATH="$NMF_DIR/jars-mission/$MISSION_VERSION/*:$NMF_DIR/jars-nmf/$NMF_VERSION/*"
 
     rm -f "$MARKER_FILE"
 
     : >> "$SUPERVISOR_LOG"
     "$JAVA_CMD" \
         -Xms16M \
-        -Djava.util.logging.config.file="$NMF_HOME/etc/logging.properties" \
+        -Djava.util.logging.config.file="$NMF_DIR/etc/logging.properties" \
         -Desa.mo.nmf.packagemanager.appsIsolation="$APPS_ISOLATION" \
         -Desa.mo.nmf.packagemanager.requirePackageChecksum="$REQUIRE_PACKAGE_CHECKSUM" \
         -Desa.mo.nmf.accesscontrol.mode="$ACCESS_CONTROL" \
@@ -437,7 +437,7 @@ confirmation() {
 # Nominal Sequence
 # =============================================================================
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-NMF_HOME=$SCRIPT_DIR
+NMF_DIR=$SCRIPT_DIR
 
 # Report timestamps: ISO date and time with milliseconds. The %3N precision
 # needs GNU date; on other implementations (e.g. busybox) fall back to seconds.
@@ -446,12 +446,12 @@ if date +%3N 2>/dev/null | grep -q "^[0-9][0-9][0-9]\$"; then
 else
     TS_FMT="+%Y-%m-%d %H:%M:%S"
 fi
-BOOT_DIR=$NMF_HOME/bootloader
+BOOT_DIR=$NMF_DIR/bootloader
 CONFIG_FILE=$BOOT_DIR/config.properties
 SECURITY_BASELINE_FILE=$BOOT_DIR/security-baseline.properties
 STATE_FILE=$BOOT_DIR/state.properties
 MARKER_FILE=$BOOT_DIR/boot-confirmed
-REPORT_DIR=$NMF_HOME/logs/bootloader
+REPORT_DIR=$NMF_DIR/logs/bootloader
 REPORT_FILE=$REPORT_DIR/bootloader_$(date +%F).log
 JVM_PID=""
 TAIL_PID=""

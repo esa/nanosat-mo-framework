@@ -116,9 +116,6 @@ public class AppsLauncherManagerLinux extends AppsLauncherManager {
         if (parentEnv.containsKey("NMF_LIB")) {
             targetEnv.put("NMF_LIB", parentEnv.get("NMF_LIB"));
         }
-        if (parentEnv.containsKey("NMF_HOME")) {
-            targetEnv.put("NMF_HOME", parentEnv.get("NMF_HOME"));
-        }
         if (parentEnv.containsKey("PATH")) {
             targetEnv.put("PATH", parentEnv.get("PATH"));
         }

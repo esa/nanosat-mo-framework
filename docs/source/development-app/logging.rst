@@ -16,8 +16,8 @@ By default, log output is written to:
 - **Console** — the standard output of the JVM process. The Supervisor captures this stream and republishes it
   via the ``AppsLauncher.monitorExecution`` PubSub operation, so connected consumers (such as the CTT) see it
   in real time.
-- **File** — depending on the deployment, ``JUL`` may be configured to write to a log file under
-  ``NMF_HOME/logs/``.
+- **File** — depending on the deployment, ``JUL`` may be configured to write to a log file in
+  ``logs/`` in the NMF directory.
 
 Configuration
 -------------

@@ -6,11 +6,11 @@
 # The NMF Supervisor must be running before opening the Simulator Manager.
 #
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-NMF_HOME="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
-if [ ! -d "$NMF_HOME" ]; then
+NMF_DIR="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
+if [ ! -d "$NMF_DIR" ]; then
     echo "Playground environment not built. Run: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
     exit 1
 fi
-JARS_NMF=$(ls -d "$NMF_HOME"/jars-nmf/*/ 2>/dev/null | head -1)
-JARS_MISSION=$(ls -d "$NMF_HOME"/jars-mission/*/ 2>/dev/null | head -1)
-exec java -Djava.util.logging.config.file="$NMF_HOME/etc/logging.properties" -classpath "$JARS_MISSION*:$JARS_NMF*" esa.mo.nmf.mission.orekit.simulator.main.MainClient "$@"
+JARS_NMF=$(ls -d "$NMF_DIR"/jars-nmf/*/ 2>/dev/null | head -1)
+JARS_MISSION=$(ls -d "$NMF_DIR"/jars-mission/*/ 2>/dev/null | head -1)
+exec java -Djava.util.logging.config.file="$NMF_DIR/etc/logging.properties" -classpath "$JARS_MISSION*:$JARS_NMF*" esa.mo.nmf.mission.orekit.simulator.main.MainClient "$@"
