@@ -57,9 +57,6 @@ public class AppsLauncherManagerWindows extends AppsLauncherManager {
         // platform is therefore used directly rather than a copy of it; see
         // ProcessEnvironment.ofThisProcess().
         final Map<String, String> parentEnv = ProcessEnvironment.ofThisProcess();
-        if (parentEnv.containsKey("NMF_LIB")) {
-            targetEnv.put("NMF_LIB", parentEnv.get("NMF_LIB"));
-        }
         if (parentEnv.containsKey("PATH")) {
             targetEnv.put("PATH", parentEnv.get("PATH"));
         }

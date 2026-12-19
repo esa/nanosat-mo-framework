@@ -97,8 +97,7 @@ public class AuxFilesGenerator {
         str.append("    JAVA_OPTS=\"-Xms$MIN_HEAP -Xmx$MAX_HEAP $JAVA_OPTS\"\n");
         str.append("fi\n\n");
 
-        str.append("export JAVA_OPTS\n");
-        str.append("export NMF_LIB\n\n");
+        str.append("export JAVA_OPTS\n\n");
 
         str.append("NOW=$(date +\"%F\")\n");
         String appName = meta.getPackageName();

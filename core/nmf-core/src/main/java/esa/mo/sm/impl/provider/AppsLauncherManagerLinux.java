@@ -113,9 +113,6 @@ public class AppsLauncherManagerLinux extends AppsLauncherManager {
     protected HashMap<String, String> assembleAppLauncherEnvironment(final String directoryServiceURI) {
         final HashMap<String, String> targetEnv = new HashMap<>();
         final Map<String, String> parentEnv = ProcessEnvironment.ofThisProcess();
-        if (parentEnv.containsKey("NMF_LIB")) {
-            targetEnv.put("NMF_LIB", parentEnv.get("NMF_LIB"));
-        }
         if (parentEnv.containsKey("PATH")) {
             targetEnv.put("PATH", parentEnv.get("PATH"));
         }
