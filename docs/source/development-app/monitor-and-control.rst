@@ -324,3 +324,27 @@ Reference example
 
 The ``sdk/examples-space/all-mc-services`` and ``sdk/examples-space/camera-acquisitor-system`` examples use
 this API end to end.
+
+Archiving parameter and aggregation values
+------------------------------------------
+
+By default, the Parameter service stores every value it publishes in the COM Archive,
+so that the ground can retrieve the history later.
+This covers the periodic reports of a definition and the values that the app pushes with ``pushParameterValue(name, value)``.
+The Aggregation service does the same for the aggregation values it publishes.
+
+The ``esa.nmf.parameters.storeInArchive`` system property turns this off.
+Set it in the app's ``provider.properties``:
+
+.. code-block:: properties
+
+   esa.nmf.parameters.storeInArchive=false
+
+The values are then still published to subscribers but no longer archived.
+The default is ``true``.
+Despite its name, the property applies to both parameter and aggregation values.
+
+Two exceptions apply:
+
+- ``pushParameterValue(name, value, storeIt)`` ignores the property and archives the value only when ``storeIt`` is ``true``.
+- A value pushed for a definition whose reporting is disabled is neither published nor archived.

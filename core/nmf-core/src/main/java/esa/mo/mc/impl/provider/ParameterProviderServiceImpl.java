@@ -798,8 +798,9 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
      * Parameter values through the monitorValue operation of the Parameter
      * service. If there is no parameter definition with the submitted name, the
      * method shall automatically create the parameter definition in the
-     * Parameter service. The parameter value will not be stored in the COM
-     * Archive.
+     * Parameter service. The parameter values are stored in the COM Archive
+     * unless the {@code esa.nmf.parameters.storeInArchive} system property is
+     * {@code false}.
      *
      * @param parameters The list of parameter instances.
      * @return Returns true if the push was successful. False otherwise. Please

@@ -154,7 +154,12 @@ public abstract class NMFProvider implements ReconfigurableProvider, NMFInterfac
 
     @Override
     public Boolean pushParameterValue(final String name, final Serializable content) throws NMFException {
-        return this.pushParameterValue(name, content, true);
+        if (this.getMCServices() == null) {
+            throw new NMFException(MC_SERVICES_NOT_INITIALIZED);
+        }
+
+        // The Parameter service decides on archiving, from Const.STORE_IN_ARCHIVE_PROPERTY
+        return this.getMCServices().getParameterService().pushMultipleParameterValues(toParameterInstances(name, content));
     }
 
     @Override
@@ -164,6 +169,11 @@ public abstract class NMFProvider implements ReconfigurableProvider, NMFInterfac
             throw new NMFException(MC_SERVICES_NOT_INITIALIZED);
         }
 
+        return this.getMCServices().getParameterService().pushMultipleParameterValues(toParameterInstances(name, content), storeIt);
+    }
+
+    private static ArrayList<ParameterInstance> toParameterInstances(final String name,
+            final Serializable content) throws NMFException {
         Object obj = Attribute.javaType2Attribute(content); // Convert to MAL type if possible
 
         // Only MO attribute types can be pushed. Arbitrary objects are no longer
@@ -176,8 +186,7 @@ public abstract class NMFProvider implements ReconfigurableProvider, NMFInterfac
         ParameterInstance instance = new ParameterInstance(new Identifier(name), (Attribute) obj, null);
         ArrayList<ParameterInstance> parameters = new ArrayList<>(1); // We just add 1 element
         parameters.add(instance);
-
-        return this.getMCServices().getParameterService().pushMultipleParameterValues(parameters, storeIt);
+        return parameters;
     }
 
     /**
