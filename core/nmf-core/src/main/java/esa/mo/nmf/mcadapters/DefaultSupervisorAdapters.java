@@ -54,6 +54,7 @@ public final class DefaultSupervisorAdapters {
     public static List<MonitorAndControlNMFAdapter> create(NMFProvider provider) {
         List<MonitorAndControlNMFAdapter> adapters = new ArrayList<>();
         adapters.add(new SupervisorInfoMCAdapter());
+        adapters.add(new ClockMCAdapter());
         adapters.add(new MemoryMCAdapter());
         adapters.add(new BootloaderMCAdapter(provider));
         return adapters;

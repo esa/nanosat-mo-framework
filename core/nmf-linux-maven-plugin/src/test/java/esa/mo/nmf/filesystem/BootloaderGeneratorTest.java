@@ -21,6 +21,7 @@
 package esa.mo.nmf.filesystem;
 
 import esa.mo.nmf.environment.Deployment;
+import esa.mo.nmf.mcadapters.ClockMCAdapter;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -69,6 +70,10 @@ public class BootloaderGeneratorTest {
         return new File(nmfRoot, BootloaderGenerator.SETUP_LINUX_USERSPACE_SCRIPT);
     }
 
+    private File setClockDriver() {
+        return new File(new File(nmfRoot, Deployment.DIR_DRIVERS), ClockMCAdapter.SET_CLOCK_EXECUTABLE);
+    }
+
     @Test
     public void linuxUserspaceRecordsTheModeAndShipsTheSetupScript() throws Exception {
         generate("linux-userspace");
@@ -103,6 +108,27 @@ public class BootloaderGeneratorTest {
             Assert.assertFalse("nmf-admin must not be given a generic command: " + generic,
                     setup.contains(generic));
         }
+
+        // The clock is set through a root-owned helper, never through date or a file in the NMF
+        Assert.assertTrue("the setup script must install the clock helper",
+                setup.contains("clock_helper_path=\"" + BootloaderGenerator.CLOCK_HELPER_PATH + "\""));
+        Assert.assertTrue("nmf-admin must be allowed the clock helper",
+                setup.contains("NOPASSWD: $clock_helper_path\n"));
+        for (String generic : new String[]{"NOPASSWD:/bin/date", "NOPASSWD: /bin/date",
+            "NOPASSWD:/sbin/hwclock", "NOPASSWD: /sbin/hwclock", "NOPASSWD: $dir_nmf"}) {
+            Assert.assertFalse("nmf-admin must not be given: " + generic, setup.contains(generic));
+        }
+    }
+
+    @Test
+    public void linuxUserspaceShipsTheClockDriverThatCallsTheHelper() throws Exception {
+        generate("linux-userspace");
+
+        Assert.assertTrue("drivers/set-clock must be generated", setClockDriver().isFile());
+        Assert.assertTrue("drivers/set-clock must be executable", setClockDriver().canExecute());
+        String driver = new String(Files.readAllBytes(setClockDriver().toPath()), StandardCharsets.UTF_8);
+        Assert.assertTrue("drivers/set-clock must call the root-owned helper, without a password prompt",
+                driver.contains("exec sudo -n " + BootloaderGenerator.CLOCK_HELPER_PATH + " \"$@\"\n"));
     }
 
     @Test
@@ -161,6 +187,8 @@ public class BootloaderGeneratorTest {
                 config().contains("apps-isolation=none"));
         Assert.assertFalse("the setup script must not be generated for none",
                 setupScript().exists());
+        Assert.assertFalse("without the helper, no clock driver may be generated",
+                setClockDriver().exists());
     }
 
     @Test
@@ -171,5 +199,7 @@ public class BootloaderGeneratorTest {
                 config().contains("apps-isolation=bubblewrap"));
         Assert.assertFalse("the setup script is only for linux-userspace",
                 setupScript().exists());
+        Assert.assertFalse("the clock driver is only for linux-userspace",
+                setClockDriver().exists());
     }
 }

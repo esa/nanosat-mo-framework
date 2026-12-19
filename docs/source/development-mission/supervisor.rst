@@ -142,7 +142,10 @@ to zero. The ``bootloader.*`` parameters are read live from the ``bootloader/`` 
 and runtime state) that the bootloader itself consumes; see the :doc:`/background/bootloader-specification`.
 
 The default set also has the ``clock.set-time-using-delta-milliseconds(delta)`` action, which shifts the on-board clock by ``delta`` milliseconds.
-It runs ``date -s`` and ``hwclock --systohc``, which need root, so it fails on a Supervisor that has no such privilege.
+It comes from the ``ClockMCAdapter``.
+The Supervisor offers it only when the mission provides the executable ``drivers/set-clock``,
+which does the work, so that no Supervisor offers an action it cannot perform.
+See :ref:`setting-the-clock` for what ``set-clock`` must do.
 
 Bootloader baseline commanding
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
