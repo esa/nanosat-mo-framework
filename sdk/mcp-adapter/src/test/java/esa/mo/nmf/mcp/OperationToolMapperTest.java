@@ -65,11 +65,15 @@ public class OperationToolMapperTest {
     }
 
     @Test
-    public void pubSubOperationsAreSkipped() {
-        // monitorExecution and monitorEvents are PUB-SUB, which is not a tool
+    public void aPubSubOperationBecomesSubscribeReadAndUnsubscribeTools() {
+        // monitorExecution and monitorEvents are PUB-SUB
         Set<String> names = toolNames(new AppsLauncherServiceInfo());
-        Assert.assertFalse(names.contains("AppsLauncher_monitorExecution"));
-        Assert.assertFalse(names.contains("AppsLauncher_monitorEvents"));
+        for (String op : List.of("AppsLauncher_monitorExecution", "AppsLauncher_monitorEvents")) {
+            Assert.assertFalse("No tool carries the bare name " + op, names.contains(op));
+            Assert.assertTrue(names.contains(op + "_subscribe"));
+            Assert.assertTrue(names.contains(op + "_read"));
+            Assert.assertTrue(names.contains(op + "_unsubscribe"));
+        }
     }
 
     @Test

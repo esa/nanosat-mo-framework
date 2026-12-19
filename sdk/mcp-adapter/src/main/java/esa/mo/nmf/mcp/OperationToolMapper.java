@@ -35,6 +35,7 @@ import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MALInvokeOperation;
 import org.ccsds.moims.mo.mal.MALOperation;
 import org.ccsds.moims.mo.mal.MALProgressOperation;
+import org.ccsds.moims.mo.mal.MALPubSubOperation;
 import org.ccsds.moims.mo.mal.MALRequestOperation;
 import org.ccsds.moims.mo.mal.MALSendOperation;
 import org.ccsds.moims.mo.mal.MALSubmitOperation;
@@ -59,8 +60,9 @@ import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
  * <p>
  * The SEND, SUBMIT, REQUEST, INVOKE and PROGRESS interaction patterns are
  * mapped; an INVOKE or PROGRESS call waits for its final response, so it reads
- * as one call. PUB-SUB operations, and operations using unsupported argument
- * types, are skipped.
+ * as one call. A PUB-SUB operation becomes a subscribe, a read and an
+ * unsubscribe tool, through the {@link PubSubTools}. Operations using
+ * unsupported argument types are skipped.
  */
 public final class OperationToolMapper {
 
@@ -81,6 +83,10 @@ public final class OperationToolMapper {
         String serviceName = service.getName().getValue();
         List<McpTool> tools = new ArrayList<>();
         for (MALOperation op : service.getOperations()) {
+            if (op instanceof MALPubSubOperation) {
+                tools.addAll(PubSubTools.toolsFor(service, consumer, (MALPubSubOperation) op));
+                continue;
+            }
             McpTool tool = toToolOrNull(serviceName, consumer, op);
             if (tool != null) {
                 tools.add(tool);
@@ -92,7 +98,7 @@ public final class OperationToolMapper {
     private static McpTool toToolOrNull(String serviceName, MALConsumer consumer, MALOperation op) {
         UOctet inputStage = inputStageFor(op);
         if (inputStage == null) {
-            return null; // PUB-SUB: does not map to a request/response tool
+            return null; // An interaction pattern that is not known
         }
 
         // The service name and the operation name, so that operations of the

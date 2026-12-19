@@ -35,8 +35,9 @@ import org.junit.Test;
 
 /**
  * Drives the MCP adapter against a live Supervisor: it reads the provider from
- * the Directory, turns every service the provider offers into tools, and a
- * read-only tool call returns the provider's answer. The calls are read-only,
+ * the Directory, turns every service the provider offers into tools, a
+ * read-only tool call returns the provider's answer, and a subscription
+ * receives what the provider publishes. The calls are read-only,
  * so the test leaves the shared filesystem as it found it.
  */
 public class McpAdapterE2ETest {
@@ -90,6 +91,30 @@ public class McpAdapterE2ETest {
 
         Assert.assertFalse("listApp succeeds: " + result.text(), result.isError());
         Assert.assertTrue(result.text(), result.text().contains("appIds"));
+    }
+
+    @Test
+    public void aSubscriptionReceivesTheUpdatesThatTheProviderPublishes() {
+        McpTool subscribe = tool("Heartbeat_beat_subscribe");
+        McpTool read = tool("Heartbeat_beat_read");
+        McpTool unsubscribe = tool("Heartbeat_beat_unsubscribe");
+        HashMap<String, Object> id = new HashMap<>();
+        id.put("subscriptionId", "e2eBeat");
+
+        McpTool.Result subscribed = subscribe.getHandler().apply(id);
+        Assert.assertFalse("The subscription is accepted: " + subscribed.text(), subscribed.isError());
+        try {
+            // The Supervisor publishes a beat every 10 seconds
+            HashMap<String, Object> wait = new HashMap<>(id);
+            wait.put("waitSeconds", 25);
+            McpTool.Result beats = read.getHandler().apply(wait);
+
+            Assert.assertFalse(beats.text(), beats.isError());
+            Assert.assertTrue("A beat is received: " + beats.text(), beats.text().contains("- update"));
+        } finally {
+            McpTool.Result ended = unsubscribe.getHandler().apply(id);
+            Assert.assertFalse("The subscription ends: " + ended.text(), ended.isError());
+        }
     }
 
     private static McpTool tool(String name) {
