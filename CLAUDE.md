@@ -10,7 +10,7 @@ Apps have specific Parameters, Actions and Alerts that can be monitored and cont
 The NMF has a set of MO services (Monitor & Control, Platform, COM, Software Management).
 
 - **Documentation**: https://nanosat-mo-framework.readthedocs.io/en/latest/
-- **Version**: 6.0 (`int.esa.nmf` group ID)
+- **Version**: 6.1-SNAPSHOT (`int.esa.nmf` group ID)
 - **Java**: 21 (source/target)
 - **License**: ESA-PL Weak Copyleft v2.4
 
