@@ -55,7 +55,7 @@ It is inherited from the NMF parent POM when the mission module is part of the N
 .. code-block:: xml
 
     <properties>
-      <esa.nmf.version>6.0-SNAPSHOT</esa.nmf.version>
+      <esa.nmf.version>6.0</esa.nmf.version>
     </properties>
 
 ``generate-filesystem`` settings
