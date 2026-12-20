@@ -50,12 +50,13 @@ Activate the profile to produce the filesystem::
     mvn package -P generate-filesystem -pl mission/my-mission-filesystem
 
 The ``esa.nmf.version`` property must be set.
-It is inherited from the NMF parent POM when the mission module is part of the NMF build; a standalone mission project that imports the parent POM as a dependency sets it explicitly:
+It is inherited from the NMF parent POM when the mission module is part of the NMF build; a standalone mission project that imports the parent POM as a dependency sets it explicitly.
+Replace ``NMF_VERSION`` with the NMF release that the mission builds against:
 
 .. code-block:: xml
 
     <properties>
-      <esa.nmf.version>6.0</esa.nmf.version>
+      <esa.nmf.version>NMF_VERSION</esa.nmf.version>
     </properties>
 
 ``generate-filesystem`` settings
