@@ -135,6 +135,12 @@ public final class PubSubTools {
      * them in a private constant, {@code <OPERATION>_OP_KEY_NAMES}, which is
      * read here. An empty list is returned if it is not there, and the keys
      * are then given by position.
+     *
+     * <p>
+     * To be replaced when NMF moves to mo-services-java 16.0: the operation
+     * gives its keys there through {@code MALPubSubOperation.getSubscriptionKeys()},
+     * and the private constant read here is removed, so this method would find
+     * nothing and the keys would be named key1, key2, and so on.
      */
     static List<String> keyNamesOf(ServiceInfo service, MALPubSubOperation op) {
         String constant = op.getName().getValue().toUpperCase(Locale.ROOT) + "_OP_KEY_NAMES";
@@ -292,6 +298,13 @@ public final class PubSubTools {
     /**
      * Builds the subscription filters from the {@code filters} argument: an
      * object from a key name to a list of values.
+     *
+     * <p>
+     * To be replaced when NMF moves to mo-services-java 16.0: the type of a
+     * value is guessed here (a number is sent as a Long, anything else as an
+     * Identifier). In 16.0, {@code MALPubSubOperation.getSubscriptionKeys()}
+     * gives the type of each key, so each value can be sent with its key's
+     * type, and an enumeration key such as stageType can be filtered on.
      */
     static SubscriptionFilterList filtersOf(Object argument) {
         if (argument == null) {
