@@ -31,10 +31,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.inject.Inject;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -58,8 +58,7 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}")
     private MavenProject project;
 
-    @Component
-    private MavenProjectHelper projectHelper;
+    private final MavenProjectHelper projectHelper;
 
     /**
      * The App name of the NMF Package
@@ -131,9 +130,13 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
     private Privilege privilege;
 
     /**
-     * Default constructor.
+     * Constructor, with which Maven injects the components that the mojo uses.
+     *
+     * @param projectHelper attaches the generated package to the project
      */
-    public GenerateNMFPackageMojo() {
+    @Inject
+    public GenerateNMFPackageMojo(MavenProjectHelper projectHelper) {
+        this.projectHelper = projectHelper;
     }
 
     @Override

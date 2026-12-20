@@ -30,12 +30,15 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.stream.Stream;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
-import org.codehaus.plexus.util.FileUtils;
 
 /**
  * A simple demo code to test the generation of NMF Packages.
@@ -166,10 +169,10 @@ public class SimpleDemoPackageJavaCreation {
                     Level.INFO, "Deleting files...");
 
             // Delete the downloaded file
-            FileUtils.forceDelete(downloadedFile);
+            deleteRecursively(downloadedFile.toPath());
 
             // Delete the extracted folder:
-            FileUtils.forceDelete(extractionTarget);
+            deleteRecursively(extractionTarget.toPath());
         } catch (IOException ex) {
             Logger.getLogger(SimpleDemoPackageJavaCreation.class.getName()).log(
                     Level.SEVERE, "Something went wrong...", ex);
@@ -194,5 +197,22 @@ public class SimpleDemoPackageJavaCreation {
         // Repo here: https://github.com/AdoptOpenJDK/openjdk17-binaries
         String jdk17 = "https://github.com/AdoptOpenJDK/openjdk17-binaries/releases/download/jdk-2021-05-07-13-31/OpenJDK-debugimage_aarch64_linux_hotspot_2021-05-06-23-30.tar.gz";
         //createJavaPackage(jdk17);
+    }
+
+    /**
+     * Deletes a file, or a directory with everything in it.
+     *
+     * @param path the file or directory
+     * @throws IOException if something could not be deleted
+     */
+    private static void deleteRecursively(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(path)) {
+            for (Path p : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+                Files.delete(p);
+            }
+        }
     }
 }

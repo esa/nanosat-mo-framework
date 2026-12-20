@@ -54,7 +54,7 @@ import org.apache.maven.project.MavenProject;
  * discover its non-NMF JAR dependencies.  Those JARs are already present in
  * the Maven reactor as resolved {@code jar} artifacts, so the goal builds
  * lightweight dependency {@code .nmfpack} files on-the-fly in a per-app
- * staging directory and then calls {@link NMFPackageManager#install} from
+ * staging directory and then calls {@code NMFPackageManager.install} from
  * that directory, satisfying the co-location requirement of
  * {@code installDependencies}.
  *
