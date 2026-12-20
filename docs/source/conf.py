@@ -21,8 +21,8 @@ project = 'Nanosat MO Framework'
 copyright = '2021-2026, European Space Agency'
 author = 'Cesar Coelho, Dominik Marszk, Yannick Lavan'
 
-# The full version, including alpha/beta/rc tags
-release = '6.0'
+# No release is set: Read the Docs shows the version of the branch or tag
+# that it builds, so the version is not kept here as well
 
 # -- General configuration ---------------------------------------------------
 
