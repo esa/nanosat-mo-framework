@@ -24,6 +24,7 @@ import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.com.testbed.SetUpCOMServices;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -31,11 +32,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.COMHelper;
+import org.ccsds.moims.mo.com.InvalidArgumentException;
 import org.ccsds.moims.mo.com.archive.consumer.ArchiveAdapter;
 import org.ccsds.moims.mo.com.archive.consumer.ArchiveStub;
 import org.ccsds.moims.mo.com.structures.*;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MOErrorException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConfigurationProviderSingleton;
 import org.ccsds.moims.mo.mal.structures.*;
@@ -83,6 +84,13 @@ public class ArchiveQueryCountTest {
     // actually invoked — an empty result set skips filtering entirely.
     private static final ObjectType FILTER_ERROR_TYPE = new ObjectType(
             new UShort(206), new UShort(1), new UOctet((short) 1), new UShort(1));
+    // Two object types of one service, and the type that matches both through the wildcard number
+    private static final ObjectType PAIR_TYPE_1 = new ObjectType(
+            new UShort(207), new UShort(1), new UOctet((short) 1), new UShort(1));
+    private static final ObjectType PAIR_TYPE_2 = new ObjectType(
+            new UShort(207), new UShort(1), new UOctet((short) 1), new UShort(2));
+    private static final ObjectType PAIR_WILDCARD = new ObjectType(
+            new UShort(207), new UShort(1), new UOctet((short) 1), new UShort(0));
 
     @BeforeClass
     public static void setUpClass() throws IOException {
@@ -102,7 +110,7 @@ public class ArchiveQueryCountTest {
      * empty RESPONSE.
      */
     @Test
-    public void testQueryReturnsStoredObjects() throws MALInteractionException, MALException, InterruptedException {
+    public void testQueryReturnsStoredObjects() throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testQueryReturnsStoredObjects()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -125,7 +133,7 @@ public class ArchiveQueryCountTest {
      * checked here — only its presence.
      */
     @Test
-    public void testQueryReturnBody() throws MALInteractionException, MALException, InterruptedException {
+    public void testQueryReturnBody() throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testQueryReturnBody()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -137,7 +145,7 @@ public class ArchiveQueryCountTest {
         HeterogeneousList bodies = new HeterogeneousList();
         bodies.add(new ObjectKeysList(keysList));
         stub.store(true, QUERY_BODY_TYPE, domain,
-                HelperArchive.generateArchiveDetailsList(null, null, providerURI),
+                HelperArchive.generateArchiveDetailsList(null, providerURI),
                 bodies);
 
         QueryResult result = runQuery(stub, QUERY_BODY_TYPE, true);
@@ -155,11 +163,52 @@ public class ArchiveQueryCountTest {
     }
 
     /**
+     * With a wildcard object type and returnBody FALSE, each UPDATE message
+     * carries NULL bodies, not an empty list (requirement: Archive.query#14).
+     * It also checks that each domain/object type pair is sorted separately,
+     * and that the pairs keep the order in which they were matched
+     * (requirement: Archive.query#16, Archive.query#17).
+     */
+    @Test
+    public void testWildcardQuerySortsEachTypeSeparatelyWithoutBodies() throws Exception {
+        LOGGER.info("Running: testWildcardQuerySortsEachTypeSeparatelyWithoutBodies()");
+        ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
+        IdentifierList domain = ConfigurationProviderSingleton.getDomain();
+        URI providerURI = harness.getCOMServicesProvider()
+                .getArchiveService().getConnection().getConnectionDetails().getProviderURI();
+
+        // The two types are stored in turns, so that their timestamps interleave
+        for (int i = 0; i < 2; i++) {
+            storeEmpty(stub, PAIR_TYPE_1, domain, providerURI);
+            Thread.sleep(5);
+            storeEmpty(stub, PAIR_TYPE_2, domain, providerURI);
+            Thread.sleep(5);
+        }
+
+        CountDownLatch latch = new CountDownLatch(1);
+        QueryResult result = new QueryResult();
+        ArchiveQuery sortedByTime = new ArchiveQuery(null, null, 0L, null, null, Boolean.TRUE, null);
+        stub.asyncQuery(false, PAIR_WILDCARD, sortedByTime, (QueryFilter) null, new QueryAdapter(latch, result));
+        Assert.assertTrue("query interaction timed out after 5s", latch.await(5, TimeUnit.SECONDS));
+
+        Assert.assertEquals("The query must return the 4 objects", 4, countObjects(result));
+        for (HeterogeneousList bodies : result.objBodies) {
+            Assert.assertNull("Without returnBody, the bodies must be NULL", bodies);
+        }
+        List<UShort> numbers = new ArrayList<>();
+        for (ObjectType type : result.objTypes) {
+            numbers.add(type.getNumber());
+        }
+        Assert.assertEquals("Each object type must be sorted on its own, and not interleaved with the other",
+                Arrays.asList(new UShort(1), new UShort(1), new UShort(2), new UShort(2)), numbers);
+    }
+
+    /**
      * Verifies that querying for an object type that was never stored produces
      * an empty RESPONSE with no preceding UPDATE messages.
      */
     @Test
-    public void testQueryNoMatch() throws MALInteractionException, MALException, InterruptedException {
+    public void testQueryNoMatch() throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testQueryNoMatch()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
 
@@ -175,7 +224,7 @@ public class ArchiveQueryCountTest {
      * three.
      */
     @Test
-    public void testCountMatchingObjects() throws MALInteractionException, MALException, InterruptedException {
+    public void testCountMatchingObjects() throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testCountMatchingObjects()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -197,7 +246,7 @@ public class ArchiveQueryCountTest {
      * never stored.
      */
     @Test
-    public void testCountNoMatch() throws MALInteractionException, MALException, InterruptedException {
+    public void testCountNoMatch() throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testCountNoMatch()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
 
@@ -222,7 +271,7 @@ public class ArchiveQueryCountTest {
      */
     @Test
     public void testQueryInvalidOnBadFilter()
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testQueryInvalidOnBadFilter()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -241,6 +290,8 @@ public class ArchiveQueryCountTest {
         Assert.assertNotNull(
                 "Provider must return an error for an invalid CompositeFilter", error);
         LOGGER.info("Error number returned: " + error.getErrorNumber());
+        Assert.assertTrue("The adapter must receive the error as its own class, got " + error.getClass(),
+                error instanceof InvalidArgumentException);
         Assert.assertEquals(
                 "Error must be INVALID", COMHelper.INVALID_ARGUMENT_ERROR_NUMBER,
                 error.getErrorNumber());
@@ -259,7 +310,7 @@ public class ArchiveQueryCountTest {
      */
     @Test
     public void testQueryInvalidOnUnknownSortField()
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testQueryInvalidOnUnknownSortField()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -270,7 +321,7 @@ public class ArchiveQueryCountTest {
 
         // sortOrder=true activates sorting; "nonExistentField" will not resolve to any field.
         ArchiveQuery archiveQuery = new ArchiveQuery(null, null,
-                0L, null, null, null, Boolean.TRUE, "nonExistentField");
+                0L, null, null, Boolean.TRUE, "nonExistentField");
 
         MOErrorException error = runQueryExpectError(stub, SORT_ERROR_TYPE, archiveQuery, null);
 
@@ -278,6 +329,8 @@ public class ArchiveQueryCountTest {
         LOGGER.info("Error number returned: " + error.getErrorNumber());
         Assert.assertEquals("Error must be INVALID",
                 COMHelper.INVALID_ARGUMENT_ERROR_NUMBER, error.getErrorNumber());
+        Assert.assertTrue("The error must name the unknown sort field: " + error.getExtraInformation(),
+                String.valueOf(error.getExtraInformation()).contains("nonExistentField"));
     }
 
     /**
@@ -287,7 +340,7 @@ public class ArchiveQueryCountTest {
      */
     @Test
     public void testCountInvalidOnBadFilter()
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testCountInvalidOnBadFilter()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -321,7 +374,7 @@ public class ArchiveQueryCountTest {
      */
     @Test
     public void testCountInvalidOnUnknownSortField()
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         LOGGER.info("Running: testCountInvalidOnUnknownSortField()");
         ArchiveStub stub = harness.getArchiveConsumer().getArchiveStub();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -331,7 +384,7 @@ public class ArchiveQueryCountTest {
         storeEmpty(stub, SORT_ERROR_TYPE, domain, providerURI);
 
         ArchiveQuery archiveQuery = new ArchiveQuery(null, null,
-                0L, null, null, null, Boolean.TRUE, "nonExistentField");
+                0L, null, null, Boolean.TRUE, "nonExistentField");
 
         MOErrorException error = runCountExpectError(stub, SORT_ERROR_TYPE, archiveQuery, null);
 
@@ -348,11 +401,11 @@ public class ArchiveQueryCountTest {
      * the body content is irrelevant to query/count tests.
      */
     private static void storeEmpty(ArchiveStub stub, ObjectType type,
-            IdentifierList domain, URI providerURI) throws MALInteractionException, MALException {
+            IdentifierList domain, URI providerURI) throws MOErrorException, MALException {
         HeterogeneousList bodies = new HeterogeneousList();
         bodies.add(new ObjectKeysList(new ObjectKeysList()));
         stub.store(true, type, domain,
-                HelperArchive.generateArchiveDetailsList(null, null, providerURI),
+                HelperArchive.generateArchiveDetailsList(null, providerURI),
                 bodies);
     }
 
@@ -373,7 +426,7 @@ public class ArchiveQueryCountTest {
      * seconds
      */
     private static QueryResult runQuery(ArchiveStub stub, ObjectType type, boolean returnBody)
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         CountDownLatch latch = new CountDownLatch(1);
         QueryResult result = new QueryResult();
         // related=0 is the wildcard value; all other fields are null (no constraint).
@@ -399,7 +452,7 @@ public class ArchiveQueryCountTest {
      * seconds
      */
     private static long runCount(ArchiveStub stub, ObjectType type)
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         CountDownLatch latch = new CountDownLatch(1);
         CountAdapter adapter = new CountAdapter(latch);
         ArchiveQuery archiveQuery = new ArchiveQuery(0L);
@@ -438,6 +491,7 @@ public class ArchiveQueryCountTest {
          */
         final List<ArchiveDetailsList> objDetails = new ArrayList<>();
         final List<HeterogeneousList> objBodies = new ArrayList<>();
+        final List<ObjectType> objTypes = new ArrayList<>();
         MALException error;
     }
 
@@ -462,6 +516,7 @@ public class ArchiveQueryCountTest {
                 HeterogeneousList objBodies, Map qosProperties) {
             result.objDetails.add(objDetails);
             result.objBodies.add(objBodies);
+            result.objTypes.add(objType);
         }
 
         @Override
@@ -524,7 +579,7 @@ public class ArchiveQueryCountTest {
      */
     private static MOErrorException runQueryExpectError(ArchiveStub stub, ObjectType type,
             ArchiveQuery archiveQuery, QueryFilter queryFilter)
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         CountDownLatch latch = new CountDownLatch(1);
         ErrorCaptor captor = new ErrorCaptor(latch);
         stub.asyncQuery(false, type, archiveQuery, queryFilter, captor);
@@ -543,7 +598,7 @@ public class ArchiveQueryCountTest {
      */
     private static MOErrorException runCountExpectError(ArchiveStub stub, ObjectType type,
             ArchiveQuery archiveQuery, QueryFilter queryFilter)
-            throws MALInteractionException, MALException, InterruptedException {
+            throws MOErrorException, MALException, InterruptedException {
         CountDownLatch latch = new CountDownLatch(1);
         ErrorCaptor captor = new ErrorCaptor(latch);
         stub.asyncCount(type, archiveQuery, queryFilter, captor);

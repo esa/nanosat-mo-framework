@@ -21,10 +21,13 @@
 package esa.mo.nmf.ctt.services.sm;
 
 import esa.mo.sm.impl.consumer.PackageManagementConsumerServiceImpl;
+import java.awt.Font;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JOptionPane;
+import javax.swing.JTextArea;
+import org.ccsds.moims.mo.mal.InternalException;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MOErrorException;
@@ -32,7 +35,21 @@ import org.ccsds.moims.mo.mal.structures.BooleanList;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
+import org.ccsds.moims.mo.sm.AppRunningException;
+import org.ccsds.moims.mo.sm.ChecksumMismatchException;
+import org.ccsds.moims.mo.sm.IntegrityCheckFailedException;
+import org.ccsds.moims.mo.sm.PackageInstalledException;
+import org.ccsds.moims.mo.sm.PackageNotInstalledException;
+import org.ccsds.moims.mo.sm.PermissionsNotAcknowledgedException;
 import org.ccsds.moims.mo.sm.packagemanagement.consumer.PackageManagementAdapter;
+import org.ccsds.moims.mo.sm.structures.PackageApproval;
+import org.ccsds.moims.mo.sm.structures.PackageApprovalList;
+import org.ccsds.moims.mo.sm.structures.PackageContent;
+import org.ccsds.moims.mo.sm.structures.PackageContentList;
+import org.ccsds.moims.mo.sm.structures.PackageIntegrity;
+import org.ccsds.moims.mo.sm.structures.PackageIntegrityList;
+import org.ccsds.moims.mo.sm.structures.PackageType;
+import org.ccsds.moims.mo.sm.structures.PackageTypeList;
 
 /**
  * The PackageManagementConsumerPanel class holds a panel to interact with a
@@ -44,6 +61,10 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
 
     private final PackageManagementConsumerServiceImpl serviceSMPackageManagement;
     private final PackageManagementTablePanel packagesTable;
+
+    /** Filters the listed packages by type; "all" applies no type filter. */
+    private final javax.swing.JComboBox<String> typeFilterCombo = new javax.swing.JComboBox<>(
+            new String[]{"all", "app", "dependency", "java", "mission", "nmf", "delta"});
 
     /**
      * Constructor.
@@ -58,6 +79,11 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
         this.serviceSMPackageManagement = serviceSMPackageManagement;
         packagesTable = new PackageManagementTablePanel();
         jScrollPane2.setViewportView(packagesTable);
+
+        // Added programmatically to avoid touching the generated form code
+        typeFilterCombo.addActionListener(this::listAppAllButtonActionPerformed);
+        jPanel1.add(new javax.swing.JLabel("  type:"));
+        jPanel1.add(typeFilterCombo);
     }
 
     /**
@@ -83,7 +109,7 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
         jPanel1 = new javax.swing.JPanel();
         installButton = new javax.swing.JButton();
         uninstallButton = new javax.swing.JButton();
-        upgradeButton = new javax.swing.JButton();
+        updateButton = new javax.swing.JButton();
         listAppAllButton = new javax.swing.JButton();
 
         jLabel6.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
@@ -135,9 +161,9 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
         uninstallButton.addActionListener(this::uninstallButtonActionPerformed);
         jPanel1.add(uninstallButton);
 
-        upgradeButton.setText("upgrade");
-        upgradeButton.addActionListener(this::upgradeButtonActionPerformed);
-        jPanel1.add(upgradeButton);
+        updateButton.setText("update");
+        updateButton.addActionListener(this::updateButtonActionPerformed);
+        jPanel1.add(updateButton);
 
         listAppAllButton.setText("listApp(\"*\")");
         listAppAllButton.addActionListener(this::listAppAllButtonActionPerformed);
@@ -162,17 +188,21 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
     private void listAppAllButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_listAppAllButtonActionPerformed
         IdentifierList idList = new IdentifierList();
         idList.add(new Identifier("*"));
+        PackageTypeList types = selectedTypes();
 
         try {
-            this.serviceSMPackageManagement.getPackageManagementStub().asyncFindPackage(idList,
+            this.serviceSMPackageManagement.getPackageManagementStub().asyncFindPackage(idList, types,
                     new PackageManagementAdapter() {
                 @Override
                 public void findPackageResponseReceived(MALMessageHeader msgHeader,
-                        IdentifierList names, BooleanList installed, Map qosProperties) {
+                        IdentifierList names, BooleanList installed, PackageContentList contents,
+                        Map qosProperties) {
                     javax.swing.SwingUtilities.invokeLater(() -> {
                         packagesTable.removeAllEntries();
                         for (int i = 0; i < names.size(); i++) {
-                            packagesTable.addEntry(names.get(i), installed.get(i));
+                            PackageContent content = (contents != null && i < contents.size())
+                                    ? contents.get(i) : null;
+                            packagesTable.addEntry(names.get(i), installed.get(i), content);
                         }
                     });
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.INFO,
@@ -189,13 +219,29 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
                             "There was an error during the findPackage operation.", error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_listAppAllButtonActionPerformed
 
-    private void upgradeButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_upgradeButtonActionPerformed
+    /**
+     * The package types selected in the filter combo box, or null when "all" is
+     * selected so that no type filter is applied.
+     *
+     * @return the selected types, or null for no filter
+     */
+    private PackageTypeList selectedTypes() {
+        Object selected = typeFilterCombo.getSelectedItem();
+        if (selected == null || "all".equals(selected)) {
+            return null;
+        }
+        PackageTypeList types = new PackageTypeList();
+        types.add(PackageType.fromString(((String) selected).toUpperCase(java.util.Locale.ROOT)));
+        return types;
+    }
+
+    private void updateButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_updateButtonActionPerformed
         if (packagesTable.getSelectedRow() == -1) { // The row is not selected?
             return;  // Well, then nothing to be done here folks!
         }
@@ -204,51 +250,55 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
         ids.add(packagesTable.getSelectedPackage());
 
         try {
-            this.serviceSMPackageManagement.getPackageManagementStub().upgrade(ids, new PackageManagementAdapter() {
+            PackageApprovalList approvals = confirmedApprovalsOf(ids, "update");
+            if (approvals == null) {
+                return;
+            }
+            this.serviceSMPackageManagement.getPackageManagementStub().update(approvals, new PackageManagementAdapter() {
                 @Override
-                public void upgradeAckReceived(MALMessageHeader msgHeader,
+                public void updateAckReceived(MALMessageHeader msgHeader,
                         java.util.Map qosProperties) {
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
-                            Level.INFO, "Upgrading...");
+                            Level.INFO, "Updating...");
                 }
 
                 @Override
-                public void upgradeResponseReceived(MALMessageHeader msgHeader,
+                public void updateResponseReceived(MALMessageHeader msgHeader,
                         java.util.Map qosProperties) {
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
-                            Level.INFO, "Upgraded!");
+                            Level.INFO, "Updated!");
                     javax.swing.SwingUtilities.invokeLater(() -> listAppAllButtonActionPerformed(null));
                 }
 
                 @Override
-                public void upgradeAckErrorReceived(MALMessageHeader msgHeader,
+                public void updateAckErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
                     JOptionPane.showMessageDialog(null,
-                            "There was an error during the upgrade operation.", "Error",
+                            errorMessageOf("update", error), "Error",
                             JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
                             Level.SEVERE,
-                            "There was an error during the upgrade operation."
+                            "There was an error during the update operation."
                             + "\nException:\n" + error + "\n" + error.toString(), error);
                 }
 
                 @Override
-                public void upgradeResponseErrorReceived(MALMessageHeader msgHeader,
+                public void updateResponseErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
                     JOptionPane.showMessageDialog(null,
-                            "There was an error during the upgrade operation.", "Error",
+                            errorMessageOf("update", error), "Error",
                             JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
                             Level.SEVERE,
-                            "There was an error during the upgrade operation." + "\nException:\n"
+                            "There was an error during the update operation." + "\nException:\n"
                             + error + "\n" + error.toString(), error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
-    }//GEN-LAST:event_upgradeButtonActionPerformed
+    }//GEN-LAST:event_updateButtonActionPerformed
 
     private void uninstallButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_uninstallButtonActionPerformed
         if (packagesTable.getSelectedRow() == -1) { // The row is not selected?
@@ -281,7 +331,7 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
                 @Override
                 public void uninstallAckErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
-                    String msg = "There was an error during the uninstall operation.";
+                    String msg = errorMessageOf("uninstall", error);
                     JOptionPane.showMessageDialog(null, msg, "Error", JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, msg, error);
                 }
@@ -289,15 +339,44 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
                 @Override
                 public void uninstallResponseErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
-                    String msg = "There was an error during the uninstall operation.";
+                    String msg = errorMessageOf("uninstall", error);
                     JOptionPane.showMessageDialog(null, msg, "Error", JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, msg, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_uninstallButtonActionPerformed
+
+    /** What the operator is told when an install, an uninstall or an update fails. */
+    private static String errorMessageOf(String operation, MOErrorException error) {
+        if (error instanceof AppRunningException) {
+            return "The App is still running, so the " + operation + " was refused"
+                    + " and no package was changed.\nStop or kill the App, and try again.";
+        }
+        if (error instanceof PackageInstalledException) {
+            return "This version of the package is already installed, so the " + operation + " was refused.";
+        }
+        if (error instanceof PackageNotInstalledException) {
+            return "The package is not installed, so the " + operation + " was refused.";
+        }
+        if (error instanceof IntegrityCheckFailedException) {
+            return "A file of the package does not match its checksum, so the " + operation + " was refused."
+                    + "\nThe package file on board is damaged or was changed: upload it again.";
+        }
+        if (error instanceof ChecksumMismatchException) {
+            return "The package file on board is not the one approved on ground, or no checksum was given,"
+                    + " so the " + operation + " was refused.";
+        }
+        if (error instanceof PermissionsNotAcknowledgedException) {
+            return "The App declares permissions that were not acknowledged, so the " + operation + " was refused.";
+        }
+        if (error instanceof InternalException) {
+            return "The " + operation + " failed on board: " + error.getExtraInformation();
+        }
+        return "There was an error during the " + operation + " operation.";
+    }
 
     private void installButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_installButtonActionPerformed
         if (packagesTable.getSelectedRow() == -1) { // The row is not selected?
@@ -308,7 +387,11 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
         ids.add(packagesTable.getSelectedPackage());
 
         try {
-            this.serviceSMPackageManagement.getPackageManagementStub().install(ids, new PackageManagementAdapter() {
+            PackageApprovalList approvals = confirmedApprovalsOf(ids, "install");
+            if (approvals == null) {
+                return;
+            }
+            this.serviceSMPackageManagement.getPackageManagementStub().install(approvals, new PackageManagementAdapter() {
                 @Override
                 public void installAckReceived(MALMessageHeader msgHeader,
                         BooleanList integrity, java.util.Map qosProperties) {
@@ -326,26 +409,84 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
                 @Override
                 public void installAckErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
-                    String msg = "There was an error during the install operation.";
-                    JOptionPane.showMessageDialog(null, "There was an error during the install operation.", "Error", JOptionPane.PLAIN_MESSAGE);
+                    String msg = errorMessageOf("install", error);
+                    JOptionPane.showMessageDialog(null, msg, "Error", JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, msg, error);
                 }
 
                 @Override
                 public void installResponseErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
-                    String msg = "There was an error during the install operation.";
+                    String msg = errorMessageOf("install", error);
                     JOptionPane.showMessageDialog(null, msg, "Error", JOptionPane.PLAIN_MESSAGE);
                     Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, msg, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(PackageManagementConsumerPanel.class.getName()).log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_installButtonActionPerformed
 
     private void defaultTableComponentAdded(java.awt.event.ContainerEvent evt) {//GEN-FIRST:event_defaultTableComponentAdded
     }//GEN-LAST:event_defaultTableComponentAdded
+
+    /**
+     * Shows the operator the SHA-256 of each package file on board and asks
+     * them to confirm that it is the one of the package file approved on ground.
+     * The confirmed checksums go with the request, so that the provider refuses
+     * a package file that changed since. No permissions are acknowledged: a
+     * provider that enforces access control refuses a package that declares any.
+     *
+     * @param names the names of the packages
+     * @param operation the operation, for the title of the dialog
+     * @return an approval for each package, or null if the operator did not
+     * confirm or a package failed its integrity check
+     */
+    private PackageApprovalList confirmedApprovalsOf(IdentifierList names, String operation)
+            throws MOErrorException, MALException {
+        PackageIntegrityList integrities = serviceSMPackageManagement.getPackageManagementStub()
+                .checkPackageIntegrity(names);
+
+        StringBuilder text = new StringBuilder();
+        boolean valid = true;
+        for (int i = 0; i < names.size(); i++) {
+            PackageIntegrity integrity = integrities.get(i);
+            text.append(names.get(i)).append("\n  SHA-256: ").append(integrity.getChecksum()).append("\n");
+            if (!Boolean.TRUE.equals(integrity.getValid())) {
+                valid = false;
+                text.append("  Its files do not match the checksums of its metadata.\n");
+            }
+        }
+
+        if (!valid) {
+            JOptionPane.showMessageDialog(this, textArea(text.toString()),
+                    "The package cannot be used", JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
+
+        text.append("\nCompare it with the SHA-256 of the package file approved on ground.\n")
+                .append("Is it the same?");
+        int answer = JOptionPane.showConfirmDialog(this, textArea(text.toString()),
+                "Confirm the package to " + operation, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) {
+            return null;
+        }
+
+        PackageApprovalList approvals = new PackageApprovalList();
+        for (int i = 0; i < names.size(); i++) {
+            approvals.add(new PackageApproval(names.get(i), integrities.get(i).getChecksum(), null));
+        }
+        return approvals;
+    }
+
+    /** A read-only text in a fixed-width font, which the operator can select and copy. */
+    private static JTextArea textArea(String text) {
+        JTextArea area = new JTextArea(text);
+        area.setEditable(false);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, area.getFont().getSize()));
+        area.setOpaque(false);
+        return area;
+    }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JTable defaultTable;
@@ -356,6 +497,6 @@ public class PackageManagementConsumerPanel extends javax.swing.JPanel {
     private javax.swing.JButton listAppAllButton;
     private javax.swing.JPanel parameterTab;
     private javax.swing.JButton uninstallButton;
-    private javax.swing.JButton upgradeButton;
+    private javax.swing.JButton updateButton;
     // End of variables declaration//GEN-END:variables
 }

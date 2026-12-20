@@ -56,7 +56,6 @@ import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MOErrorException;
 import org.ccsds.moims.mo.mal.helpertools.connections.SingleConnectionDetails;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperTime;
 import org.ccsds.moims.mo.mal.structures.FineTime;
 import org.ccsds.moims.mo.mal.structures.HeterogeneousList;
 import org.ccsds.moims.mo.mal.structures.Identifier;
@@ -70,7 +69,9 @@ import org.ccsds.moims.mo.mal.transport.MALMessage;
 import org.ccsds.moims.mo.mc.action.ActionHelper;
 
 /**
- * The Ground MO Proxy for OPS-SAT
+ * The Ground MO Proxy of a single spacecraft of the Swarms mission. It bridges
+ * MAL-SPP to MAL-TCP/IP, mirrors the COM Archive of every App on ground, and
+ * re-routes the Action service of every App through the proxy.
  *
  * @author Cesar Coelho
  */
@@ -80,8 +81,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
     private final HashMap<IdentifierList, URI> actionURIs = new HashMap<>();
 
     /**
-     * Ground MO Proxy for OPS-SAT
-     *
+     * Initialises the SPP protocol bridge and the Ground MO Proxy on top of it.
      */
     public GroundMOProxySwarmsImpl() {
         super();
@@ -94,8 +94,8 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
         // Default it to tcp if the property is not defined
         protocol = (protocol != null) ? protocol.split(":")[0] : "maltcp";
 
-        // The range of APIDs below were formally requested 
-        // And are uniquely assigned for the Ground MO Proxy of OPS-SAT
+        // The APIDs of the proxy. A mission that uses SPP replaces this range
+        // with the one assigned to it.
         properties.put(ProtocolBridgeSPP.PROPERTY_APID_RANGE_START, "1450");
         properties.put(ProtocolBridgeSPP.PROPERTY_APID_RANGE_END, "1499");
 
@@ -163,7 +163,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
                     // Do nothing!
                 }
             }
-        } catch (MALInteractionException | InvalidArgumentException ex) {
+        } catch (MOErrorException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
         } catch (MALException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
@@ -201,7 +201,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
             }
 
             this.syncRemoteArchiveWithLocalArchive(archiveSyncs);
-        } catch (MALInteractionException | InvalidArgumentException ex) {
+        } catch (MOErrorException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
         } catch (MALException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
@@ -209,7 +209,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
     }
 
     public final void syncRemoteArchiveWithLocalArchive(ArrayList<ArchiveSyncConsumerServiceImpl> archiveSyncs)
-            throws MALInteractionException, MALException {
+            throws MOErrorException, MALException {
         // Select Parameter Definitions by default
         ObjectTypeList objTypes = new ObjectTypeList();
         UShort shorty = new UShort((short) 0);
@@ -253,7 +253,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
                 } catch (DuplicateException ex) {
                     Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(
                             Level.SEVERE, "The object already exists!");
-                } catch (MALInteractionException | InvalidArgumentException ex) {
+                } catch (InvalidArgumentException ex) {
                     Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(
                             Level.SEVERE, "Error!", ex);
                 }
@@ -276,7 +276,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String args[]) throws Exception {
-        GroundMOProxySwarmsImpl proxy = new GroundMOProxySwarmsImpl();
+        new GroundMOProxySwarmsImpl();
     }
 
     private Time latestTimestampForProvider(ArchiveSyncConsumerServiceImpl archiveSync) {
@@ -284,7 +284,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
 
         // Do a query on the COM Objects for the latest one!
         Time timeInFarFuture = new Time(Long.MAX_VALUE);
-        String text = HelperTime.time2readableString(timeInFarFuture);
+        String text = timeInFarFuture.toReadableString();
         Logger.getLogger(GroundMOProxy.class.getName()).log(Level.FINE,
                 "The time in the future is: " + text);
 
@@ -292,7 +292,6 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
                 archiveSync.getConnectionDetails().getDomain(),
                 null,
                 0L,
-                null,
                 null,
                 timeInFarFuture,
                 true,
@@ -309,7 +308,7 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
                     archiveQuery, null, new QueryInteractionImpl(latest, semaphore));
         } catch (MALException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (MALInteractionException | InvalidArgumentException ex) {
+        } catch (InvalidArgumentException ex) {
             Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(Level.SEVERE, null, ex);
         }
 
@@ -335,14 +334,14 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
         }
 
         @Override
-        public MALMessage sendAcknowledgement() throws MALInteractionException, MALException {
+        public MALMessage sendAcknowledgement() throws MALException {
             return null;
         }
 
         @Override
         public MALMessage sendUpdate(ObjectType objType, IdentifierList domain,
                 ArchiveDetailsList objDetails, HeterogeneousList objBodies)
-                throws MALInteractionException, MALException {
+                throws MALException {
             // The query is sorted and asks for the latest object, so the first update
             // to arrive carries the timestamp being looked for.
             if (objDetails != null && !objDetails.isEmpty()) {
@@ -352,21 +351,21 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
         }
 
         @Override
-        public MALMessage sendResponse() throws MALInteractionException, MALException {
+        public MALMessage sendResponse() throws MALException {
             latest.compareAndSet(null, new Time(0));
             semaphore.release();
             return null;
         }
 
         @Override
-        public MALMessage sendError(MOErrorException error) throws MALInteractionException, MALException {
+        public MALMessage sendError(MOErrorException error) throws MALException {
             Logger.getLogger(GroundMOProxy.class.getName()).log(Level.INFO, "Error! (1)");
             semaphore.release();
             return null;
         }
 
         @Override
-        public MALMessage sendUpdateError(MOErrorException error) throws MALInteractionException, MALException {
+        public MALMessage sendUpdateError(MOErrorException error) throws MALException {
             Logger.getLogger(GroundMOProxy.class.getName()).log(Level.INFO, "Error! (2)");
             semaphore.release();
             return null;

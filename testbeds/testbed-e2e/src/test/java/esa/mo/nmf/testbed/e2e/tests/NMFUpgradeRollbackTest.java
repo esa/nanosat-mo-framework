@@ -20,25 +20,27 @@
  */
 package esa.mo.nmf.testbed.e2e.tests;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.nmf.NMFConsumer;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.SoftwareBaseline;
 import esa.mo.nmf.mcadapters.SupervisorInfoMCAdapter;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import esa.mo.nmf.testbed.e2e.UpgradeFilesystemHarness;
 import java.io.File;
 import java.io.IOException;
 import java.util.Properties;
+import org.ccsds.moims.mo.com.COMHelper;
 import org.ccsds.moims.mo.com.structures.ProviderList;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
+import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.LongList;
 import org.ccsds.moims.mo.mal.structures.URI;
 import org.ccsds.moims.mo.mc.parameter.consumer.ParameterStub;
-import org.ccsds.moims.mo.mc.structures.ParameterValueDetailsList;
+import org.ccsds.moims.mo.mc.structures.ParameterValueList;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -182,6 +184,14 @@ public class NMFUpgradeRollbackTest {
         Assert.assertTrue("The Supervisor must report a successful boot",
                 filesystem.isBootConfirmed());
 
+        if (!UpgradeFilesystemHarness.isMOCompatible(version)) {
+            LOGGER.log(java.util.logging.Level.INFO, "Version {0} is not MO-compatible with this"
+                    + " build, which uses MO area version {1}. Verification of this version is"
+                    + " limited to the baseline files and the Bootloader output.",
+                    new Object[]{version, COMHelper._COM_AREA_VERSION});
+            return;
+        }
+
         // What the Supervisor answers with, over MO
         GroundMOAdapterImpl adapter = connect();
         try {
@@ -190,7 +200,7 @@ public class NMFUpgradeRollbackTest {
             Assert.assertEquals("The running Supervisor must report the version of the Jars"
                     + " it was loaded from", version, readParameter(stub, SupervisorInfoMCAdapter.PARAM_NMF_VERSION).toString());
 
-            double uptime = Double.parseDouble(readParameter(stub, SupervisorInfoMCAdapter.PARAM_NMF_UPTIME).toString());
+            double uptime = ((Attribute) readParameter(stub, SupervisorInfoMCAdapter.PARAM_NMF_UPTIME)).attribute2double();
             Assert.assertTrue("The Supervisor must have been restarted, but it has been up for "
                     + uptime + " seconds", uptime < MAX_UPTIME_AFTER_RESTART_SECONDS);
         } finally {
@@ -214,7 +224,7 @@ public class NMFUpgradeRollbackTest {
     }
 
     private static GroundMOAdapterImpl connect()
-            throws IOException, MALInteractionException, MALException {
+            throws IOException, MOErrorException, MALException {
         ProviderList providers = NMFConsumer.retrieveProvidersFromDirectory(
                 new URI(harness.getDirectoryURI()));
         Assert.assertFalse("Directory must return a provider", providers.isEmpty());
@@ -222,13 +232,13 @@ public class NMFUpgradeRollbackTest {
     }
 
     private static Object readParameter(final ParameterStub stub, final String name)
-            throws MALInteractionException, MALException {
+            throws MOErrorException, MALException {
         IdentifierList names = new IdentifierList();
         names.add(new Identifier(name));
         LongList ids = stub.listDefinition(names);
         Assert.assertEquals("Parameter must be defined: " + name, 1, ids.size());
-        ParameterValueDetailsList values = stub.getValue(ids);
+        ParameterValueList values = stub.getValue(ids);
         Assert.assertEquals("Parameter must have a value: " + name, 1, values.size());
-        return values.get(0).getValue().getRawValue();
+        return values.get(0).getRawValue();
     }
 }

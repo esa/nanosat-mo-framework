@@ -7,7 +7,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -64,7 +64,7 @@
     <dependencies>
         <dependency>
             <groupId>int.esa.nmf.core</groupId>
-            <artifactId>nmf-composites</artifactId>
+            <artifactId>nmf-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.googlecode.json-simple</groupId>

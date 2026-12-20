@@ -14,6 +14,12 @@ The [NanoSat MO Framework] is a software framework for small satellites based on
 
 It introduces the concept of apps in space that can be started and stopped from ground. Apps can retrieve data from the platform through a set of well-defined MO services. Many possibilities for extensions are available due to its modular and flexible design approach which is not limited to the space segment but extends down to ground by providing all the building blocks for a complete and free end-to-end solution.
 
+<p align="center">
+  <img src="docs/source/images/cubesat-iberia.png" alt="The simulated CubeSat over the Atlantic, near the Iberian Peninsula, rendered in Celestia" width="840"/>
+  <br/>
+  <em>The simulated spacecraft flying over the Atlantic, near the Iberian Peninsula, shown in <a href="celestia">Celestia</a>.</em>
+</p>
+
 A Software Development Kit (SDK) is available in order to facilitate the development with the [NanoSat MO Framework].
 
 Wikipedia page: https://en.wikipedia.org/wiki/NanoSat_MO_Framework
@@ -33,9 +39,9 @@ The latest NMF SDK release tag can be downloaded in [Releases]. However, the cur
 
 ## Building Prerequisites
 
-1. Install Java SDK 11 (will work with higher SDKs but 11 is the recommended)
+1. Install Java SDK 21 (will work with higher SDKs but 21 is the recommended)
 ```bash
-sudo apt-get install openjdk-11-jdk
+sudo apt-get install openjdk-21-jdk
 ```
 2. Install Apache Maven
 ```bash
@@ -90,6 +96,6 @@ The NanoSat MO Framework is **licensed** under:
 [European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]: https://github.com/esa/nanosat-mo-framework/blob/master/LICENCE.md
 [GitHub]: https://github.com/esa/nanosat-mo-framework
 [Releases]: https://github.com/esa/nanosat-mo-framework/releases
-[Issues]: https://gitlab.com/esa/NMF/nmf-issues/-/issues
+[Issues]: https://github.com/esa/nanosat-mo-framework/issues
 [website]: http://www.esa.int/
 [NanoSat MO Framework]: https://nanosat-mo-framework.github.io/

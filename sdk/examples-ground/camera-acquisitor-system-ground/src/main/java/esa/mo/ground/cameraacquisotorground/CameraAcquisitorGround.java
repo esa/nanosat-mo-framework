@@ -20,6 +20,7 @@
  */
 package esa.mo.ground.cameraacquisotorground;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.ground.restservice.GroundTrack;
 import esa.mo.mc.impl.consumer.ActionConsumerServiceImpl;
 import esa.mo.ground.restservice.Pass;
@@ -27,7 +28,7 @@ import esa.mo.ground.restservice.PositionAndTime;
 import esa.mo.nmf.NMFException;
 import esa.mo.nmf.apps.CameraAcquisitorSystemCameraTargetHandler;
 import esa.mo.nmf.apps.CameraAcquisitorSystemMCAdapter;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.nmf.sdk.OrekitResources;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -86,7 +87,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class CameraAcquisitorGround {
 
     private static final Logger LOGGER = Logger.getLogger(CameraAcquisitorGround.class.getName());
-    private static final String PROVIDER_CAMERA_APP = "App: exp495";
+    private static final String PROVIDER_CAMERA_APP = "App: camera-acquisitor-system";
+
+    /**
+     * The NORAD catalogue number of the spacecraft whose TLE is used to plan the
+     * acquisitions. The ISS is used here as a spacecraft that is always flying; a
+     * mission sets the number of its own spacecraft.
+     */
+    private static final int NORAD_CATALOG_NUMBER = 25544;
 
     private GroundMOAdapterImpl gma;
     private final OrbitHandler orbitHandler;
@@ -226,7 +234,7 @@ public class CameraAcquisitorGround {
                         LOGGER.log(Level.WARNING, "Camera Acqisitor App not found! Retrying...");
                     }
                 }
-            } catch (MALException | MalformedURLException | MALInteractionException ex) {
+            } catch (MALException | MalformedURLException | MOErrorException ex) {
                 LOGGER.log(Level.SEVERE, null, ex);
             }
         }
@@ -241,7 +249,7 @@ public class CameraAcquisitorGround {
                     new UShort(0), new UOctet((short) 0), new UShort(0)), archiveQuery, null, archiveAdapter);
 
             LOGGER.log(Level.INFO, "Finished getting archive entries!");
-        } catch (MALException | MALInteractionException ex) {
+        } catch (MALException | MOErrorException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
         orbitHandler = new OrbitHandler(getTLE());
@@ -284,8 +292,10 @@ public class CameraAcquisitorGround {
                 idList.add(new Identifier(CameraAcquisitorSystemCameraTargetHandler.ACTION_PHOTOGRAPH_LOCATION));
 
                 LongList objIds = gma.getMCServices().getActionService().getActionStub().listDefinition(idList);
-                if (objIds == null) {
+                if (objIds == null || objIds.isEmpty() || objIds.get(0) == null) {
                     LOGGER.log(Level.SEVERE, "Action does not exist, please check if space application is running");
+                    schedule.remove(scheduleDate);
+                    return null;
                 }
                 AttributeValueList arguments = new AttributeValueList();
                 arguments.add(new AttributeValue((Attribute) Attribute.javaType2Attribute(latitude)));
@@ -302,7 +312,7 @@ public class CameraAcquisitorGround {
                 }
                 return actionID;
 
-            } catch (NMFException | MALException | MALInteractionException e) {
+            } catch (NMFException | MALException | MOErrorException e) {
                 LOGGER.log(Level.SEVERE, e.getMessage(), e);
             }
         }
@@ -399,20 +409,17 @@ public class CameraAcquisitorGround {
     }
 
     /**
-     * loads the current TLE of OPS-SAT from celestark.com
+     * Loads the current TLE of the spacecraft from CelesTrak.
      *
-     * @return the current LTE or NULL if the site is not reachable
+     * @return the current TLE or null if the site is not reachable
      */
     private TLE loadTLE() {
-        try {
-            URL url = new URL("https://celestrak.com/NORAD/elements/gp.php?CATNR=44878"); //opsat TLE
-            BufferedReader in = new BufferedReader(new InputStreamReader(url.openStream()));
-
-            String line0 = in.readLine();// only needed to remove first line
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(new URL(
+                "https://celestrak.com/NORAD/elements/gp.php?CATNR=" + NORAD_CATALOG_NUMBER).openStream()))) {
+            in.readLine(); // Skip the first line, which holds the satellite name
             String line1 = in.readLine();
             String line2 = in.readLine();
 
-            in.close();
             lastTLEUpdate = Instant.now();
             cachedTLE = new TLE(line1, line2);
             return cachedTLE;
@@ -467,7 +474,7 @@ public class CameraAcquisitorGround {
             actionService.getActionStub().monitorExecutionRegister(
                     monitorExecutionSubscription, new MonitorExecutionAdapter());
             LOGGER.log(Level.INFO, "Subscribed to monitorExecution");
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, "Failed to subscribe to monitorExecution", ex);
         }
     }
@@ -559,12 +566,12 @@ public class CameraAcquisitorGround {
 
                                 schedule.add(scheduleDate);
                             }
-                        } catch (MALInteractionException | MALException ex) {
+                        } catch (MOErrorException | MALException ex) {
                             LOGGER.log(Level.SEVERE, ex.getMessage());
                         }
                     } else if (objBody instanceof ExecutionStatus) {
                         ExecutionStatus status = (ExecutionStatus) objBody;
-                        Long executionId = objDetails.get(i).getLinks().getRelated();
+                        Long executionId = objDetails.get(i).getRelatedLink();
                         if (executionId != null) {
                             updateExecutionStatus(executionId, status.getStageType(),
                                     status.getSuccess(), status.getStep());

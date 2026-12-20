@@ -26,9 +26,9 @@ import esa.mo.nmf.nmfpackage.NMFPackageBuilder;
 import esa.mo.nmf.nmfpackage.metadata.MetadataNMF;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
+import javax.inject.Inject;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -59,8 +59,7 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}")
     private MavenProject project;
 
-    @Component
-    private MavenProjectHelper projectHelper;
+    private final MavenProjectHelper projectHelper;
 
     /**
      * The name of the NMF core package.
@@ -82,9 +81,13 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
     private File jarsNmfDirectory;
 
     /**
-     * Default constructor.
+     * Constructor, with which Maven injects the components that the mojo uses.
+     *
+     * @param projectHelper attaches the generated package to the project
      */
-    public GenerateNMFCorePackageMojo() {
+    @Inject
+    public GenerateNMFCorePackageMojo(MavenProjectHelper projectHelper) {
+        this.projectHelper = projectHelper;
     }
 
     @Override

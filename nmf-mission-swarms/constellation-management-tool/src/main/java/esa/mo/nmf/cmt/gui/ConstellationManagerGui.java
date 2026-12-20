@@ -115,19 +115,19 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
         miCreateBasicSim.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent actionEvent) {
-                AddBasicSimulationGui addBasicNmfSim = new AddBasicSimulationGui(cmt);
+                new AddBasicSimulationGui(cmt);
             }
         });
         miConnectNanoSat.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent actionEvent) {
-                ConnectNanoSatGui connectNanoSat = new ConnectNanoSatGui(cmt);
+                new ConnectNanoSatGui(cmt);
             }
         });
         miCreateSimFromCsv.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent actionEvent) {
-                AddSimulationFromCsvGui addSimulationFromCsvGui = new AddSimulationFromCsvGui(cmt);
+                new AddSimulationFromCsvGui(cmt);
             }
         });
         btnCopyDirectoryURI.addActionListener(new ActionListener() {
@@ -165,7 +165,7 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
                     }
                 }
 
-                PackageManagerGui packageManagerGui = new PackageManagerGui(cmt, selectedNanoSatSegments);
+                new PackageManagerGui(cmt, selectedNanoSatSegments);
             }
         });
         btnAppManager.addActionListener(new ActionListener() {
@@ -184,7 +184,7 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
                     }
                 }
 
-                AppManagerGui appManagerGui = new AppManagerGui(cmt, selectedNanoSatSegments);
+                new AppManagerGui(cmt, selectedNanoSatSegments);
             }
         });
 
@@ -196,10 +196,12 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
      */
     private void initNanoSatSegmentTable() {
         this.tableModel = new DefaultTableModel() {
+            @Override
             public Class<?> getColumnClass(int column) {
                 return (column == 0) ? Boolean.class : String.class;
             }
 
+            @Override
             public boolean isCellEditable(int row, int column) {
                 // only let the user edit checkboxes in column 0
                 return column == 0;
@@ -256,11 +258,6 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
         columns.getColumn(3).setCellRenderer(centerRender);
     }
 
-    /**
-     * Adds a row to the table that shows the NanoSat segments of the constellation.
-     *
-     * @param row row to be added to the table
-     */
     /**
      * Reads the output of the shown segment over and over, so that the pane
      * follows the segment rather than showing what it said when it was selected.
@@ -351,6 +348,11 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
         }
     }
 
+    /**
+     * Adds a row to the table that shows the NanoSat segments of the constellation.
+     *
+     * @param row row to be added to the table
+     */
     private void addRowToNanoSatSegmentList(Object[] row) {
         this.tableModel.addRow(row);
     }
@@ -409,9 +411,7 @@ public class ConstellationManagerGui extends JFrame implements ConstellationList
                 String type = ("NanoSatSimulator".equals(nanoSat.getClass().getSimpleName()) ? "Simulation" : "NanoSat");
 
                 addRowToNanoSatSegmentList(new Object[]{false, nanoSat.getName(), ipAddress, type});
-                int cntr = Integer.parseInt(lblNanoSatSegmentNumber.getText());
-                cntr++;
-                lblNanoSatSegmentNumber.setText(String.valueOf(cntr));
+                lblNanoSatSegmentNumber.setText(String.valueOf(this.tableModel.getRowCount()));
             }
         });
     }

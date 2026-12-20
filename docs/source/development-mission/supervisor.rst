@@ -5,7 +5,7 @@ Implementing the NMF Supervisor
 .. contents:: Table of contents
    :local:
 
-The ``NanoSatMOSupervisor`` abstract class in ``core/nmf-composites`` is the base for every mission-specific
+The ``NanoSatMOSupervisor`` abstract class in ``core/nmf-core`` is the base for every mission-specific
 Supervisor. It handles all the generic NMF machinery — COM services, MC services, Heartbeat, Apps Launcher,
 Package Management, Command Executor, and the Central Directory service. The mission subclass supplies only
 what is unique to its hardware: the Platform service adapters.
@@ -28,10 +28,20 @@ Most missions call through to this from a one-argument override::
              new NMFPackagePMBackend("packages", this.getAppsLauncherService()));
     }
 
-The ``MCSupervisorBasicAdapter`` bundled in ``nmf-composites`` is a ready-to-use MC adapter that exposes basic
-Supervisor health parameters and actions. Pass an instance of it (after calling
-``adapter.setNmfSupervisor(supervisor)``) unless the mission needs custom Supervisor-level parameters or
-actions.
+The mission adapter is optional: pass ``null`` when the mission has nothing to add to the `Default MC set`_.
+``nmf-core`` bundles two ready-to-use adapters for common Platform services, so that every spacecraft with that hardware offers ground the same parameters and actions:
+
+- ``GPSMCAdapter``: the ``gps.latitude``, ``gps.longitude`` and ``gps.number-of-satellites-in-view`` parameters.
+- ``ADCSMCAdapter``: the ``adcs.attitude-quat.*``, ``adcs.attitude-monitoring-interval`` and ``magnetometer.field.*`` parameters, and the ``adcs.mode.*`` actions.
+  Call its ``startAdcsAttitudeMonitoring()`` after ``init`` to have the ADCS push the attitude.
+
+A mission passes the adapters of the services it provides, combined in a ``CompositeMCAdapter`` when there are several, as the Orekit simulator does:
+
+.. code-block:: java
+
+    ADCSMCAdapter adcsAdapter = new ADCSMCAdapter(supervisor);
+    supervisor.init(new CompositeMCAdapter(List.of(new GPSMCAdapter(supervisor), adcsAdapter)));
+    adcsAdapter.startAdcsAttitudeMonitoring();
 
 The ``initPlatformServices`` hook
 ----------------------------------
@@ -71,10 +81,9 @@ Platform services:
     public class BareboneSupervisorImpl extends NanoSatMOSupervisor {
 
         public static void main(final String[] args) throws Exception {
+            // No mission adapter: the default MC set is all this mission exposes
             BareboneSupervisorImpl supervisor = new BareboneSupervisorImpl();
-            MCSupervisorBasicAdapter adapter = new MCSupervisorBasicAdapter();
-            adapter.setNmfSupervisor(supervisor);
-            supervisor.init(adapter);
+            supervisor.init(null);
         }
 
         @Override
@@ -107,7 +116,7 @@ default adapters (from ``DefaultSupervisorAdapters``) in a ``CompositeMCAdapter`
 as a single listener and which forwards each callback to its children. Missions write their adapter as
 usual; nothing extra is required, and the default set appears even when no mission adapter is supplied.
 
-The current default parameters (both read-only) are:
+The current default parameters (all read-only) are:
 
 .. list-table::
    :header-rows: 1
@@ -119,6 +128,8 @@ The current default parameters (both read-only) are:
      - The version of the NMF framework the Supervisor runs.
    * - ``nmf.uptime``
      - The uptime of the Supervisor process, in seconds.
+   * - ``os.version``
+     - The version of the operating system (``uname -a`` on Linux).
    * - ``memory.ram.*``, ``memory.swap.*``
      - Host RAM and swap totals, usage and percentages.
    * - ``bootloader.{primary,secondary,factory}.{nmf-version,mission-version,java,main-class}``
@@ -129,6 +140,12 @@ The current default parameters (both read-only) are:
 The memory parameters are sourced from Linux ``/proc``; values unavailable on the host default
 to zero. The ``bootloader.*`` parameters are read live from the ``bootloader/`` domain (the baseline files
 and runtime state) that the bootloader itself consumes; see the :doc:`/background/bootloader-specification`.
+
+The default set also has the ``clock.set-time-using-delta-milliseconds(delta)`` action, which shifts the on-board clock by ``delta`` milliseconds.
+It comes from the ``ClockMCAdapter``.
+The Supervisor offers it only when the mission provides the executable ``drivers/set-clock``,
+which does the work, so that no Supervisor offers an action it cannot perform.
+See :ref:`setting-the-clock` for what ``set-clock`` must do.
 
 Bootloader baseline commanding
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -156,6 +173,7 @@ Default parameter and action names follow a **dotted hierarchy** (``domain.group
 segments — for example ``nmf.version`` or ``bootloader.primary.nmf-version``. A default capability is added
 by writing a small name-based adapter and registering it in ``DefaultSupervisorAdapters.create()``; it then
 appears on every Supervisor automatically.
+An adapter composed in a ``CompositeMCAdapter`` must return ``false`` from ``onSetValue`` for a parameter it does not own, and throw ``ActionNotFoundException`` for an action it does not own, so that the next adapter gets it.
 
 ``main`` class and startup script
 ------------------------------------

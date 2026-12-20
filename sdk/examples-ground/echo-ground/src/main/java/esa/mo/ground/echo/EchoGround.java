@@ -20,10 +20,11 @@
  */
 package esa.mo.ground.echo;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.mc.impl.provider.ParameterInstance;
-import esa.mo.nmf.commonmoadapter.CompleteDataReceivedListener;
-import esa.mo.nmf.commonmoadapter.SimpleDataReceivedListener;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.CompleteDataReceivedListener;
+import esa.mo.nmf.composites.SimpleDataReceivedListener;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.util.logging.Level;
@@ -76,12 +77,12 @@ public class EchoGround {
                     Thread.sleep(5000);
                 }
                 gma.setParameter("data", new Blob("Hello".getBytes()));
-                gma.setParameter("data", new Blob("OPS-SAT".getBytes()));
+                gma.setParameter("data", new Blob("World".getBytes()));
             } else {
                 LOGGER.log(Level.SEVERE, "Failed to connect to the provider. No such provider found - "
                         + ECHO_SPACE_PROVIDER);
             }
-        } catch (MALException | MalformedURLException | MALInteractionException | InterruptedException ex) {
+        } catch (MALException | MalformedURLException | MOErrorException | InterruptedException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -99,7 +100,7 @@ public class EchoGround {
             System.exit(1);
         }
 
-        EchoGround demo = new EchoGround(args[0]);
+        new EchoGround(args[0]);
         return;
     }
 

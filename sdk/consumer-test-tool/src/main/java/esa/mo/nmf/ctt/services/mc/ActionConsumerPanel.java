@@ -25,7 +25,7 @@ import esa.mo.nmf.ctt.utils.TableUtils;
 import esa.mo.mc.impl.consumer.ActionConsumerServiceImpl;
 import esa.mo.nmf.NMFException;
 import esa.mo.nmf.ctt.windows.element.MOWindow;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.awt.BorderLayout;
 import java.awt.Font;
 import java.awt.event.HierarchyEvent;
@@ -105,7 +105,7 @@ public class ActionConsumerPanel extends javax.swing.JPanel {
         try {
             serviceMCAction.getActionStub().monitorExecutionRegister(
                     monitorExecutionSubscription, new ActionConsumerAdapter());
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ActionConsumerPanel.class.getName()).log(Level.SEVERE,
                     "Failed to subscribe to monitorExecution", ex);
         }
@@ -119,7 +119,7 @@ public class ActionConsumerPanel extends javax.swing.JPanel {
             ids.add(monitorExecutionSubscription.getSubscriptionId());
             try {
                 serviceMCAction.getActionStub().monitorExecutionDeregister(ids);
-            } catch (MALInteractionException | MALException ex) {
+            } catch (MOErrorException | MALException ex) {
                 Logger.getLogger(ActionConsumerPanel.class.getName()).log(Level.SEVERE,
                         "Failed to deregister from monitorExecution", ex);
             }
@@ -201,7 +201,6 @@ public class ActionConsumerPanel extends javax.swing.JPanel {
         }
 
         ArchivePersistenceObject comObject = actionTable.getSelectedCOMObject();
-        Long objIdDef = comObject.getObjectId();
 
         ActionDefinition actDef = (ActionDefinition) comObject.getObject();
         AttributeValueList argumentValueList;
@@ -268,7 +267,7 @@ public class ActionConsumerPanel extends javax.swing.JPanel {
             JOptionPane.showMessageDialog(null, str.toString(), "Returned List from the Provider",
                     JOptionPane.PLAIN_MESSAGE);
 
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ActionConsumerPanel.class.getName()).log(Level.SEVERE, null, ex);
         }
     }
@@ -302,7 +301,7 @@ public class ActionConsumerPanel extends javax.swing.JPanel {
                             "There was an error during the listDefinition operation.", error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ActionConsumerPanel.class.getName()).log(Level.SEVERE, null, ex);
         }
     }

@@ -23,7 +23,7 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration.RegistrationMode;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.SimpleMonitorAndControlAdapter;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.io.Serializable;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -56,7 +56,7 @@ public class DemoHelloWorldSimple {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        DemoHelloWorldSimple demo = new DemoHelloWorldSimple();
+        new DemoHelloWorldSimple();
     }
 
     /**
@@ -80,7 +80,7 @@ public class DemoHelloWorldSimple {
             defs.add(new ParameterDefinition(
                     new Identifier(PARAMETER_NAME),
                     PARAMETER_DESCRIPTION, AttributeType.STRING, "",
-                false, new Duration(3), null, null, false));
+                false, new Duration(3), null, false));
             registrationObject.registerParameters(defs);
 
             // ------------------ Actions ------------------

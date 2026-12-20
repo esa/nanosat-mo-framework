@@ -17,13 +17,13 @@
     <parent>
         <groupId>int.esa.ccsds.mo</groupId>
         <artifactId>parent</artifactId>
-        <version>14.2</version>
+        <version>15.1</version>
         <relativePath/>
     </parent>
     <groupId>int.esa.nmf</groupId>
     <artifactId>nanosat-mo-framework</artifactId>
     <packaging>pom</packaging>
-    <version>5.1</version>
+    <version>6.0</version>
     <name>ESA NanoSat MO Framework</name>
     <description>Maven Reactor for ESA Nanosat MO Framework</description>
     <url>https://nanosat-mo-framework.github.io</url>
@@ -62,7 +62,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- NMF general properties -->
-        <esa.nmf.version>5.1</esa.nmf.version>
+        <esa.nmf.version>6.0</esa.nmf.version>
         <central.publishing.plugin.version>0.9.0</central.publishing.plugin.version>
     </properties>
     <dependencyManagement>
@@ -94,21 +94,10 @@
                 <artifactId>api-nmf-platform</artifactId>
                 <version>${esa.nmf.version}</version>
             </dependency>
-            <!-- Services Implementations (Unified) -->
+            <!-- NMF Core: the composites and the service implementations -->
             <dependency>
                 <groupId>int.esa.nmf.core</groupId>
-                <artifactId>nmf-services-impl</artifactId>
-                <version>${esa.nmf.version}</version>
-            </dependency>
-            <!-- NMF Composites -->
-            <dependency>
-                <groupId>int.esa.nmf.core</groupId>
-                <artifactId>nmf-composites</artifactId>
-                <version>${esa.nmf.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>int.esa.nmf.core</groupId>
-                <artifactId>nmf-package-lib</artifactId>
+                <artifactId>nmf-core</artifactId>
                 <version>${esa.nmf.version}</version>
             </dependency>
             <dependency>
@@ -130,7 +119,23 @@
             <dependency>
                 <groupId>org.apache.maven.plugin-tools</groupId>
                 <artifactId>maven-plugin-annotations</artifactId>
-                <version>3.6.0</version>
+                <version>3.16.0</version>
+            </dependency>
+            <!--
+                The Maven classes that the NMF Maven plugins use (MavenProject,
+                MavenProjectHelper). The same version as maven-plugin-api, which
+                the MO parent manages. Maven provides them to a running plugin.
+            -->
+            <dependency>
+                <groupId>org.apache.maven</groupId>
+                <artifactId>maven-core</artifactId>
+                <version>3.8.6</version>
+            </dependency>
+            <!-- The JSR 330 annotations, with which Maven injects a mojo's components -->
+            <dependency>
+                <groupId>javax.inject</groupId>
+                <artifactId>javax.inject</artifactId>
+                <version>1</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -141,8 +146,8 @@
                     <artifactId>maven-compiler-plugin</artifactId>
                     <configuration>
                         <encoding>UTF-8</encoding>
-                        <source>11</source>
-                        <target>11</target>
+                        <source>21</source>
+                        <target>21</target>
                     </configuration>
                 </plugin>
                 <plugin>
@@ -159,15 +164,20 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <!--
-                        Pinned here rather than in the testbeds that run tests,
-                        so that the version is the one this build downloads. A
-                        version only the testbeds ask for is a version no build
-                        of the framework fetches, and so one that is missing
-                        from every cache the testbeds are given: it was fetched
-                        again on every run, and a moment's trouble at Maven
-                        Central failed the run.
+                        Pinned here rather than in the testbeds, so that the
+                        framework and the testbeds run their tests under the same
+                        version. The CI build jobs run the framework's tests, which
+                        downloads this version and its JUnit 4 provider into the
+                        cache that the testbed jobs restore. A build that skips
+                        the tests downloads the plugin but not the provider.
                     -->
                     <version>3.2.5</version>
+                    <configuration>
+                        <systemPropertyVariables>
+                            <!-- The logs of the tests go to target/tests.log, not to the console -->
+                            <java.util.logging.config.file>${maven.multiModuleProjectDirectory}/.mvn/test-logging.properties</java.util.logging.config.file>
+                        </systemPropertyVariables>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

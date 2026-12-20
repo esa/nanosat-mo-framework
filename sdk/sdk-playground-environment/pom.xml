@@ -19,7 +19,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -62,7 +62,7 @@
     </developers>
 
     <properties>
-        <esa.nmf.version>5.1</esa.nmf.version>
+        <esa.nmf.version>6.0</esa.nmf.version>
         <maven.deploy.skip>true</maven.deploy.skip>
         <skipNexusStagingDeployMojo>true</skipNexusStagingDeployMojo>
     </properties>
@@ -153,7 +153,13 @@
                             <goal>generate-filesystem</goal>
                         </goals>
                         <configuration>
-                            <supervisorMainClass>esa.mo.nmf.sim.supervisor.NanosatMOSupervisorBasicImpl</supervisorMainClass>
+                            <!-- As for development: nothing is refused, but what an App
+                                 does without permission is logged and recorded -->
+                            <accessControl>audit</accessControl>
+                            <!-- As for development: a package can be installed without
+                                 the checksum approved on ground -->
+                            <requirePackageChecksum>false</requirePackageChecksum>
+                            <supervisorMainClass>esa.mo.nmf.mission.orekit.NanosatMOSupervisorBasicImpl</supervisorMainClass>
                             <mission>
                                 <missionName>sdk</missionName>
                                 <spacecraftName>SDK</spacecraftName>

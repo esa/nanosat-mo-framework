@@ -6,32 +6,44 @@
     xmlns:mal = "http://www.ccsds.org/schema/ServiceSchema"
     xmlns:com = "http://www.ccsds.org/schema/COMSchema"
     xmlns:xsi = "http://www.w3.org/2001/XMLSchema-instance" comment="">
-    <mal:area name="SM" number="53" version="5" comment="Software Management services">
-        <mal:service name="PackageManagement" number="1" xsi:type="com:ExtendedServiceType" comment="The Package Management service provides the ability to install, uninstall, upgrade, list, check packages. The service shall optionally support verification of packages, verification of digital signatures, upgrade software, manage dependencies.&#10;Packages can be organized in different categories in order to facilitate the management of software.">
+    <mal:area name="SM" number="53" version="6" comment="Software Management services">
+        <mal:service name="PackageManagement" number="1" xsi:type="com:ExtendedServiceType" comment="The Package Management service provides the ability to install, uninstall, update, list, check packages. The service shall optionally support verification of packages, verification of digital signatures, update software, manage dependencies.&#10;Packages can be organized in different categories in order to facilitate the management of software.">
             <mal:documentation name="Service-level Requirement" order="1">The Package Management service shall provide:
 &lt;ol&gt;
 &lt;li&gt;the capability for listing, installing and uninstalling packages;&lt;/li&gt;
-&lt;li&gt;the capability for upgrading packages;&lt;/li&gt;
+&lt;li&gt;the capability for updating packages;&lt;/li&gt;
 &lt;li&gt;the capability for checking the integrity of a package.&lt;/li&gt;
 &lt;/ol&gt;
             </mal:documentation>
             <mal:documentation name="Service-level Requirement" order="2">
-                When a package is successfully installed, uninstalled, or upgraded, the service provider should store the corresponding PackageInstalled, PackageUninstalled, or PackageUpgraded COM object in the COM archive.
+                When a package is successfully installed, uninstalled, or updated, the service provider should store the corresponding PackageInstalled, PackageUninstalled, or PackageUpdated COM object in the COM archive.
             </mal:documentation>
             <mal:capabilitySet number="1" comment="">
                 <mal:requestIP name="findPackage" number="1" comment="The findPackage operation allows a consumer to find the available packages on the provider.">
+                    <mal:documentation name="Requirement" order="1">
+                        If the types field is NULL, then the service provider shall not filter the packages by type.
+                    </mal:documentation>
+                    <mal:documentation name="Requirement" order="2">
+                        If the types field is not NULL, then the service provider shall return only the packages whose type is in the types field.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
+                            <mal:field name="names" canBeNull="false" comment="The names of the package files, such as hello-world-5.1.nmfpack.">
                                 <mal:type area="MAL" list="true" name="Identifier"/>
+                            </mal:field>
+                            <mal:field name="types" canBeNull="true" comment="The package types to return, such as app. NULL returns every type.">
+                                <mal:type area="SM" list="true" name="PackageType"/>
                             </mal:field>
                         </mal:request>
                         <mal:response>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
+                            <mal:field name="names" canBeNull="true" comment="The names of the package files found.">
                                 <mal:type area="MAL" list="true" name="Identifier"/>
                             </mal:field>
                             <mal:field name="installed" canBeNull="true" comment="The status of the package.">
                                 <mal:type area="MAL" list="true" name="Boolean"/>
+                            </mal:field>
+                            <mal:field name="contents" canBeNull="true" comment="The content of each package file found, in the same order as the names field: the name, version and type that its metadata gives, so that the App name that the Apps Launcher takes can be found from the file.">
+                                <mal:type area="SM" list="true" name="PackageContent"/>
                             </mal:field>
                         </mal:response>
                     </mal:messages>
@@ -39,16 +51,31 @@
                         <mal:errorRef comment="When one or more of the requested packages is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the provider cannot read the packages.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the names field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
                 <mal:invokeIP name="install" number="2" comment="The install operation allows a consumer to install the content of a package on the provider. The selected packages will be installed sequentially.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall install the content of each package in the packages field.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:invoke>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
-                                <mal:type area="MAL" list="true" name="Identifier"/>
+                            <mal:field name="packages" canBeNull="false" comment="The packages, each with what ground approved for it: the checksum of its file and its permissions.">
+                                <mal:type area="SM" list="true" name="PackageApproval"/>
                             </mal:field>
                         </mal:invoke>
                         <mal:acknowledgement>
@@ -63,24 +90,63 @@
                         <mal:errorRef comment="When one or more of the requested packages is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
-                        <mal:errorRef comment="When one or more of the requested packages is already installed.">
-                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                        <mal:errorRef comment="When one or more of the requested packages would replace an installed package: an App package with the name of an installed App, unless it is the same SNAPSHOT version, or any other package whose same final version is installed.">
+                            <mal:type area="SM" list="false" name="Package Installed"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages fails its integrity check.">
+                            <mal:type area="SM" list="false" name="Integrity Check Failed"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages does not match its expected checksum, or has no checksum while the provider requires one.">
+                            <mal:type area="SM" list="false" name="Checksum Mismatch"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the App of one or more of the requested packages declares a permission that the request does not acknowledge, and access control is enforced.">
+                            <mal:type area="SM" list="false" name="Permissions Not Acknowledged"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the provider cannot read the packages, or cannot install one of them. The packages before it in the request stay installed.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason, naming the package that could not be processed.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the packages field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one of the requested packages is not a valid package, such as one whose name is not one plain file name.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The reason, naming the package.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:invokeIP>
                 <mal:invokeIP name="uninstall" number="3" comment="The uninstall operation allows a consumer to uninstall the content of a package on the provider. The selected packages will be uninstalled sequentially.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall remove the content of each package named in the names field from the provider.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:invoke>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
+                            <mal:field name="names" canBeNull="false" comment="The names of the package files, such as hello-world-5.1.nmfpack.">
                                 <mal:type area="MAL" list="true" name="Identifier"/>
                             </mal:field>
-                            <mal:field name="keepConfigurations" canBeNull="true" comment="Whether the configuration files of the executable shall be preserved after uninstall.">
+                            <mal:field name="keepConfigurations" canBeNull="false" comment="Whether the configuration files of the executable shall be preserved after uninstall.">
                                 <mal:type area="MAL" list="true" name="Boolean"/>
                             </mal:field>
                         </mal:invoke>
@@ -93,24 +159,51 @@
                         <mal:errorRef comment="When one or more of the requested packages is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When one or more of the requested packages is not installed.">
-                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:type area="SM" list="false" name="Package Not Installed"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages fails its integrity check.">
+                            <mal:type area="SM" list="false" name="Integrity Check Failed"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the App of one or more of the requested packages is still running after it was asked to stop.">
+                            <mal:type area="SM" list="false" name="App Running"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the provider cannot read the packages, or cannot uninstall one of them. The packages before it in the request stay uninstalled.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason, naming the package that could not be processed.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the names or the keepConfigurations field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:invokeIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="2" comment="">
-                <mal:invokeIP name="upgrade" number="4" comment="The upgrade operation allows a consumer to upgrade the content of a package on the provider. The selected packages will be upgraded sequentially.">
+                <mal:invokeIP name="update" number="4" comment="The update operation allows a consumer to update the content of a package on the provider. The selected packages will be updated sequentially.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall replace the installed content of each package in the packages field with its newer version.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:invoke>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
-                                <mal:type area="MAL" list="true" name="Identifier"/>
+                            <mal:field name="packages" canBeNull="false" comment="The packages, each with what ground approved for it: the checksum of its file and its permissions.">
+                                <mal:type area="SM" list="true" name="PackageApproval"/>
                             </mal:field>
                         </mal:invoke>
                         <mal:acknowledgement>
@@ -122,32 +215,77 @@
                         <mal:errorRef comment="When one or more of the requested packages is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
-                        <mal:errorRef comment="When one or more of the requested packages is not installed.">
+                        <mal:errorRef comment="When no version of one or more of the requested packages is installed under the same name.">
+                            <mal:type area="SM" list="false" name="Package Not Installed"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages is a baseline component, which is installed and activated instead of updated.">
                             <mal:type area="COM" list="false" name="Invalid Argument"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages fails its integrity check.">
+                            <mal:type area="SM" list="false" name="Integrity Check Failed"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one or more of the requested packages does not match its expected checksum, or has no checksum while the provider requires one.">
+                            <mal:type area="SM" list="false" name="Checksum Mismatch"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the App of one or more of the requested packages declares a permission that the request does not acknowledge, and access control is enforced.">
+                            <mal:type area="SM" list="false" name="Permissions Not Acknowledged"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the App of one or more of the requested packages is still running after it was asked to stop.">
+                            <mal:type area="SM" list="false" name="App Running"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the provider cannot read the packages, or cannot update one of them. The packages before it in the request stay updated.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason, naming the package that could not be processed.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the packages field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When one of the requested packages is not a valid package, such as one whose name is not one plain file name.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The reason, naming the package.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:invokeIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="3" comment="">
-                <mal:requestIP name="checkPackageIntegrity" number="5" comment="The checkPackageIntegrity operation allows a consumer to check the integrity of a certain package on the provider.">
+                <mal:requestIP name="checkPackageIntegrity" number="5" comment="The checkPackageIntegrity operation allows a consumer to check the integrity of packages on the provider, whether or not they are installed, and to obtain the checksum of each package file so that it can be compared with the one computed on ground.">
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="names" canBeNull="true" comment="The names of the packages.">
+                            <mal:field name="names" canBeNull="false" comment="The names of the package files, such as hello-world-5.1.nmfpack.">
                                 <mal:type area="MAL" list="true" name="Identifier"/>
                             </mal:field>
                         </mal:request>
                         <mal:response>
-                            <mal:field name="validCRCs" canBeNull="true" comment="Whether the CRC of each package is valid.">
-                                <mal:type area="MAL" list="true" name="Boolean"/>
-                            </mal:field>
-                            <mal:field name="publicKeys" canBeNull="true" comment="The public key used to verify the digital signature of each package, or NULL if unavailable.">
-                                <mal:type area="MAL" list="true" name="String"/>
+                            <mal:field name="integrities" canBeNull="false" comment="The integrity of each package, in the order of the requested names.">
+                                <mal:type area="SM" list="true" name="PackageIntegrity"/>
                             </mal:field>
                         </mal:response>
                     </mal:messages>
@@ -155,26 +293,31 @@
                         <mal:errorRef comment="When one or more of the requested packages is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown"/>
                             <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="Integer"/>
+                                <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
-                        <mal:errorRef comment="When one or more of the requested packages is not installed.">
+                        <mal:errorRef comment="When the provider cannot read the packages, or cannot compute the checksum of one of them.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the names field is NULL.">
                             <mal:type area="COM" list="false" name="Invalid Argument"/>
-                            <mal:extraInformation comment="The indexes of the error values.">
-                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
             </mal:capabilitySet>
             <com:features>
-                <com:objects comment="The PackageDefinition, PackageInstalled, PackageUninstalled, and PackageUpgraded COM objects used by the Package Management service.">
+                <com:objects comment="The PackageDefinition, PackageInstalled, PackageUninstalled, and PackageUpdated COM objects used by the Package Management service.">
                     <com:object comment="" number="1" name="PackageDefinition">
                         <com:objectType>
                             <mal:type area="SM" list="false" name="PackageDefinition"/>
                         </com:objectType>
                         <com:relatedObject comment=""/>
-                        <com:sourceObject comment=""/>
                     </com:object>
 
                     <com:object comment="Stored in the archive when a package is successfully installed." number="2" name="PackageInstalled">
@@ -184,7 +327,6 @@
                         <com:relatedObject comment="The related object shall be the PackageDefinition COM object of the installed package.">
                             <com:objectType area="SM" number="1" service="PackageManagement"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
 
                     <com:object comment="Stored in the archive when a package is successfully uninstalled." number="3" name="PackageUninstalled">
@@ -194,17 +336,15 @@
                         <com:relatedObject comment="The related object shall be the PackageDefinition COM object of the uninstalled package.">
                             <com:objectType area="SM" number="1" service="PackageManagement"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
 
-                    <com:object comment="Stored in the archive when a package is successfully upgraded." number="4" name="PackageUpgraded">
+                    <com:object comment="Stored in the archive when a package is successfully updated." number="4" name="PackageUpdated">
                         <com:objectType>
-                            <mal:type area="SM" list="false" name="PackageUpgraded"/>
+                            <mal:type area="SM" list="false" name="PackageUpdated"/>
                         </com:objectType>
-                        <com:relatedObject comment="The related object shall be the PackageDefinition COM object of the upgraded package.">
+                        <com:relatedObject comment="The related object shall be the PackageDefinition COM object of the updated package.">
                             <com:objectType area="SM" number="1" service="PackageManagement"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
                 </com:objects>
                 <com:events comment=""/>
@@ -219,6 +359,9 @@
             </mal:documentation>
             <mal:capabilitySet number="1" comment="">
                 <mal:pubsubIP name="beat" number="1" comment="The beat operation allows a provider to periodically send a heartbeat to the consumers.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall publish one NOTIFY message per time period, where the length of the period is the value returned by the getPeriod operation.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:subscriptionKeys>
                         </mal:subscriptionKeys>
@@ -265,14 +408,14 @@
             <com:features/>
         </mal:service>
         <mal:service name="CommandExecutor" number="3" xsi:type="com:ExtendedServiceType" comment="The Command Executor service allows executing arbitrary system commands and monitoring their status.">
-            <mal:documentation name="Service-level Requirement" order="1">
-                The body of the Command COM object shall be of type Command.
-            </mal:documentation>
             <mal:capabilitySet number="1" comment="">
                 <mal:requestIP name="runCommand" number="1" comment="The runCommand operation allows a consumer to spawn a new shell instance and execute an arbitrary command on the provider host.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall report the standard output, standard error, and termination of the command through the monitorOutput operation.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="command" canBeNull="true" comment="Details of the command to be run.">
+                            <mal:field name="command" canBeNull="false" comment="Details of the command to be run.">
                                 <mal:type area="SM" list="false" name="Command"/>
                             </mal:field>
                         </mal:request>
@@ -282,6 +425,20 @@
                             </mal:field>
                         </mal:response>
                     </mal:messages>
+                    <mal:errors>
+                        <mal:errorRef comment="When the command field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the provider cannot store the Command object or cannot start its process.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                    </mal:errors>
                 </mal:requestIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="2" comment="">
@@ -322,7 +479,6 @@
                             <mal:type area="SM" list="false" name="Command"/>
                         </com:objectType>
                         <com:relatedObject comment=""/>
-                        <com:sourceObject comment=""/>
                     </com:object>
                     <com:object comment="" number="2" name="CommandOutput">
                         <com:objectType>
@@ -331,7 +487,6 @@
                         <com:relatedObject comment="Related link to the Command object.">
                             <com:objectType area="SM" number="1" service="CommandExecutor"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
                 </com:objects>
                 <com:events comment=""/>
@@ -346,23 +501,11 @@
 &lt;li&gt;the capability for listing the ids for the available apps.&lt;/li&gt;
 &lt;/ol&gt;
             </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="2">
-                The body of the App COM object shall be of type AppDetails.
-            </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="3">
-                The App COM object source link should point to the package from where the app was installed.
-            </mal:documentation>
 
             <mal:capabilitySet number="1" comment="">
                 <mal:pubsubIP name="monitorExecution" number="1" comment="The monitorExecution operation allows a consumer to subscribe for the application execution output stream.">
                     <mal:documentation name="Requirement" order="1">
                         The timestamp of the NOTIFY message shall be the on-board time at which it is published.
-                    </mal:documentation>
-                    <mal:documentation name="Requirement" order="2">
-                        The PUBLISH message shall include the ObjectKey of the source link of the update.
-                    </mal:documentation>
-                    <mal:documentation name="Requirement" order="3">
-                        If no source link is needed, then the service provider shall set the ObjectKey to NULL.
                     </mal:documentation>
                     <mal:messages>
                         <mal:subscriptionKeys>
@@ -383,9 +526,12 @@
             </mal:capabilitySet>
             <mal:capabilitySet number="2" comment="">
                 <mal:submitIP name="runApp" number="2" comment="The runApp operation allows a consumer to run an application on the provider.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall start a new process for each app in the appIds field.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:submit>
-                            <mal:field name="appIds" canBeNull="true" comment="The list of apps to run.">
+                            <mal:field name="appIds" canBeNull="false" comment="The list of apps to run.">
                                 <mal:type area="MAL" list="true" name="Long"/>
                             </mal:field>
                         </mal:submit>
@@ -398,6 +544,12 @@
                             </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When one or more of the requested apps is already running.">
+                            <mal:type area="SM" list="false" name="App Running"/>
+                            <mal:extraInformation comment="The indexes of the error values.">
+                                <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the same app is requested more than once.">
                             <mal:type area="COM" list="false" name="Invalid Argument"/>
                             <mal:extraInformation comment="The indexes of the error values.">
                                 <mal:type area="MAL" list="true" name="UInteger"/>
@@ -409,12 +561,27 @@
                                 <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the isolation mode of the Apps is not one of the known modes, so that no App is run.">
+                            <mal:type area="MAL" list="false" name="Internal"/>
+                            <mal:extraInformation comment="The reason, naming the isolation mode.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the appIds field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:submitIP>
                 <mal:submitIP name="killApp" number="3" comment="The killApp operation allows a consumer to kill the execution of an application on the provider in case an application becomes unresponsive.">
+                    <mal:documentation name="Requirement" order="1">
+                        The service provider shall forcibly terminate the process of each app in the appIds field, without waiting for the app to close.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:submit>
-                            <mal:field name="appIds" canBeNull="true" comment="The list of apps to be killed.">
+                            <mal:field name="appIds" canBeNull="false" comment="The list of apps to be killed.">
                                 <mal:type area="MAL" list="true" name="Long"/>
                             </mal:field>
                         </mal:submit>
@@ -427,9 +594,15 @@
                             </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When one or more of the requested apps is not running.">
-                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:type area="SM" list="false" name="App Not Running"/>
                             <mal:extraInformation comment="The indexes of the error values.">
                                 <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the appIds field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
@@ -438,7 +611,7 @@
             <mal:capabilitySet number="3" comment="">
                 <mal:progressIP name="stopApp" number="4" comment="The stopApp operation allows a consumer to stop the execution of an application on the provider.">
                     <mal:documentation name="Requirement" order="1">
-                        The service provider shall send the UPDATE message after the app acknowledges the command to stop.
+                        The service provider shall send one UPDATE message for each app once the app has closed, or has been forcibly killed after the timeout.
                     </mal:documentation>
                     <mal:documentation name="Requirement" order="2">
                         If the timeout field is NULL, then the service provider shall not forcibly kill the app.
@@ -451,7 +624,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:progress>
-                            <mal:field name="appIds" canBeNull="true" comment="The list of apps to stop.">
+                            <mal:field name="appIds" canBeNull="false" comment="The list of apps to stop.">
                                 <mal:type area="MAL" list="true" name="Long"/>
                             </mal:field>
                             <mal:field name="timeout" canBeNull="true" comment="The grace period allowed for each app to close before the service provider forcibly kills it. If NULL, then the app is never forcibly killed.">
@@ -476,9 +649,21 @@
                             </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When one or more of the requested apps is not running.">
-                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:type area="SM" list="false" name="App Not Running"/>
                             <mal:extraInformation comment="The indexes of the error values.">
                                 <mal:type area="MAL" list="true" name="UInteger"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the appIds field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the timeout field is NULL and an app has not closed within a period, defined by the service provider, after the STOP_REQUESTED notification. The app is not killed.">
+                            <mal:type area="SM" list="false" name="App Running"/>
+                            <mal:extraInformation comment="The id of the app that has not closed.">
+                                <mal:type area="MAL" list="false" name="Long"/>
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
@@ -491,7 +676,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="appNames" canBeNull="true" comment="The list of application names.">
+                            <mal:field name="appNames" canBeNull="false" comment="The names of the Apps, as the name in the metadata of their package gives them, such as hello-world.">
                                 <mal:type area="MAL" list="true" name="Identifier"/>
                             </mal:field>
                             <mal:field name="category" canBeNull="true" comment="The category identifier to filter on.">
@@ -514,11 +699,20 @@
                                 <mal:type area="MAL" list="true" name="UInteger"/>
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the appNames field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument"/>
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="5" comment="">
                 <mal:pubsubIP name="monitorEvents" number="6" comment="The monitorEvents operation allows a consumer to subscribe to app lifecycle events.">
+                    <mal:documentation name="Requirement" order="1">
+                        The timestamp of the NOTIFY message shall be the on-board time at which it is published.
+                    </mal:documentation>
                     <mal:messages>
                         <mal:subscriptionKeys>
                             <mal:field name="appName" canBeNull="false" comment="The name of the app to subscribe to, or wildcard for all apps.">
@@ -543,13 +737,12 @@
                 </mal:pubsubIP>
             </mal:capabilitySet>
             <com:features>
-                <com:objects comment="The AppDetails, AppStarted, and AppStopped COM objects used by the Apps Launcher service.">
+                <com:objects comment="The AppDetails, AppStarted, AppStopped, and UnauthorisedCall COM objects used by the Apps Launcher service.">
                     <com:object comment="" number="1" name="AppDetails">
                         <com:objectType>
                             <mal:type area="SM" list="false" name="AppDetails"/>
                         </com:objectType>
                         <com:relatedObject comment=""/>
-                        <com:sourceObject comment=""/>
                     </com:object>
 
                     <com:object comment="Stored in the archive when an app process is successfully spawned." number="2" name="AppStarted">
@@ -559,7 +752,6 @@
                         <com:relatedObject comment="The related object shall be the AppDetails COM object of the started app.">
                             <com:objectType area="SM" number="1" service="AppsLauncher"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
 
                     <com:object comment="Stored in the archive when an app process exits for any reason." number="3" name="AppStopped">
@@ -569,7 +761,15 @@
                         <com:relatedObject comment="The related object shall be the AppDetails COM object of the stopped app.">
                             <com:objectType area="SM" number="1" service="AppsLauncher"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
+                    </com:object>
+
+                    <com:object comment="Stored in the archive when the Supervisor receives a call that lacks the permission or the credential it needs, or that adds or removes an entry of its Directory service that belongs to another provider: refused when access control is enforced, only recorded when it is audited." number="4" name="UnauthorisedCall">
+                        <com:objectType>
+                            <mal:type area="SM" list="false" name="UnauthorisedCall"/>
+                        </com:objectType>
+                        <com:relatedObject comment="The related object shall be the AppDetails COM object of the app that made the call, or NULL if the caller presented no valid credential.">
+                            <com:objectType area="SM" number="1" service="AppsLauncher"/>
+                        </com:relatedObject>
                     </com:object>
 
                 </com:objects>
@@ -699,6 +899,29 @@
                     <mal:type area="MAL" list="false" name="String"/>
                 </mal:field>
             </mal:composite>
+            <mal:composite name="UnauthorisedCall" shortFormPart="15" comment="The body of an UnauthorisedCall COM object, stored in the archive when the Supervisor receives a call that lacks the permission or the credential it needs, or that adds or removes an entry of its Directory service that belongs to another provider.">
+                <mal:extends>
+                    <mal:type area="MAL" list="false" name="Composite"/>
+                </mal:extends>
+                <mal:field name="app" canBeNull="true" comment="The name of the app that made the call. NULL if the caller presented no valid credential.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="permission" canBeNull="false" comment="The permission that the call needs, such as Supervisor.Platform.Camera. Supervisor.COM.Directory for a call that adds or removes an entry of the Directory service.">
+                    <mal:type area="MAL" list="false" name="String"/>
+                </mal:field>
+                <mal:field name="operation" canBeNull="false" comment="The operation that was called.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="from" canBeNull="true" comment="The URI of the caller. NULL if unknown.">
+                    <mal:type area="MAL" list="false" name="URI"/>
+                </mal:field>
+                <mal:field name="entry" canBeNull="true" comment="The name of the provider whose entry of the Directory service the call tried to add or remove, which belongs to another provider. NULL for a call that lacks a permission or a credential.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="refused" canBeNull="false" comment="Whether the call was refused, or only recorded. A call is only recorded when access control is audited, except one that adds or removes the entry that the Supervisor added for itself, which is always refused.">
+                    <mal:type area="MAL" list="false" name="Boolean"/>
+                </mal:field>
+            </mal:composite>
             <mal:enumeration name="CommandOutputType" shortFormPart="9" comment="The CommandOutputType enumeration identifies the kind of a command output notification.">
                 <mal:item nvalue="1" value="STDOUT"   comment="A chunk of the command's standard output stream."/>
                 <mal:item nvalue="2" value="STDERR"   comment="A chunk of the command's standard error stream."/>
@@ -716,6 +939,9 @@
                 </mal:field>
                 <mal:field name="triggeredBy" canBeNull="true" comment="The URI of the consumer that requested the installation. NULL if unknown.">
                     <mal:type area="MAL" list="false" name="URI"/>
+                </mal:field>
+                <mal:field name="permissions" canBeNull="true" comment="The permissions granted to the App: those it declares that ground acknowledged in the install request. NULL for a package that is not an App.">
+                    <mal:type area="MAL" list="true" name="String"/>
                 </mal:field>
             </mal:composite>
             <mal:composite name="PackageUninstalled" shortFormPart="11" comment="The body of a PackageUninstalled COM object, stored in the archive when a package is successfully uninstalled.">
@@ -735,23 +961,85 @@
                     <mal:type area="MAL" list="false" name="URI"/>
                 </mal:field>
             </mal:composite>
-            <mal:composite name="PackageUpgraded" shortFormPart="12" comment="The body of a PackageUpgraded COM object, stored in the archive when a package is successfully upgraded.">
+            <mal:composite name="PackageIntegrity" shortFormPart="13" comment="The integrity of a package file on the provider.">
                 <mal:extends>
                     <mal:type area="MAL" list="false" name="Composite"/>
                 </mal:extends>
-                <mal:field name="packageName" canBeNull="false" comment="The name of the upgraded package.">
-                    <mal:type area="MAL" list="false" name="Identifier"/>
+                <mal:field name="valid" canBeNull="false" comment="Whether each file of the package matches the SHA-256 checksum that the package metadata lists for it. A check of the content against the metadata, not of who made the package.">
+                    <mal:type area="MAL" list="false" name="Boolean"/>
                 </mal:field>
-                <mal:field name="fromVersion" canBeNull="true" comment="The version of the package before the upgrade. NULL if the backend cannot determine it.">
+                <mal:field name="checksum" canBeNull="false" comment="The SHA-256 checksum of the package file as stored on the provider, as 64 lowercase hexadecimal digits, for comparison with the checksum computed on ground.">
                     <mal:type area="MAL" list="false" name="String"/>
-                </mal:field>
-                <mal:field name="toVersion" canBeNull="true" comment="The version of the package after the upgrade. NULL if the backend cannot determine it.">
-                    <mal:type area="MAL" list="false" name="String"/>
-                </mal:field>
-                <mal:field name="triggeredBy" canBeNull="true" comment="The URI of the consumer that requested the upgrade. NULL if unknown.">
-                    <mal:type area="MAL" list="false" name="URI"/>
                 </mal:field>
             </mal:composite>
+            <mal:composite name="PackageUpdated" shortFormPart="12" comment="The body of a PackageUpdated COM object, stored in the archive when a package is successfully updated.">
+                <mal:extends>
+                    <mal:type area="MAL" list="false" name="Composite"/>
+                </mal:extends>
+                <mal:field name="packageName" canBeNull="false" comment="The name of the updated package.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="fromVersion" canBeNull="true" comment="The version of the package before the update. NULL if the backend cannot determine it.">
+                    <mal:type area="MAL" list="false" name="String"/>
+                </mal:field>
+                <mal:field name="toVersion" canBeNull="true" comment="The version of the package after the update. NULL if the backend cannot determine it.">
+                    <mal:type area="MAL" list="false" name="String"/>
+                </mal:field>
+                <mal:field name="triggeredBy" canBeNull="true" comment="The URI of the consumer that requested the update. NULL if unknown.">
+                    <mal:type area="MAL" list="false" name="URI"/>
+                </mal:field>
+                <mal:field name="permissions" canBeNull="true" comment="The permissions granted to the App after the update: those it declares that ground acknowledged in the update request. NULL for a package that is not an App.">
+                    <mal:type area="MAL" list="true" name="String"/>
+                </mal:field>
+            </mal:composite>
+            <mal:composite name="PackageApproval" shortFormPart="14" comment="What ground approved for a package to be installed or updated.">
+                <mal:extends>
+                    <mal:type area="MAL" list="false" name="Composite"/>
+                </mal:extends>
+                <mal:field name="name" canBeNull="false" comment="The name of the package file.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="checksum" canBeNull="true" comment="The SHA-256 checksum that the package file is expected to have, as 64 lowercase hexadecimal digits, computed on ground so that only the exact file approved there is used. NULL gives no checksum, which the provider refuses if it is configured to require one.">
+                    <mal:type area="MAL" list="false" name="String"/>
+                </mal:field>
+                <mal:field name="permissions" canBeNull="true" comment="The permissions that ground acknowledges for the App in the package, such as Supervisor.Platform.Camera. Each permission that the App declares must be acknowledged, or the provider refuses the package when access control is enforced. NULL acknowledges none.">
+                    <mal:type area="MAL" list="true" name="String"/>
+                </mal:field>
+            </mal:composite>
+            <mal:composite name="PackageContent" shortFormPart="16" comment="The PackageContent is what the metadata of a package file says that it holds.">
+                <mal:extends>
+                    <mal:type area="MAL" list="false" name="Composite"/>
+                </mal:extends>
+                <mal:field name="name" canBeNull="true" comment="The name of the package, such as hello-world, which is the name of its App for a package of type app. NULL if the package file cannot be read.">
+                    <mal:type area="MAL" list="false" name="Identifier"/>
+                </mal:field>
+                <mal:field name="version" canBeNull="true" comment="The version of the package, such as 5.1. NULL if the package file cannot be read.">
+                    <mal:type area="MAL" list="false" name="String"/>
+                </mal:field>
+                <mal:field name="type" canBeNull="true" comment="The type of the package. NULL if the package file cannot be read.">
+                    <mal:type area="SM" list="false" name="PackageType"/>
+                </mal:field>
+                <mal:field name="dependencies" canBeNull="true" comment="The dependency JAR file names of an App package, such as orekit-11.3.2.jar. NULL for a package that declares no dependencies, or whose type is not app.">
+                    <mal:type area="MAL" list="true" name="String"/>
+                </mal:field>
+            </mal:composite>
+            <mal:enumeration name="PackageType" shortFormPart="17" comment="The PackageType enumeration identifies the kind of content that a package file holds.">
+                <mal:item nvalue="1" value="APP"        comment="An NMF App."/>
+                <mal:item nvalue="2" value="DEPENDENCY" comment="A shared library used by one or more Apps."/>
+                <mal:item nvalue="3" value="JAVA"       comment="A Java runtime update."/>
+                <mal:item nvalue="4" value="MISSION"    comment="A mission baseline update."/>
+                <mal:item nvalue="5" value="NMF"        comment="An NMF baseline update."/>
+                <mal:item nvalue="6" value="DELTA"      comment="A partial update relative to an existing package."/>
+            </mal:enumeration>
         </mal:dataTypes>
+        <mal:errors>
+            <mal:error number="1" name="App Running" comment="The referenced App is running."/>
+            <mal:error number="2" name="App Not Running" comment="The referenced App is not running."/>
+            <mal:error number="3" name="Package Installed" comment="The referenced package is already installed."/>
+            <mal:error number="4" name="Package Not Installed" comment="The referenced package is not installed."/>
+            <mal:error number="5" name="Integrity Check Failed" comment="A file of the referenced package does not match the checksum that the package metadata lists for it."/>
+            <mal:error number="6" name="Checksum Mismatch" comment="The referenced package file does not match the checksum approved on ground, or no checksum was given while the provider requires one."/>
+            <mal:error number="7" name="Permissions Not Acknowledged" comment="The App of the referenced package declares a permission that ground did not acknowledge."/>
+        </mal:errors>
     </mal:area>
 </mal:specification>

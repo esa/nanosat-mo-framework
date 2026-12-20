@@ -20,10 +20,11 @@
  */
 package esa.mo.ground.echo;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.mc.impl.provider.ParameterInstance;
-import esa.mo.nmf.commonmoadapter.CompleteDataReceivedListener;
-import esa.mo.nmf.commonmoadapter.SimpleDataReceivedListener;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.CompleteDataReceivedListener;
+import esa.mo.nmf.composites.SimpleDataReceivedListener;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.util.logging.Level;
@@ -59,7 +60,7 @@ public class DemoGroundDirectory {
             } else {
                 LOGGER.log(Level.SEVERE, "The returned list of providers is empty!");
             }
-        } catch (MALException | MalformedURLException | MALInteractionException ex) {
+        } catch (MALException | MalformedURLException | MOErrorException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -77,7 +78,7 @@ public class DemoGroundDirectory {
             System.exit(1);
         }
 
-        DemoGroundDirectory demo = new DemoGroundDirectory(args[0]);
+        new DemoGroundDirectory(args[0]);
     }
 
     private static class SimpleDataReceivedAdapter extends SimpleDataReceivedListener {

@@ -28,7 +28,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.structures.ArchiveDetailsList;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.mal.structures.HeterogeneousList;
@@ -81,7 +80,6 @@ public class StoreAggregations {
                         new Duration(45),
                         false,
                         false,
-                        false,
                         new Duration(54),
                         true,
                         aaa);
@@ -89,7 +87,7 @@ public class StoreAggregations {
             }
 
             ConnectionProvider conn = connector.getMCServices().getActionService().getConnectionProvider();
-            ArchiveDetailsList archDetails = HelperArchive.generateArchiveDetailsList(null, null,
+            ArchiveDetailsList archDetails = HelperArchive.generateArchiveDetailsList(null,
                     conn.getConnectionDetails().getProviderURI());
             for (int i = 0; i < numberOfObjs - 1; i++) {
                 archDetails.add(archDetails.get(0));
@@ -114,7 +112,7 @@ public class StoreAggregations {
 
                 }
 
-            } catch (MALException | MALInteractionException | org.ccsds.moims.mo.com.DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException ex) {
+            } catch (MALException | org.ccsds.moims.mo.com.DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException ex) {
                 Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
             }
             long estimatedTime = System.nanoTime() - startTime;

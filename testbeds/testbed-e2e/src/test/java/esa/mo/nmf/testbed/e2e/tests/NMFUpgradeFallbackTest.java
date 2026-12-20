@@ -24,7 +24,7 @@ import esa.mo.nmf.NMFConsumer;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.SoftwareBaseline;
 import esa.mo.nmf.mcadapters.SupervisorInfoMCAdapter;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import esa.mo.nmf.testbed.e2e.UpgradeFilesystemHarness;
 import java.io.File;
@@ -32,13 +32,14 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
+import org.ccsds.moims.mo.com.COMHelper;
 import org.ccsds.moims.mo.com.structures.ProviderList;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.LongList;
 import org.ccsds.moims.mo.mal.structures.URI;
 import org.ccsds.moims.mo.mc.parameter.consumer.ParameterStub;
-import org.ccsds.moims.mo.mc.structures.ParameterValueDetailsList;
+import org.ccsds.moims.mo.mc.structures.ParameterValueList;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -142,6 +143,14 @@ public class NMFUpgradeFallbackTest {
         Assert.assertTrue("The fallback must report a successful boot",
                 filesystem.isBootConfirmed());
 
+        if (!UpgradeFilesystemHarness.isMOCompatible(released)) {
+            LOGGER.log(java.util.logging.Level.INFO, "Version {0} is not MO-compatible with this"
+                    + " build, which uses MO area version {1}. Verification of the fallback is"
+                    + " limited to the Bootloader output and the boot state.",
+                    new Object[]{released, COMHelper._COM_AREA_VERSION});
+            return;
+        }
+
         GroundMOAdapterImpl adapter = connect();
         try {
             ParameterStub stub = adapter.getMCServices().getParameterService().getParameterStub();
@@ -149,10 +158,10 @@ public class NMFUpgradeFallbackTest {
             names.add(new Identifier(SupervisorInfoMCAdapter.PARAM_NMF_VERSION));
             LongList ids = stub.listDefinition(names);
             Assert.assertEquals("Parameter must be defined: " + SupervisorInfoMCAdapter.PARAM_NMF_VERSION, 1, ids.size());
-            ParameterValueDetailsList values = stub.getValue(ids);
+            ParameterValueList values = stub.getValue(ids);
 
             Assert.assertEquals("The Supervisor that came up must be the released version",
-                    released, values.get(0).getValue().getRawValue().toString());
+                    released, values.get(0).getRawValue().toString());
         } finally {
             adapter.closeConnections();
         }
@@ -205,7 +214,12 @@ public class NMFUpgradeFallbackTest {
         try (FileInputStream in = new FileInputStream(file)) {
             config.load(in);
         }
-        return Integer.parseInt(config.getProperty("boot-max-attempts", "2"));
+        String maxAttempts = config.getProperty("boot-max-attempts", "2");
+        try {
+            return Integer.parseInt(maxAttempts);
+        } catch (NumberFormatException ex) {
+            throw new AssertionError("The boot-max-attempts of the Bootloader is not a number: " + maxAttempts, ex);
+        }
     }
 
     private static Properties loadState() throws IOException {

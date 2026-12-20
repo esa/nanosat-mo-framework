@@ -20,8 +20,9 @@
  */
 package esa.mo.ground.simpleground;
 
-import esa.mo.nmf.commonmoadapter.SimpleDataReceivedListener;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import org.ccsds.moims.mo.mal.MOErrorException;
+import esa.mo.nmf.composites.SimpleDataReceivedListener;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.util.logging.Level;
@@ -64,7 +65,7 @@ public class SimpleGround {
             if (gma == null) {
                 LOGGER.log(Level.SEVERE, "Failed to connect to the provider. No such provider found - " + providerName);
             }
-        } catch (MalformedURLException | MALException | MALInteractionException ex) {
+        } catch (MalformedURLException | MALException | MOErrorException ex) {
             LOGGER.log(Level.SEVERE, "Failed to connect to the provider.", ex);
         }
 
@@ -83,7 +84,7 @@ public class SimpleGround {
             System.err.println("e.g. maltcp://123.123.123.123:1024/nanosat-mo-supervisor-Directory publish-clock");
             System.exit(1);
         }
-        SimpleGround demo = new SimpleGround(args[0], args[1]);
+        new SimpleGround(args[0], args[1]);
     }
 
     class DataReceivedAdapter extends SimpleDataReceivedListener {

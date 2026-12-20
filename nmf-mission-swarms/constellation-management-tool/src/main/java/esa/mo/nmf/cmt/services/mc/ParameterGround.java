@@ -23,14 +23,14 @@
 
 package esa.mo.nmf.cmt.services.mc;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.mc.impl.consumer.ParameterConsumerServiceImpl;
 import esa.mo.nmf.cmt.ConstellationManagementTool;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.structures.*;
 import org.ccsds.moims.mo.mc.structures.*;
 import org.ccsds.moims.mo.mc.structures.ParameterExpression;
@@ -39,7 +39,7 @@ public class ParameterGround {
 
     public static ParameterDefinition makeNewParameterDefinition(Identifier name, AttributeType rawType,
         String rawUnit, String description, boolean generationEnabled, float interval,
-        ParameterExpression validityExpression, ParameterConversion conversion) {
+        ParameterExpression validityExpression) {
 
         return new ParameterDefinition(
             name,
@@ -49,13 +49,12 @@ public class ParameterGround {
             generationEnabled,
             new Duration(interval),
             validityExpression,
-            conversion,
             false);
     }
 
     public static void setValue(GroundMOAdapterImpl groundMOAdapter) {
         final ParameterConsumerServiceImpl serviceMCParameter = groundMOAdapter.getMCServices().getParameterService();
-        Union attribute = (Union) HelperAttributes.javaType2Attribute("thisIsSomeAttribute");
+        Union attribute = (Union) Attribute.javaType2Attribute("thisIsSomeAttribute");
 
         ParameterRawValue rawValue = new ParameterRawValue(4l, attribute);
         ParameterRawValueList rawValueList = new ParameterRawValueList();
@@ -63,7 +62,7 @@ public class ParameterGround {
 
         try {
             serviceMCParameter.getParameterStub().setValue(rawValueList);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ConstellationManagementTool.class.getName()).log(Level.SEVERE, null, ex);
         }
     }
@@ -76,7 +75,6 @@ public class ParameterGround {
         boolean generationEnabled = false;
         float interval = 10f;
         ParameterExpression parameterExpression = null;
-        ParameterConversion parameterConversion = null;
 
         ParameterDefinition parDef;
         parDef = makeNewParameterDefinition(
@@ -86,8 +84,7 @@ public class ParameterGround {
                 description,
                 generationEnabled,
                 interval,
-                parameterExpression,
-                parameterConversion);
+                parameterExpression);
 
         ParameterDefinitionList requestList = new ParameterDefinitionList();
         requestList.add(parDef);

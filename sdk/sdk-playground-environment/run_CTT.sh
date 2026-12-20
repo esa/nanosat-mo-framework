@@ -5,8 +5,8 @@
 # The NMF Supervisor must be running before connecting the CTT.
 #
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-NMF_HOME="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
-if [ ! -d "$NMF_HOME" ]; then
+NMF_DIR="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
+if [ ! -d "$NMF_DIR" ]; then
     echo "Playground environment not built. Run: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
     exit 1
 fi
@@ -17,4 +17,6 @@ if [ -z "$CTT_JAR" ]; then
     exit 1
 fi
 cd "$CTT_DIR" || exit 1
-exec java -Djava.util.logging.config.file="$NMF_HOME/etc/logging.properties" -jar "$CTT_JAR" "$@"
+# The playground's tools present the supervisor secret to its Supervisor
+exec java -Djava.util.logging.config.file="$NMF_DIR/etc/logging.properties" \
+    -Desa.mo.nmf.accesscontrol.supervisorSecretFile="$NMF_DIR/bootloader/supervisor-secret.credential" -jar "$CTT_JAR" "$@"

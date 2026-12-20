@@ -19,7 +19,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -31,9 +31,11 @@
     <modules>
         <module>testbed-area-com</module>
         <module>testbed-area-mc</module>
+        <module>testbed-area-sm</module>
         <module>broken-app-for-testbeds</module>
         <module>testbed-e2e</module>
         <module>testbed-performance</module>
+        <module>testbed-simulator</module>
     </modules>
 
 </project>

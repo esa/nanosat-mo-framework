@@ -25,11 +25,15 @@ import esa.mo.mc.testbed.backends.SimpleParameterBackend;
 import java.io.IOException;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
+import org.ccsds.moims.mo.mal.MOErrorException;
+import org.ccsds.moims.mo.com.InvalidArgumentException;
+import org.ccsds.moims.mo.mc.ReadOnlyException;
 import org.ccsds.moims.mo.mal.structures.AttributeType;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.LongList;
+import org.ccsds.moims.mo.mal.structures.Time;
+import org.ccsds.moims.mo.mal.structures.UIntegerList;
 import org.ccsds.moims.mo.mal.structures.Union;
 import org.ccsds.moims.mo.mc.MCHelper;
 import org.ccsds.moims.mo.mc.parameter.consumer.ParameterStub;
@@ -37,8 +41,8 @@ import org.ccsds.moims.mo.mc.structures.ParameterDefinition;
 import org.ccsds.moims.mo.mc.structures.ParameterDefinitionList;
 import org.ccsds.moims.mo.mc.structures.ParameterRawValue;
 import org.ccsds.moims.mo.mc.structures.ParameterRawValueList;
-import org.ccsds.moims.mo.mc.structures.ParameterValueDetails;
-import org.ccsds.moims.mo.mc.structures.ParameterValueDetailsList;
+import org.ccsds.moims.mo.mc.structures.ParameterValue;
+import org.ccsds.moims.mo.mc.structures.ParameterValueList;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -65,7 +69,7 @@ public class ParameterTest {
     }
 
     @Test
-    public void testGetValue() throws MALInteractionException, MALException, org.ccsds.moims.mo.com.InvalidArgumentException, org.ccsds.moims.mo.com.DuplicateException {
+    public void testGetValue() throws MOErrorException, MALException {
         LOGGER.info("Running: testGetValue()");
         ParameterDefinition def = new ParameterDefinition(
                 new Identifier("TestParam"),
@@ -83,15 +87,23 @@ public class ParameterTest {
         LOGGER.info("Number of parameters added: " + ids.size());
 
         ParameterStub stub = harness.getParameterConsumerStub().getParameterStub();
-        ParameterValueDetailsList result = stub.getValue(ids);
+        Time before = Time.now();
+        ParameterValueList result = stub.getValue(ids);
+        Time after = Time.now();
 
         Assert.assertNotNull("getValue must return a non-null list", result);
         Assert.assertEquals("One value must be returned", 1, result.size());
 
-        ParameterValueDetails details = result.get(0);
-        Assert.assertNotNull("ParameterValueDetails must not be null", details);
+        ParameterValue value = result.get(0);
+        Assert.assertNotNull("The ParameterValue must not be null", value);
+        Assert.assertEquals("The definitionId must be the one asked for", ids.get(0), value.getDefinitionId());
 
-        Union rawValue = (Union) details.getValue().getRawValue();
+        Time sampleTime = value.getSampleTime();
+        Assert.assertNotNull("The sampleTime must be set", sampleTime);
+        Assert.assertTrue("The sampleTime must be the time of the request",
+                sampleTime.getValue() >= before.getValue() && sampleTime.getValue() <= after.getValue());
+
+        Union rawValue = (Union) value.getRawValue();
         LOGGER.info("The raw value returned is: " + rawValue.getIntegerValue());
         Assert.assertEquals("Raw value must match the listener's fixed return value",
                 Integer.valueOf(42), rawValue.getIntegerValue());
@@ -138,10 +150,36 @@ public class ParameterTest {
         try {
             stub.setValue(rawValue(id, 7));
             Assert.fail("setValue on a read-only parameter must throw");
-        } catch (MALInteractionException ex) {
+        } catch (MOErrorException ex) {
+            Assert.assertTrue("The stub must throw the error as its own class, got " + ex.getClass(),
+                    ex instanceof ReadOnlyException);
             Assert.assertEquals("The error must be a Read Only error",
                     MCHelper.READ_ONLY_ERROR_NUMBER,
-                    ex.getStandardError().getErrorNumber());
+                    ex.getErrorNumber());
+        }
+    }
+
+    // Test — A value that the App refuses is reported to the consumer
+
+    @Test
+    public void testValueRefusedByTheAppReturnsError() throws Exception {
+        LOGGER.info("Running: testValueRefusedByTheAppReturnsError()");
+        Long accepted = addParameter("AcceptedInBatch", false);
+        Long refused = addParameter("RefusedByTheApp", false);
+        BACKEND.refuse("RefusedByTheApp");
+        ParameterStub stub = harness.getParameterConsumerStub().getParameterStub();
+
+        ParameterRawValueList values = new ParameterRawValueList();
+        values.add(new ParameterRawValue(accepted, new Union(1)));
+        values.add(new ParameterRawValue(refused, new Union(2)));
+
+        try {
+            stub.setValue(values);
+            Assert.fail("A value that the App refuses must be reported");
+        } catch (InvalidArgumentException ex) {
+            UIntegerList indexes = (UIntegerList) ex.getExtraInformation();
+            Assert.assertEquals("The error must give the indexes of all the values",
+                    2, indexes.size());
         }
     }
 
@@ -161,10 +199,12 @@ public class ParameterTest {
         try {
             stub.setValue(values);
             Assert.fail("A batch containing a read-only parameter must be rejected");
-        } catch (MALInteractionException ex) {
+        } catch (MOErrorException ex) {
+            Assert.assertTrue("The stub must throw the error as its own class, got " + ex.getClass(),
+                    ex instanceof ReadOnlyException);
             Assert.assertEquals("The error must be a Read Only error",
                     MCHelper.READ_ONLY_ERROR_NUMBER,
-                    ex.getStandardError().getErrorNumber());
+                    ex.getErrorNumber());
         }
     }
 

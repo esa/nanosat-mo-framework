@@ -32,7 +32,12 @@ MIN_FREE_DISK_KB=10240
 BOOT_CONFIRM_TIMEOUT_S=60
 BOOT_MAX_ATTEMPTS=2
 PROMOTION_SOAK_S=60
-APPS_ISOLATION=none
+# No default isolation: without the setting, the mode that the mission chose is
+# not known, and the Supervisor runs no App rather than run them unisolated
+APPS_ISOLATION=
+REQUIRE_PACKAGE_CHECKSUM=true
+ACCESS_CONTROL=enforce
+ACCESS_CONTROL_CREDENTIALS=signed
 SCHEMA_VERSION=1
 
 # =============================================================================
@@ -78,11 +83,59 @@ write_state() {
     } > "$STATE_FILE.tmp" 2>/dev/null && mv "$STATE_FILE.tmp" "$STATE_FILE" 2>/dev/null
 }
 
+# rank_security <field> <value> — strength rank of a security setting; higher is
+# stronger, -1 if the value is unknown. Fields: access-control, credentials, checksum.
+rank_security() {
+    case "$1:$2" in
+        access-control:off) printf '%s' 0 ;;
+        access-control:audit) printf '%s' 1 ;;
+        access-control:enforce) printf '%s' 2 ;;
+        credentials:plain) printf '%s' 0 ;;
+        credentials:signed) printf '%s' 1 ;;
+        checksum:false) printf '%s' 0 ;;
+        checksum:true) printf '%s' 1 ;;
+        *) printf '%s' -1 ;;
+    esac
+}
+
+# check_security_drift — compares the running security settings against the posture
+# the filesystem was generated with (security-baseline.properties) and reports a
+# WARNING when it was weakened (reduced protection, possible tampering) or an
+# informational line when it was strengthened. The Supervisor makes the same check,
+# so a reduced posture is reported from two independent places.
+check_security_drift() {
+    [ -r "$SECURITY_BASELINE_FILE" ] || return 0
+    _weaker=0
+    _stronger=0
+    _details=""
+    for _spec in "access-control:access-control:$ACCESS_CONTROL" \
+                 "credentials:access-control-credentials:$ACCESS_CONTROL_CREDENTIALS" \
+                 "checksum:require-package-checksum:$REQUIRE_PACKAGE_CHECKSUM"; do
+        _field=${_spec%%:*}
+        _rest=${_spec#*:}
+        _key=${_rest%%:*}
+        _cur=${_rest#*:}
+        _dep=$(get_prop "$_key" "$SECURITY_BASELINE_FILE")
+        [ -n "$_dep" ] || continue
+        [ "$_cur" = "$_dep" ] && continue
+        _dr=$(rank_security "$_field" "$_dep")
+        _cr=$(rank_security "$_field" "$_cur")
+        _details="$_details $_key: $_dep->$_cur;"
+        [ "$_cr" -lt "$_dr" ] && _weaker=1
+        [ "$_cr" -gt "$_dr" ] && _stronger=1
+    done
+    if [ "$_weaker" = "1" ]; then
+        report "INITIALISATION WARNING security posture DOWNGRADED from what was deployed:$_details reduced on-board protection, possible tampering with the configuration"
+    elif [ "$_stronger" = "1" ]; then
+        report "INITIALISATION security posture strengthened from what was deployed:$_details"
+    fi
+}
+
 # =============================================================================
 # Step 1 — Initialisation
 # =============================================================================
 initialisation() {
-    mkdir -p "$REPORT_DIR" "$NMF_HOME/logs/supervisor"
+    mkdir -p "$REPORT_DIR" "$NMF_DIR/logs/supervisor"
 
     # Load the configuration overrides (non-critical: defaults apply if absent)
     CONFIG_STATUS="using built-in defaults"
@@ -93,6 +146,12 @@ initialisation() {
         [ -n "$_v" ] && MIN_FREE_DISK_KB=$_v
         _v=$(get_prop apps-isolation "$CONFIG_FILE")
         [ -n "$_v" ] && APPS_ISOLATION=$_v
+        _v=$(get_prop require-package-checksum "$CONFIG_FILE")
+        [ -n "$_v" ] && REQUIRE_PACKAGE_CHECKSUM=$_v
+        _v=$(get_prop access-control "$CONFIG_FILE")
+        [ -n "$_v" ] && ACCESS_CONTROL=$_v
+        _v=$(get_prop access-control-credentials "$CONFIG_FILE")
+        [ -n "$_v" ] && ACCESS_CONTROL_CREDENTIALS=$_v
         _v=$(get_prop boot-confirm-timeout-s "$CONFIG_FILE")
         [ -n "$_v" ] && BOOT_CONFIRM_TIMEOUT_S=$_v
         _v=$(get_prop boot-max-attempts "$CONFIG_FILE")
@@ -106,7 +165,7 @@ initialisation() {
     REPORT_ENABLED=true
     if [ -f "$REPORT_FILE" ] \
             && [ "$(wc -c < "$REPORT_FILE")" -gt "$((MAX_REPORT_FILE_SIZE_KB * 1024))" ]; then
-        if ! grep -q "REPORTS SUPPRESSED" "$REPORT_FILE"; then
+        if ! grep -q "further reports of today are SUPPRESSED" "$REPORT_FILE"; then
             echo "$(date "$TS_FMT") !!! MaxReportFileSize (${MAX_REPORT_FILE_SIZE_KB} KB)" \
                  "exceeded - further reports of today are SUPPRESSED" >> "$REPORT_FILE"
         fi
@@ -118,8 +177,18 @@ initialisation() {
         echo "======================================================================" >> "$REPORT_FILE"
         echo "$_now BOOTLOADER Boot started at: $_now$(date +%z)" >> "$REPORT_FILE"
     fi
-    report "INITIALISATION nmf-home: $NMF_HOME"
+    report "INITIALISATION nmf-dir: $NMF_DIR"
     report "INITIALISATION config: $CONFIG_STATUS"
+    _security="apps-isolation=${APPS_ISOLATION:-<missing>} access-control=$ACCESS_CONTROL access-control-credentials=$ACCESS_CONTROL_CREDENTIALS"
+    report "INITIALISATION security: $_security require-package-checksum=$REQUIRE_PACKAGE_CHECKSUM"
+    check_security_drift
+    case "$APPS_ISOLATION" in
+        none|linux-userspace|bubblewrap|docker-containers) ;;
+        *)
+            _modes="none, linux-userspace, bubblewrap, docker-containers"
+            report "INITIALISATION FAIL apps-isolation '$APPS_ISOLATION' is not one of $_modes - no App will be run"
+            ;;
+    esac
 
     # Cold/warm restart detection via the kernel boot identifier
     BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo "unknown")
@@ -155,19 +224,19 @@ initialisation() {
 # =============================================================================
 self_tests() {
     for _dir in bootloader etc jars-nmf jars-mission logs; do
-        if [ -d "$NMF_HOME/$_dir" ]; then
+        if [ -d "$NMF_DIR/$_dir" ]; then
             report "SELF-TESTS OK directory $_dir"
         else
             report "SELF-TESTS FAIL directory $_dir - not found"
         fi
     done
-    if [ -w "$NMF_HOME/logs" ]; then
+    if [ -w "$NMF_DIR/logs" ]; then
         report "SELF-TESTS OK logs writable"
     else
         report "SELF-TESTS FAIL logs writable"
     fi
 
-    _free_kb=$(df -kP "$NMF_HOME" 2>/dev/null | awk 'NR==2 {print $4}')
+    _free_kb=$(df -kP "$NMF_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
     if [ -n "$_free_kb" ] && [ "$_free_kb" -ge "$MIN_FREE_DISK_KB" ]; then
         report "SELF-TESTS OK free-disk (${_free_kb} KB)"
     else
@@ -224,9 +293,9 @@ baseline_selection() {
 # =============================================================================
 integrity_test() {
     for _jardir in "jars-nmf/$NMF_VERSION" "jars-mission/$MISSION_VERSION"; do
-        if [ ! -f "$NMF_HOME/$_jardir/SHA256SUMS" ]; then
+        if [ ! -f "$NMF_DIR/$_jardir/SHA256SUMS" ]; then
             report "INTEGRITY-TEST FAIL $_jardir - SHA256SUMS missing"
-        elif (cd "$NMF_HOME/$_jardir" && sha256sum -c SHA256SUMS > /dev/null 2>&1); then
+        elif (cd "$NMF_DIR/$_jardir" && sha256sum -c SHA256SUMS > /dev/null 2>&1); then
             report "INTEGRITY-TEST OK $_jardir"
         else
             report "INTEGRITY-TEST FAIL $_jardir - checksum mismatch"
@@ -237,7 +306,7 @@ integrity_test() {
     case "$JAVA_SPEC" in
         system) JAVA_CMD=java ;;
         /*)     JAVA_CMD=$JAVA_SPEC ;;
-        *)      JAVA_CMD=$NMF_HOME/$JAVA_SPEC ;;
+        *)      JAVA_CMD=$NMF_DIR/$JAVA_SPEC ;;
     esac
     if "$JAVA_CMD" -version > /dev/null 2>&1; then
         report "INTEGRITY-TEST OK java-runtime ($JAVA_CMD)"
@@ -250,16 +319,19 @@ integrity_test() {
 # Step 5 — Execution
 # =============================================================================
 execution() {
-    SUPERVISOR_LOG=$NMF_HOME/logs/supervisor/supervisor_$(date +%F).log
-    CLASSPATH="$NMF_HOME/jars-mission/$MISSION_VERSION/*:$NMF_HOME/jars-nmf/$NMF_VERSION/*"
+    SUPERVISOR_LOG=$NMF_DIR/logs/supervisor/supervisor_$(date +%F).log
+    CLASSPATH="$NMF_DIR/jars-mission/$MISSION_VERSION/*:$NMF_DIR/jars-nmf/$NMF_VERSION/*"
 
     rm -f "$MARKER_FILE"
 
     : >> "$SUPERVISOR_LOG"
     "$JAVA_CMD" \
         -Xms16M \
-        -Djava.util.logging.config.file="$NMF_HOME/etc/logging.properties" \
+        -Djava.util.logging.config.file="$NMF_DIR/etc/logging.properties" \
         -Desa.mo.nmf.packagemanager.appsIsolation="$APPS_ISOLATION" \
+        -Desa.mo.nmf.packagemanager.requirePackageChecksum="$REQUIRE_PACKAGE_CHECKSUM" \
+        -Desa.mo.nmf.accesscontrol.mode="$ACCESS_CONTROL" \
+        -Desa.mo.nmf.accesscontrol.credentials="$ACCESS_CONTROL_CREDENTIALS" \
         -classpath "$CLASSPATH" \
         "$MAIN_CLASS" \
         >> "$SUPERVISOR_LOG" 2>&1 &
@@ -365,7 +437,7 @@ confirmation() {
 # Nominal Sequence
 # =============================================================================
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-NMF_HOME=$SCRIPT_DIR
+NMF_DIR=$SCRIPT_DIR
 
 # Report timestamps: ISO date and time with milliseconds. The %3N precision
 # needs GNU date; on other implementations (e.g. busybox) fall back to seconds.
@@ -374,11 +446,12 @@ if date +%3N 2>/dev/null | grep -q "^[0-9][0-9][0-9]\$"; then
 else
     TS_FMT="+%Y-%m-%d %H:%M:%S"
 fi
-BOOT_DIR=$NMF_HOME/bootloader
+BOOT_DIR=$NMF_DIR/bootloader
 CONFIG_FILE=$BOOT_DIR/config.properties
+SECURITY_BASELINE_FILE=$BOOT_DIR/security-baseline.properties
 STATE_FILE=$BOOT_DIR/state.properties
 MARKER_FILE=$BOOT_DIR/boot-confirmed
-REPORT_DIR=$NMF_HOME/logs/bootloader
+REPORT_DIR=$NMF_DIR/logs/bootloader
 REPORT_FILE=$REPORT_DIR/bootloader_$(date +%F).log
 JVM_PID=""
 TAIL_PID=""

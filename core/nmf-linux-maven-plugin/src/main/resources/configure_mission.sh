@@ -21,8 +21,8 @@
 # =============================================================================
 set -eu
 
-NMF_HOME=$(cd "$(dirname "$0")" && pwd)
-FILE=$NMF_HOME/etc/mission.properties
+NMF_DIR=$(cd "$(dirname "$0")" && pwd)
+FILE=$NMF_DIR/etc/mission.properties
 
 if [ ! -f "$FILE" ]; then
     echo "MISSION no $FILE to configure"

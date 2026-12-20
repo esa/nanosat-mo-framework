@@ -23,7 +23,7 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.util.Enumeration;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -67,7 +67,7 @@ public class Waveform {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        Waveform demo = new Waveform();
+        new Waveform();
     }
 
     /**
@@ -129,16 +129,16 @@ public class Waveform {
 
             defs.add(new ParameterDefinition(new Identifier("amplitude"),
                     "Amplitude of the wave", AttributeType.DOUBLE, "",
-                    true, new Duration(3), null, null, false));
+                    true, new Duration(3), null, false));
             defs.add(new ParameterDefinition(new Identifier("frequency"),
                     "Frequency of the wave", AttributeType.DOUBLE, "",
-                    true, new Duration(3), null, null, false));
+                    true, new Duration(3), null, false));
             defs.add(new ParameterDefinition(new Identifier("sine"),
                     "Result of the wave", AttributeType.DOUBLE, "", true,
-                    new Duration(), null, null, false));
+                    new Duration(), null, false));
             defs.add(new ParameterDefinition(new Identifier("refresh"),
                     "Refreshrate for publishing the result",
-                    AttributeType.LONG, "us", true, new Duration(), null, null, false));
+                    AttributeType.LONG, "us", true, new Duration(), null, false));
 
             registrationObject.registerParameters(defs);
 
@@ -216,7 +216,7 @@ public class Waveform {
         }
 
         @Override
-        public Attribute onGetValue(Identifier idntfr, AttributeType b) {
+        public Attribute onGetValue(Identifier idntfr) {
             if (idntfr.getValue().equals("amplitude")) {
                 return (Attribute) Attribute.javaType2Attribute(amplitude);
             }

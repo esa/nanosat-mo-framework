@@ -20,19 +20,17 @@
  */
 package esa.mo.nmf.ctt.services.mc;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.mc.impl.consumer.ParameterConsumerServiceImpl;
 import java.awt.Dimension;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
-import org.ccsds.moims.mo.com.COMService;
 import org.ccsds.moims.mo.com.structures.ExpressionOperator;
-import org.ccsds.moims.mo.mal.MALContextFactory;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.structures.*;
-import org.ccsds.moims.mo.mc.conversion.ConversionHelper;
 import org.ccsds.moims.mo.mc.structures.*;
 
 /**
@@ -46,8 +44,6 @@ public class ParameterAddModify extends javax.swing.JFrame {
     private DefaultTableModel parameterTableData;
     private Boolean isAddDef = false;
     private int parameterDefinitionSelectedIndex = 0;
-
-    private static transient COMService service;
 
     /**
      * Constructor.
@@ -69,8 +65,11 @@ public class ParameterAddModify extends javax.swing.JFrame {
         this.setResizable(false);
         this.setVisible(false);
 
-        service = ConversionHelper.CONVERSION_SERVICE;
-        MALContextFactory.getElementsRegistry().loadServiceAndAreaElements(service);
+        // The MC area has no conversions and no useConverted: hide their fields of the generated form
+        validity4.setVisible(false);
+        jSeparator4.setVisible(false);
+        conversionCB.setVisible(false);
+        jPanel1.setVisible(false);
     }
 
     /**
@@ -87,16 +86,14 @@ public class ParameterAddModify extends javax.swing.JFrame {
      *
      * @param instId the object instance id of the referenced parameter
      * @param operator the expression operator code
-     * @param useConverted whether the converted value is used
      * @param value the value to compare against
      * @return the new parameter expression
      */
     public ParameterExpression makeNewParameterExpression(Long instId,
-            int operator, Boolean useConverted, String value) {
+            int operator, String value) {
         return new ParameterExpression(
                 instId,
                 new ExpressionOperator(operator),
-                useConverted,
                 new Union(value));
     }
 
@@ -476,12 +473,11 @@ public class ParameterAddModify extends javax.swing.JFrame {
     }//GEN-LAST:event_conversionCBActionPerformed
 
     private void submitButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_submitButtonActionPerformed
-        if (nameTF.getText().equals("")
-                || descriptionTF.getText().equals("")
-                || descriptionTF.getText().equals("")
+        if (nameTF.getText().isEmpty()
+                || descriptionTF.getText().isEmpty()
                 || rawTypeCB.getSelectedIndex() == 0
-                || rawUnitTF.getText().equals("")
-                || updateIntervalTF.getText().equals("")) {
+                || rawUnitTF.getText().isEmpty()
+                || updateIntervalTF.getText().isEmpty()) {
             JOptionPane.showMessageDialog(null, "Please fill-in all the necessary fields!", "Warning!",
                     JOptionPane.PLAIN_MESSAGE);
             return;
@@ -498,10 +494,9 @@ public class ParameterAddModify extends javax.swing.JFrame {
         ParameterExpression PExp;
 
         if (validityExpressionCB.isSelected()) {
-            if (validity2.getSelectedIndex() != -1 && !validity3.getText().equals("")) {
-                Long instId = Long.valueOf(parameterTableData.getValueAt(validity1.getSelectedIndex(), 0).toString());
-                PExp = makeNewParameterExpression(instId, validity2.getSelectedIndex(), validity4.isSelected(),
-                        validity3.getText());
+            if (validity2.getSelectedIndex() != -1 && !validity3.getText().isEmpty()) {
+                Long instId = ((Number) parameterTableData.getValueAt(validity1.getSelectedIndex(), 0)).longValue();
+                PExp = makeNewParameterExpression(instId, validity2.getSelectedIndex(), validity3.getText());
             } else {
                 JOptionPane.showMessageDialog(null, "Please select an operator and a value!", "Warning!",
                         JOptionPane.PLAIN_MESSAGE);
@@ -511,8 +506,14 @@ public class ParameterAddModify extends javax.swing.JFrame {
             PExp = null;
         }
 
-        ParameterConversion pConv = null;
-        // Inline conversion configuration is not yet supported via this dialog.
+        float updateInterval;
+        try {
+            updateInterval = Float.parseFloat(updateIntervalTF.getText());  // Check if it is a number
+        } catch (NumberFormatException nfe) {
+            JOptionPane.showMessageDialog(null, "updateInterval is not a number!", "Warning!",
+                    JOptionPane.PLAIN_MESSAGE);
+            return;
+        }
 
         ParameterDefinition pDef = new ParameterDefinition(
                 new Identifier(nameTF.getText()),
@@ -520,8 +521,8 @@ public class ParameterAddModify extends javax.swing.JFrame {
                 new AttributeType(rawTypeCB.getSelectedIndex()),
                 rawUnitTF.getText(),
                 reportingEnabledCB.isSelected(),
-                new Duration(Float.parseFloat(updateIntervalTF.getText())),
-                PExp, pConv, false);
+                new Duration(updateInterval),
+                PExp, false);
         
         ParameterDefinitionList pDefs = new ParameterDefinitionList();
         pDefs.add(pDef);
@@ -550,7 +551,7 @@ public class ParameterAddModify extends javax.swing.JFrame {
                 // Well, then we are updating a previous selected definition
                 Logger.getLogger(ParameterAddModify.class.getName()).info("updateDefinition started");
                 LongList objIds = new LongList();
-                objIds.add(Long.valueOf(parameterTableData.getValueAt(parameterDefinitionSelectedIndex, 0).toString()));
+                objIds.add(((Number) parameterTableData.getValueAt(parameterDefinitionSelectedIndex, 0)).longValue());
                 serviceMCParameter.getParameterStub().updateDefinition(objIds, pDefs);
                 parameterTableData.removeRow(parameterDefinitionSelectedIndex);
                 parameterTableData.insertRow(parameterDefinitionSelectedIndex,
@@ -559,7 +560,7 @@ public class ParameterAddModify extends javax.swing.JFrame {
                             pDef.getRawUnit(), pDef.getReportingEnabled(),
                             pDef.getReportInterval().getInSeconds()});
                 Logger.getLogger(ParameterAddModify.class.getName()).info("updateDefinition executed");
-            } catch (MALInteractionException | MALException ex) {
+            } catch (MOErrorException | MALException ex) {
                 Logger.getLogger(ParameterAddModify.class.getName()).log(Level.SEVERE, null, ex);
             }
         }

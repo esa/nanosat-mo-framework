@@ -20,6 +20,8 @@
  */
 package esa.mo.nmf.filesystem;
 
+import esa.mo.nmf.accesscontrol.AccessControlMode;
+import esa.mo.nmf.accesscontrol.CredentialsMode;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.AppsIsolationMode;
 import java.io.File;
@@ -86,6 +88,43 @@ public class GenerateFilesystemMojo extends AbstractMojo {
     private String appsIsolation;
 
     /**
+     * Whether the Supervisor refuses to install or update a package that comes
+     * without the SHA-256 checksum that its package file is expected to have.
+     * The checksum is computed on ground and sent with the install or update
+     * request, so that only the exact package file approved on ground is used.
+     * A checksum that is given is always checked; this decides whether one is
+     * required. On by default; a filesystem for development or simulation may
+     * turn it off.
+     */
+    @Parameter(property = "generate-filesystem.requirePackageChecksum", defaultValue = "true")
+    private boolean requirePackageChecksum;
+
+    /**
+     * The access control mode, which decides what happens when an App uses a
+     * service that it was not granted:
+     * <ul>
+     * <li>{@code off} — no checks.</li>
+     * <li>{@code audit} — nothing is refused, but every call that enforce would
+     * refuse is logged. For development.</li>
+     * <li>{@code enforce} — the call is refused. For flight. The default.</li>
+     * </ul>
+     */
+    @Parameter(property = "generate-filesystem.accessControl", defaultValue = "enforce")
+    private String accessControl;
+
+    /**
+     * How callers prove their credentials to the Supervisor:
+     * <ul>
+     * <li>{@code signed} — each request is signed with the credential, which is
+     * never sent, and a request cannot be sent again. The default.</li>
+     * <li>{@code plain} — the credential is sent as it is. Only for a mission
+     * whose Supervisor can be reached solely through the loopback.</li>
+     * </ul>
+     */
+    @Parameter(property = "generate-filesystem.accessControlCredentials", defaultValue = "signed")
+    private String accessControlCredentials;
+
+    /**
      * Files of the mission to add to the root of the generated filesystem, each
      * given as a path. A directory is added under its own name, a file on its
      * own. They are added last, so a mission can also replace what the generator
@@ -117,6 +156,20 @@ public class GenerateFilesystemMojo extends AbstractMojo {
         getLog().info(">> nmfVersion = " + nmfVersion);
         getLog().info(">> version = " + missionVersion);
         getLog().info(">> appsIsolation = " + appsIsolation);
+        getLog().info(">> requirePackageChecksum = " + requirePackageChecksum);
+        getLog().info(">> accessControl = " + accessControl);
+
+        if (!AccessControlMode.parse(accessControl).configName().equalsIgnoreCase(accessControl.trim())) {
+            throw new MojoExecutionException("The accessControl mode '" + accessControl
+                    + "' is not valid. It must be off, audit or enforce.");
+        }
+
+        getLog().info(">> accessControlCredentials = " + accessControlCredentials);
+        if (!CredentialsMode.parse(accessControlCredentials).configName()
+                .equalsIgnoreCase(accessControlCredentials.trim())) {
+            throw new MojoExecutionException("The accessControlCredentials mode '" + accessControlCredentials
+                    + "' is not valid. It must be signed or plain.");
+        }
 
         if (supervisorMainClass == null) {
             throw new MojoExecutionException("The supervisorMainClass tag is not defined!"
@@ -193,19 +246,19 @@ public class GenerateFilesystemMojo extends AbstractMojo {
             boolean isMO = artifactId.contains("int.esa.ccsds.mo");
             boolean isNMFCore = artifactId.contains("int.esa.nmf.core");
 
-            // Resolves transitive dependencies like sqlite pulled in by nmf-composites
-            boolean fromComposites = false;
+            // Resolves transitive dependencies like sqlite pulled in by nmf-core
+            boolean fromNMFCore = false;
             List<String> trail = artifact.getDependencyTrail();
             if (trail != null) {
                 for (String step : trail) {
-                    if (step.contains("nmf-composites")) {
-                        fromComposites = true;
+                    if (step.contains(":nmf-core:")) {
+                        fromNMFCore = true;
                         break;
                     }
                 }
             }
 
-            if (isMO || isNMFCore || fromComposites) {
+            if (isMO || isNMFCore || fromNMFCore) {
                 StringBuilder str = new StringBuilder();
                 str.append(artifact.getGroupId()).append(":");
                 str.append(artifact.getArtifactId()).append(":");
@@ -229,7 +282,9 @@ public class GenerateFilesystemMojo extends AbstractMojo {
         try {
             File nmfRootDir = new File(outputDir, Deployment.DIR_NMF);
             BootloaderGenerator bootloader = new BootloaderGenerator(nmfRootDir);
-            bootloader.generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation);
+            bootloader.generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation,
+                    requirePackageChecksum, AccessControlMode.parse(accessControl).configName(),
+                    CredentialsMode.parse(accessControlCredentials).configName());
         } catch (IOException ex) {
             throw new MojoExecutionException(ex);
         }

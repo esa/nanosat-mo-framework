@@ -23,11 +23,8 @@ package esa.mo.nmf.provider;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.helpertools.misc.ShellCommander;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.*;
 import esa.mo.mc.impl.interfaces.ActionNotFoundException;
@@ -41,18 +38,13 @@ public class MCRaspberryPiAdapter extends MonitorAndControlNMFAdapter {
 
     private static final Logger LOGGER = Logger.getLogger(MCRaspberryPiAdapter.class.getName());
 
-    private final static String DATE_PATTERN = "dd MMM yyyy HH:mm:ss.SSS";
-
     private static final String PARAMETER_CURRENT_PARTITION = "System.CurrentPartition";
     private static final String CMD_CURRENT_PARTITION = "mount -l | grep \"on / \" | grep -o 'mmc.*[0-9]p[0-9]'";
 
-    private static final String PARAMETER_LINUX_VERSION = "Linux.Version";
-    private static final String CMD_LINUX_VERSION = "uname -a";
     private static final String CMD_LINUX_REBOOT = "reboot";
 
     private static final String ACTION_GPS_SENTENCE = "GPS_Sentence";
     private static final String ACTION_REBOOT = "System.Reboot";
-    private static final String ACTION_CLOCK_SET_TIME = "System.SetTimeUsingDeltaMilliseconds";
 
     private static final String PARAMETER_GEOFENCE = "App.Geofence";
     private Geofence geofence;
@@ -84,19 +76,6 @@ public class MCRaspberryPiAdapter extends MonitorAndControlNMFAdapter {
                 false,
                 new Duration(10),
                 null,
-                null,
-                false
-        ));
-
-        defs.add(new ParameterDefinition(
-                new Identifier(PARAMETER_LINUX_VERSION),
-                "The version of Linux.",
-                AttributeType.STRING,
-                "",
-                false,
-                new Duration(10),
-                null,
-                null,
                 false
         ));
 
@@ -107,7 +86,6 @@ public class MCRaspberryPiAdapter extends MonitorAndControlNMFAdapter {
                 "",
                 false,
                 new Duration(10),
-                null,
                 null,
                 false
         ));
@@ -132,45 +110,26 @@ public class MCRaspberryPiAdapter extends MonitorAndControlNMFAdapter {
                 arguments1
         );
 
-        ArgumentDefinitionList arguments2 = new ArgumentDefinitionList();
-        {
-            AttributeType rawType = AttributeType.LONG;
-            String rawUnit = "milliseconds";
-
-            arguments2.add(new ArgumentDefinition(new Identifier("0"), null, rawType, rawUnit));
-        }
-
-        ActionDefinition actionDef2 = new ActionDefinition(
-                new Identifier(ACTION_CLOCK_SET_TIME),
-                "Sets the clock using a diff between the on-board time and the desired time.",
-                new UShort(0),
-                arguments2
-        );
-
         ActionDefinition actionDef3 = new ActionDefinition(
                 new Identifier(ACTION_REBOOT),
-                "Reboots the mityArm.",
+                "Reboots the Raspberry Pi.",
                 new UShort(0),
                 new ArgumentDefinitionList()
         );
 
         actionDefs.add(actionDef1);
-        actionDefs.add(actionDef2);
         actionDefs.add(actionDef3);
         registration.registerActions(actionDefs);
     }
 
     @Override
-    public Attribute onGetValue(Identifier identifier, AttributeType rawType) {
+    public Attribute onGetValue(Identifier identifier) {
         if (PARAMETER_CURRENT_PARTITION.equals(identifier.getValue())) {
             String msg = shellCommander.runCommandAndGetOutputMessage(CMD_CURRENT_PARTITION);
-            return (Attribute) HelperAttributes.javaType2Attribute(msg);
-        } else if (PARAMETER_LINUX_VERSION.equals(identifier.getValue())) {
-            String msg = shellCommander.runCommandAndGetOutputMessage(CMD_LINUX_VERSION);
-            return (Attribute) HelperAttributes.javaType2Attribute(msg);
+            return (Attribute) Attribute.javaType2Attribute(msg);
         } else if (PARAMETER_GEOFENCE.equals(identifier.getValue())) {
             String msg = this.geofence.toString();
-            return (Attribute) HelperAttributes.javaType2Attribute(msg);
+            return (Attribute) Attribute.javaType2Attribute(msg);
         }
         return null;
     }
@@ -240,22 +199,6 @@ public class MCRaspberryPiAdapter extends MonitorAndControlNMFAdapter {
             ShellCommander shell = new ShellCommander();
             String output = shell.runCommandAndGetOutputMessage(CMD_LINUX_REBOOT);
             LOGGER.log(Level.INFO, "Output: " + output);
-            return;
-        }
-
-        if (ACTION_CLOCK_SET_TIME.equals(name.getValue())) {
-            if (attributeValues.isEmpty()) {
-                throw new ExecutionFailedException(new Union(
-                        "The time difference was not provided."));
-            }
-
-            AttributeValue aVal = attributeValues.get(0); // Extract the delta!
-            long delta = (Long) HelperAttributes.attribute2JavaType(aVal.getValue());
-
-            String str = (new SimpleDateFormat(DATE_PATTERN)).format(new Date(System.currentTimeMillis() + delta));
-
-            ShellCommander shell = new ShellCommander();
-            shell.runCommand("date -s \"" + str + " UTC\" | hwclock --systohc");
             return;
         }
 

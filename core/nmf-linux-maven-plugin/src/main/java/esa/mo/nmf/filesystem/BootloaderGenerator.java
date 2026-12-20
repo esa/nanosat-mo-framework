@@ -20,9 +20,11 @@
  */
 package esa.mo.nmf.filesystem;
 
+import esa.mo.nmf.accesscontrol.NMFAccessControl;
 import esa.mo.nmf.environment.AppsIsolationMode;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.SoftwareBaseline;
+import esa.mo.nmf.mcadapters.ClockMCAdapter;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
 import java.io.IOException;
@@ -64,6 +66,12 @@ public class BootloaderGenerator {
     public static final String SETUP_LINUX_USERSPACE_SCRIPT = "setup_linux_userspace.sh";
 
     /**
+     * The root-owned clock helper that the linux-userspace setup script
+     * installs, and that the Supervisor may run through sudo.
+     */
+    public static final String CLOCK_HELPER_PATH = "/usr/local/sbin/nmf-set-clock";
+
+    /**
      * The version of the script-to-baseline-files interface contract.
      */
     public static final String SCHEMA_VERSION = SoftwareBaseline.SCHEMA_VERSION;
@@ -86,6 +94,21 @@ public class BootloaderGenerator {
     }
 
     /**
+     * Generates the bootloader files, with a checksum required for install
+     * and update, and access control enforced.
+     *
+     * @param nmfVersion The version of the NMF baseline.
+     * @param missionVersion The version of the mission baseline.
+     * @param supervisorMainClass The main class of the Supervisor.
+     * @param appsIsolation The apps isolation mode.
+     * @throws IOException if a file could not be generated.
+     */
+    public void generate(String nmfVersion, String missionVersion,
+            String supervisorMainClass, String appsIsolation) throws IOException {
+        generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation, true);
+    }
+
+    /**
      * Generates the bootloader script and its domain. Must be called after
      * the baseline jar directories have been populated, because the checksum
      * manifests cover their final contents.
@@ -95,10 +118,59 @@ public class BootloaderGenerator {
      * baseline.
      * @param supervisorMainClass The main class of the Supervisor.
      * @param appsIsolation The apps isolation mode.
+     * @param requirePackageChecksum Whether install and update refuse a package
+     * that comes without its expected checksum.
      * @throws IOException if a file could not be generated.
      */
     public void generate(String nmfVersion, String missionVersion,
-            String supervisorMainClass, String appsIsolation) throws IOException {
+            String supervisorMainClass, String appsIsolation,
+            boolean requirePackageChecksum) throws IOException {
+        generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation, requirePackageChecksum, "enforce");
+    }
+
+    /**
+     * Generates the bootloader script and its domain. Must be called after
+     * the baseline jar directories have been populated, because the checksum
+     * manifests cover their final contents.
+     *
+     * @param nmfVersion The NMF framework version of the deployed baseline.
+     * @param missionVersion The mission software version of the deployed
+     * baseline.
+     * @param supervisorMainClass The main class of the Supervisor.
+     * @param appsIsolation The apps isolation mode.
+     * @param requirePackageChecksum Whether install and update refuse a package
+     * that comes without its expected checksum.
+     * @param accessControl The access control mode: off, audit or enforce.
+     * @throws IOException if a file could not be generated.
+     */
+    public void generate(String nmfVersion, String missionVersion,
+            String supervisorMainClass, String appsIsolation,
+            boolean requirePackageChecksum, String accessControl) throws IOException {
+        generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation, requirePackageChecksum,
+                accessControl, "signed");
+    }
+
+    /**
+     * Generates the bootloader script and its domain. Must be called after
+     * the baseline jar directories have been populated, because the checksum
+     * manifests cover their final contents.
+     *
+     * @param nmfVersion The NMF framework version of the deployed baseline.
+     * @param missionVersion The mission software version of the deployed
+     * baseline.
+     * @param supervisorMainClass The main class of the Supervisor.
+     * @param appsIsolation The apps isolation mode.
+     * @param requirePackageChecksum Whether install and update refuse a package
+     * that comes without its expected checksum.
+     * @param accessControl The access control mode: off, audit or enforce.
+     * @param accessControlCredentials How callers prove their credentials:
+     * signed or plain.
+     * @throws IOException if a file could not be generated.
+     */
+    public void generate(String nmfVersion, String missionVersion,
+            String supervisorMainClass, String appsIsolation,
+            boolean requirePackageChecksum, String accessControl,
+            String accessControlCredentials) throws IOException {
         // The bootloader script: a static resource, copied verbatim
         copyResource(BOOTLOADER_SCRIPT);
 
@@ -119,12 +191,35 @@ public class BootloaderGenerator {
 
         String config = "# NMF Bootloader configuration\n"
                 + "apps-isolation=" + appsIsolation + "\n"
+                + "require-package-checksum=" + requirePackageChecksum + "\n"
+                + "access-control=" + accessControl + "\n"
+                + "# signed: callers prove their credentials and never send them. plain: they send\n"
+                + "# them as they are, which is safe only if the Supervisor is reachable solely\n"
+                + "# through the loopback.\n"
+                + "access-control-credentials=" + accessControlCredentials + "\n"
                 + "max-report-file-size-kb=" + DEFAULT_MAX_REPORT_FILE_SIZE_KB + "\n"
                 + "min-free-disk-kb=" + DEFAULT_MIN_FREE_DISK_KB + "\n"
                 + "boot-confirm-timeout-s=" + DEFAULT_BOOT_CONFIRM_TIMEOUT_S + "\n"
                 + "boot-max-attempts=" + DEFAULT_BOOT_MAX_ATTEMPTS + "\n"
                 + "promotion-soak-s=" + DEFAULT_PROMOTION_SOAK_S + "\n";
         writeFile(new File(bootloaderDir, Deployment.FILE_BOOTLOADER_CONFIG), config);
+
+        // The security posture the filesystem was generated with, kept apart from
+        // the editable config.properties so that the bootloader and the Supervisor
+        // can warn when the running configuration differs from it. Under
+        // linux-userspace isolation this file is locked to root.
+        String securityBaseline = "# NMF security baseline: the posture this filesystem was generated with.\n"
+                + "# The bootloader and the Supervisor warn when the running configuration differs from it.\n"
+                + "access-control=" + accessControl + "\n"
+                + "access-control-credentials=" + accessControlCredentials + "\n"
+                + "require-package-checksum=" + requirePackageChecksum + "\n";
+        writeFile(new File(bootloaderDir, Deployment.FILE_SECURITY_BASELINE), securityBaseline);
+
+        // The supervisor secret, new for each filesystem: requests that present
+        // it may call every service. It stays in the bootloader directory, which
+        // only the Supervisor can read under linux-userspace isolation.
+        writeFile(new File(bootloaderDir, Deployment.FILE_SUPERVISOR_SECRET),
+                NMFAccessControl.toText(NMFAccessControl.newCredential()) + "\n");
 
         // The Boot Report directory
         new File(new File(nmfRootDir, Deployment.DIR_LOGS), Deployment.DIR_BOOTLOADER).mkdirs();
@@ -138,6 +233,7 @@ public class BootloaderGenerator {
         // The provisioning/hardening script, only for linux-userspace mode
         if (AppsIsolationMode.LINUX_USERSPACE.equals(appsIsolation)) {
             copyResource(SETUP_LINUX_USERSPACE_SCRIPT);
+            writeSetClockDriver();
         }
     }
 
@@ -149,6 +245,24 @@ public class BootloaderGenerator {
                 + "mission-version=" + missionVersion + "\n"
                 + "java=system\n"
                 + "main-class=" + supervisorMainClass + "\n";
+    }
+
+    /**
+     * Writes drivers/set-clock, which the clock action of the Supervisor runs.
+     * Setting the clock needs root, so it calls the clock helper through sudo.
+     * The helper itself lives outside the NMF directory, which the Supervisor
+     * owns. A mission may replace this file, or delete it to remove the action.
+     */
+    private void writeSetClockDriver() throws IOException {
+        File driversDir = new File(nmfRootDir, Deployment.DIR_DRIVERS);
+        driversDir.mkdirs();
+        File setClock = new File(driversDir, ClockMCAdapter.SET_CLOCK_EXECUTABLE);
+        writeFile(setClock, "#!/bin/sh\n"
+                + "# Shifts the clock by the delta in milliseconds given as the only argument.\n"
+                + "# Generated by the nmf-linux-maven-plugin: setting the clock needs root, so this\n"
+                + "# calls the root-owned helper that setup_linux_userspace.sh installs.\n"
+                + "exec sudo -n " + CLOCK_HELPER_PATH + " \"$@\"\n");
+        setClock.setExecutable(true, false);
     }
 
     private void copyResource(String filename) throws IOException {

@@ -20,14 +20,14 @@
  */
 package esa.mo.nmf.testbed.e2e.tests;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.nmf.NMFConsumer;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.IOException;
 import org.ccsds.moims.mo.com.structures.Provider;
 import org.ccsds.moims.mo.com.structures.ProviderList;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.LongList;
@@ -37,7 +37,7 @@ import org.ccsds.moims.mo.mc.MCHelper;
 import org.ccsds.moims.mo.mc.parameter.consumer.ParameterStub;
 import org.ccsds.moims.mo.mc.structures.ParameterRawValue;
 import org.ccsds.moims.mo.mc.structures.ParameterRawValueList;
-import org.ccsds.moims.mo.mc.structures.ParameterValueDetailsList;
+import org.ccsds.moims.mo.mc.structures.ParameterValueList;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -50,8 +50,9 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SETUP_CLASS_MSG;
 /**
  * End-to-end tests for the default Supervisor MC set: parameters that every
  * NMF Supervisor exposes regardless of mission (NMF Bootloader / default MC
- * contract). Verifies they are present alongside the mission-specific
- * parameters, readable, and read-only.
+ * contract). Verifies they are present, readable, and read-only. The
+ * Barebone Supervisor run here has no mission adapter, so the default set is
+ * all it exposes.
  */
 public class DefaultSupervisorMCTest {
 
@@ -59,13 +60,13 @@ public class DefaultSupervisorMCTest {
 
     private static final String NMF_VERSION = "nmf.version";
     private static final String NMF_UPTIME = "nmf.uptime";
-    private static final String MISSION_PARAM = "os.version"; // from MCSupervisorBasicAdapter
+    private static final String OS_VERSION = "os.version";
 
     private static GroundMOAdapterImpl adapter;
     private static ParameterStub parameterStub;
 
     @BeforeClass
-    public static void setUpClass() throws IOException, MALInteractionException, MALException {
+    public static void setUpClass() throws IOException, MOErrorException, MALException {
         LOGGER.info(SETUP_CLASS_SEP + "\n" + SETUP_CLASS_MSG + "\n" + SETUP_CLASS_SEP);
         harness.setUp();
 
@@ -93,26 +94,13 @@ public class DefaultSupervisorMCTest {
         IdentifierList names = new IdentifierList();
         names.add(new Identifier(NMF_VERSION));
         names.add(new Identifier(NMF_UPTIME));
+        names.add(new Identifier(OS_VERSION));
 
         LongList ids = parameterStub.listDefinition(names);
-        Assert.assertEquals("Both default parameters must be defined", 2, ids.size());
+        Assert.assertEquals("The three default parameters must be defined", 3, ids.size());
         for (Long id : ids) {
             Assert.assertNotEquals("A default parameter id must be non-zero", Long.valueOf(0), id);
         }
-    }
-
-    // Test — The default set coexists with the mission's own parameters
-
-    @Test
-    public void testDefaultAndMissionParametersCoexist() throws Exception {
-        LOGGER.info(SEP + "\nRunning: testDefaultAndMissionParametersCoexist()\n" + SEP);
-        IdentifierList names = new IdentifierList();
-        names.add(new Identifier(NMF_VERSION));   // default (composite)
-        names.add(new Identifier(MISSION_PARAM)); // mission (MCSupervisorBasicAdapter)
-
-        LongList ids = parameterStub.listDefinition(names);
-        Assert.assertEquals("Default and mission parameters must both resolve on one provider",
-                2, ids.size());
     }
 
     // Test — The default parameters are readable and carry sensible values
@@ -125,14 +113,14 @@ public class DefaultSupervisorMCTest {
         names.add(new Identifier(NMF_UPTIME));
         LongList ids = parameterStub.listDefinition(names);
 
-        ParameterValueDetailsList values = parameterStub.getValue(ids);
+        ParameterValueList values = parameterStub.getValue(ids);
         Assert.assertEquals("Two values must be returned", 2, values.size());
 
-        String version = ((Union) values.get(0).getValue().getRawValue()).getStringValue();
+        String version = ((Union) values.get(0).getRawValue()).getStringValue();
         Assert.assertNotNull("nmf.version must have a value", version);
         Assert.assertFalse("nmf.version must not be empty", version.isEmpty());
 
-        double uptime = ((Union) values.get(1).getValue().getRawValue()).getDoubleValue();
+        double uptime = ((Union) values.get(1).getRawValue()).getDoubleValue();
         Assert.assertTrue("nmf.uptime must be non-negative", uptime >= 0.0);
         LOGGER.info("nmf.version=" + version + ", nmf.uptime=" + uptime + "s");
     }
@@ -148,9 +136,9 @@ public class DefaultSupervisorMCTest {
         LongList ids = parameterStub.listDefinition(names);
         Assert.assertEquals("Both memory parameters must be defined", 2, ids.size());
 
-        ParameterValueDetailsList values = parameterStub.getValue(ids);
-        long ramTotal = ((Union) values.get(0).getValue().getRawValue()).getLongValue();
-        double ramPct = ((Union) values.get(1).getValue().getRawValue()).getDoubleValue();
+        ParameterValueList values = parameterStub.getValue(ids);
+        long ramTotal = ((Union) values.get(0).getRawValue()).getLongValue();
+        double ramPct = ((Union) values.get(1).getRawValue()).getDoubleValue();
         Assert.assertTrue("memory.ram.total must be positive", ramTotal > 0);
         Assert.assertTrue("memory.ram.percentage must be within 0..100",
                 ramPct >= 0.0 && ramPct <= 100.0);
@@ -172,9 +160,9 @@ public class DefaultSupervisorMCTest {
         try {
             parameterStub.setValue(values);
             Assert.fail("Setting a read-only default parameter must throw");
-        } catch (MALInteractionException ex) {
+        } catch (MOErrorException ex) {
             Assert.assertEquals("The error must be a Read Only error",
-                    MCHelper.READ_ONLY_ERROR_NUMBER, ex.getStandardError().getErrorNumber());
+                    MCHelper.READ_ONLY_ERROR_NUMBER, ex.getErrorNumber());
         }
     }
 }

@@ -28,10 +28,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.structures.ArchiveDetailsList;
 import org.ccsds.moims.mo.mal.MALException;
-import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
 import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.HeterogeneousList;
+import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mc.parameter.ParameterServiceInfo;
 import org.ccsds.moims.mo.mc.structures.ParameterValue;
 import org.ccsds.moims.mo.mc.structures.ParameterValueList;
@@ -58,8 +58,9 @@ public class StoreParameters {
      */
     public static void storeParameterValues(int numberOfObjs, NMFInterface connector) {
         try {
-            ParameterValue pValue = new ParameterValue(ValidityState.VALID,
-                    (Attribute) Attribute.javaType2Attribute(123.4567), null);
+            // The stored values belong to no ParameterDefinition, and 0 is never a definition id
+            ParameterValue pValue = new ParameterValue(0L, ValidityState.VALID,
+                    (Attribute) Attribute.javaType2Attribute(123.4567), Time.now());
 
             ParameterValueList values = new ParameterValueList();
 
@@ -68,7 +69,7 @@ public class StoreParameters {
             }
             ConnectionProvider connection = connector.getMCServices().getActionService().getConnectionProvider();
             ArchiveDetailsList archDetails = HelperArchive.generateArchiveDetailsList(
-                    null, null, connection.getConnectionDetails().getProviderURI());
+                    null, connection.getConnectionDetails().getProviderURI());
             for (int i = 0; i < numberOfObjs - 1; i++) {
                 archDetails.add(archDetails.get(0));
             }
@@ -87,7 +88,7 @@ public class StoreParameters {
                             xxx, yyy, null);
 
                 }
-            } catch (MALException | MALInteractionException | org.ccsds.moims.mo.com.DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException ex) {
+            } catch (MALException | org.ccsds.moims.mo.com.DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException ex) {
                 Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
             }
             long estimatedTime = System.nanoTime() - startTime;

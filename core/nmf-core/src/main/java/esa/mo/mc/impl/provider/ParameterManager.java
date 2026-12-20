@@ -1,0 +1,573 @@
+/* ----------------------------------------------------------------------------
+ * Copyright (C) 2021      European Space Agency
+ *                         European Space Operations Centre
+ *                         Darmstadt
+ *                         Germany
+ * ----------------------------------------------------------------------------
+ * System                : ESA NanoSat MO Framework
+ * ----------------------------------------------------------------------------
+ * Licensed under European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4
+ * You may not use this file except in compliance with the License.
+ *
+ * Except as expressly set forth in this License, the Software is provided to
+ * You on an "as is" basis and without warranties of any kind, including without
+ * limitation merchantability, fitness for a particular purpose, absence of
+ * defects or errors, accuracy or non-infringement of intellectual property rights.
+ *
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * ----------------------------------------------------------------------------
+ */
+package esa.mo.mc.impl.provider;
+
+import org.ccsds.moims.mo.mal.MOErrorException;
+import static esa.mo.com.impl.util.HelperArchive.generateArchiveDetailsList;
+import esa.mo.com.impl.util.COMServicesProvider;
+import esa.mo.com.impl.util.HelperArchive;
+import esa.mo.com.impl.util.HelperCOM;
+import esa.mo.mc.impl.interfaces.ParameterStatusListener;
+import java.io.IOException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.ccsds.moims.mo.com.DuplicateException;
+import org.ccsds.moims.mo.com.InvalidArgumentException;
+import org.ccsds.moims.mo.com.structures.*;
+import org.ccsds.moims.mo.mal.MALContextFactory;
+import org.ccsds.moims.mo.mal.MALException;
+import org.ccsds.moims.mo.mal.MALInteractionException;
+import org.ccsds.moims.mo.mal.UnknownException;
+import org.ccsds.moims.mo.mal.helpertools.connections.ConfigurationProviderSingleton;
+import org.ccsds.moims.mo.mal.helpertools.connections.SingleConnectionDetails;
+import org.ccsds.moims.mo.mal.structures.*;
+import org.ccsds.moims.mo.mc.parameter.ParameterHelper;
+import org.ccsds.moims.mo.mc.parameter.ParameterServiceInfo;
+import org.ccsds.moims.mo.mc.structures.*;
+
+/**
+ * Parameter service Manager.
+ */
+public class ParameterManager extends MCManager {
+
+    private final ParameterStatusListener parametersMonitoring;
+
+    private Long uniqueObjIdDef; // Counter (different for every Definition)
+
+    private Long uniqueObjIdPVal;
+
+    /**
+     * Creates a new {@code ParameterManager}.
+     *
+     * @param comServices the COM services
+     * @param parametersMonitoring the parameters monitoring
+     */
+    public ParameterManager(COMServicesProvider comServices, ParameterStatusListener parametersMonitoring) {
+        super(comServices);
+        MALContextFactory.getElementsRegistry().loadServiceAndAreaElements(ParameterHelper.PARAMETER_SERVICE);
+        this.parametersMonitoring = parametersMonitoring;
+
+        if (super.getArchiveService() == null) {  // No Archive?
+            this.uniqueObjIdDef = 0L; // The zeroth value will not be used (reserved for the wildcard)
+            this.uniqueObjIdPVal = 0L; // The zeroth value will not be used (reserved for the wildcard)
+        }
+    }
+
+    /**
+     * Checks whether a parameter is read-only, from its definition.
+     *
+     * @param id the id of the parameter to be checked
+     * @return true, if it is read-only. false, if you can set it.
+     */
+    public boolean isReadOnly(Long id) {
+        ParameterDefinition def = (ParameterDefinition) this.getDefinition(id);
+        return def != null && Boolean.TRUE.equals(def.getReadOnly());
+    }
+
+    /**
+     * stores the new parameter-value in the provider and if existent in the
+     * COM-Archive
+     *
+     * @param defId the id of the parameter definition
+     * @param pVal the parametervalue to be stored
+     * @param connectionDetails the details of the connection
+     * @param timestamp the timestamp that will be set as the creation-timestamp
+     * of the, in this method created, ParameterValue-Object
+     * @return The unique identifier or null if the implementation is using the
+     * Archive service for objects storage. In this case, the unique identifier
+     * must be retrieved from the Archive during storage
+     */
+    protected Long storeAndGeneratePValobjId(Long defId, ParameterValue pVal,
+            SingleConnectionDetails connectionDetails, Time timestamp) {
+        if (super.getArchiveService() == null) {
+            uniqueObjIdPVal++;
+            return this.uniqueObjIdPVal;
+        } else {
+            HeterogeneousList pValList = new HeterogeneousList();
+            pValList.add(pVal);
+            final Long related = defId;
+
+            //create the archive details(related/source link, ...). The timestamp must
+            //be same as the one that will be used later for publishing the ParameterValue
+            final ArchiveDetailsList archiveDetailsList;
+            if (timestamp == null) { //ParameterValue-Object will not be published, generate a new timestamp then
+                archiveDetailsList = HelperArchive.generateArchiveDetailsList(related, connectionDetails.getProviderURI());
+            } else { //use the timestamp given
+                archiveDetailsList = new ArchiveDetailsList();
+                archiveDetailsList.add(new ArchiveDetails(0L, related,
+                        timestamp, connectionDetails.getProviderURI()));
+            }
+
+            try {
+                // requirement: Parameter#13
+                //save the published value in the COM-Archive
+                LongList objIds = super.getArchiveService().store(true,
+                        ParameterServiceInfo.PARAMETERVALUE_OBJECT_TYPE, ConfigurationProviderSingleton.getDomain(),
+                        archiveDetailsList, pValList, null);
+                if (objIds.size() == 1) {
+                    return objIds.get(0);
+                }
+            } catch (DuplicateException | InvalidArgumentException | MALException ex) {
+                Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Stores and then generates multiple parameter values for the given inputs.
+     *
+     * @param pVals The parameter values.
+     * @param relatedList The list of relateds.
+     * @param connectionDetails The connection details.
+     * @param timestamps the current timestamps. it will be used as the creation
+     * time for all ParameterValues
+     * @return The unique identifier or null if the implementation is using the
+     * Archive service for objects storage. In this case, the unique identifier
+     * must be retrieved from the Archive during storage
+     */
+    protected LongList storeAndGenerateMultiplePValobjId(final HeterogeneousList pVals,
+            final LongList relatedList,
+            final SingleConnectionDetails connectionDetails, final TimeList timestamps) {
+        if (super.getArchiveService() != null) {
+            ArchiveDetailsList archiveDetailsList = new ArchiveDetailsList();
+
+            for (int i = 0; i < relatedList.size(); i++) {
+                ArchiveDetails archiveDetails = new ArchiveDetails(0L,
+                        relatedList.get(i),
+                        timestamps.get(i),
+                        connectionDetails.getProviderURI());
+
+                archiveDetailsList.add(archiveDetails);
+            }
+
+            try {// requirement: Parameter#13
+                LongList objIds = super.getArchiveService().store(true,
+                        ParameterServiceInfo.PARAMETERVALUE_OBJECT_TYPE, ConfigurationProviderSingleton.getDomain(),
+                        archiveDetailsList, pVals, null);
+
+                if (objIds.size() == pVals.size()) {
+                    return objIds;
+                }
+            } catch (DuplicateException | InvalidArgumentException | MALException ex) {
+                Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns the current values of the parameters with the given identity-ids
+     *
+     * @param defIds the ids of the definitions
+     * @return a list with the requested parameter-values
+     */
+    protected ParameterValueList getParameterValues(LongList defIds) {
+        ParameterValueList pValList = new ParameterValueList();
+        for (Long defId : defIds) {
+            try {
+                pValList.add(getParameterValue(defId));
+            } catch (MOErrorException ex) {
+                pValList.add(null);
+            }
+        }
+
+        return pValList;
+    }
+
+    /**
+     * Returns the current value of the parameter with the given definition id.
+     *
+     * @param defId The id of the definition.
+     * @return The requested parameter value.
+     * @throws UnknownException if the parameter does not exist
+     */
+    public ParameterValue getParameterValue(Long defId) throws UnknownException {
+        if (!this.existsDef(defId)) {  // The Parameter does not exist
+            throw new UnknownException(defId);
+        }
+
+        ParameterDefinition pDef = this.getParameterDefinition(defId);
+
+        Time sampleTime = Time.now();
+        try {
+            Attribute rawValue = getRawValue(defId);
+            // Generate final Parameter Value
+            return generateNewParameterValue(defId, rawValue, sampleTime, pDef);
+        } catch (IOException ex) {
+            return new ParameterValue(defId, ValidityState.INVALID_RAW, null, sampleTime);
+        }
+    }
+
+    /**
+     * Returns the current value of a parameter, asked from the application by
+     * the name of the parameter.
+     *
+     * @param paramDefId The Parameter identity.
+     * @return The attribute value for the parameter.
+     * @throws IOException If the value could not be retrieved.
+     */
+    public Attribute getValue(Long paramDefId) throws IOException {
+        return parametersMonitoring.onGetValue(super.getName(paramDefId));
+    }
+
+    /**
+     * Returns the parameter definition for the given id.
+     *
+     * @param id The id of the parameter.
+     * @return The parameter definition.
+     */
+    public ParameterDefinition getParameterDefinition(Long id) {
+        return (ParameterDefinition) this.getDefinition(id);
+    }
+
+    /**
+     * evaluates the given parameterExpression
+     *
+     * @param expression the parameterExpression to be evaluated
+     * @return The boolean value of the evaluation. Null if not evaluated.
+     */
+    public Boolean evaluateParameterExpression(ParameterExpression expression) {
+        if (expression == null) {
+            return true;  // No test is required
+        }
+
+        final Long paramDefId = expression.getParameterId();
+        Attribute value;
+        try {
+            value = parametersMonitoring.onGetValue(super.getName(paramDefId));
+        } catch (IOException ex) {
+            Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+            return false;
+        }
+
+        return HelperCOM.evaluateExpression(value, expression.getOperator(), expression.getValue());
+    }
+
+    /**
+     * generates the validity-state for the new parameterValue
+     *
+     * @param pDef the values definition that holds the parameterExpression
+     * needed for calculating the validityState
+     * @param rawValue the new raw value
+     * @return the validityState
+     */
+    protected ValidityState generateValidityState(final ParameterDefinition pDef, final Attribute rawValue) {
+        //parameter raw value cannot be obtained, or calculated for synthetic parameters
+        if (rawValue == null /*|| rawValueOfSyntheticParameterCannotBeCalculated*/) { //requirement: Parameter#7
+            return ValidityState.INVALID_RAW;
+        }
+        final ParameterExpression validityExpression = pDef.getValidityExpression();
+        final Boolean evalExpression = this.evaluateParameterExpression(validityExpression);
+
+        //expression didnt fail
+        if (validityExpression == null || evalExpression) { // requirement: Parameter#8
+            return ValidityState.VALID;
+        } else {
+            //get validityState of the parameters that are needed for the expression
+            ValidityState expPValState = getValidityState(validityExpression);
+            //expression failed with not valid parameters
+            if (!expPValState.equals(ValidityState.VALID)) { // requirement: Parameter#9
+                return ValidityState.UNVERIFIED;
+            } else { // requirement: Parameter#10
+                return ValidityState.INVALID;
+            }
+        }
+    }
+
+    /**
+     * Returns the validity-state of the parameter used in the expression
+     *
+     * @param validityExpression the expression where parameters are used
+     * @return the validity-state of the parameter used in the expression
+     */
+    private ValidityState getValidityState(final ParameterExpression validityExpression) {
+        final Long expPDefId = validityExpression.getParameterId();
+        final Attribute expParamValue;
+        try {
+            expParamValue = parametersMonitoring.onGetValue(super.getName(expPDefId));
+        } catch (IOException ex) {
+            Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+            return ValidityState.INVALID_RAW;
+        }
+        return generateValidityState(this.getParameterDefinition(expPDefId), expParamValue);
+    }
+
+    /**
+     * Adds multiple parameter definitions and returns their object ids.
+     *
+     * @param definitions the definitions
+     * @param connectionDetails the connection details
+     * @return the assigned object ids
+     */
+    protected LongList addMultiple(HeterogeneousList definitions, SingleConnectionDetails connectionDetails) {
+        try {
+            if (definitions == null) {
+                throw new IllegalArgumentException("Parameter definitions list can't be null!");
+            }
+        } catch (IllegalArgumentException e) {
+            Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, e);
+            return null;
+        }
+
+        LongList newIds = new LongList();
+
+        if (super.getArchiveService() == null) {
+            for (int i = 0; i < definitions.size(); i++) {
+                //add to providers local list
+                uniqueObjIdDef++; // This line as to go before any writing (because it's initialized as zero and that's the wildcard)
+                newIds.add(uniqueObjIdDef);
+            }
+        } else {
+            try {
+                ArchiveDetailsList archDetails = new ArchiveDetailsList();
+
+                for (Element def : definitions) {
+                    ArchiveDetailsList defDetails = HelperArchive.generateArchiveDetailsList(
+                            null, connectionDetails.getProviderURI());
+
+                    archDetails.add(defDetails.get(0));
+                }
+
+                //not matter if the parameter was created or loaded, a new definition will be created
+                newIds = super.getArchiveService().store(true,
+                        ParameterServiceInfo.PARAMETERDEFINITION_OBJECT_TYPE,
+                        ConfigurationProviderSingleton.getDomain(),
+                        archDetails, definitions, null);
+            } catch (DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException | MALException ex) {
+                Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+                return null;
+            }
+        }
+
+        int i = 0;
+
+        for (Element def : definitions) {
+            Identifier name = ((ParameterDefinition) def).getName();
+            this.addDefinitionLocally(name, newIds.get(i), definitions.get(i));
+            i++;
+        }
+
+        return newIds;
+    }
+
+    /**
+     * Adds a parameter definition and returns its object id.
+     *
+     * @param name the name
+     * @param definition the definition
+     * @param connectionDetails the connection details
+     * @return the assigned object id
+     */
+    protected Long add(Identifier name, ParameterDefinition definition, SingleConnectionDetails connectionDetails) {
+        Long newIdPair;
+
+        if (super.getArchiveService() == null) {
+            //add to providers local list
+            uniqueObjIdDef++; // This line as to go before any writing (because it's initialized as zero and that's the wildcard)
+            newIdPair = uniqueObjIdDef;
+        } else {
+            try {
+                //not matter if the parameter was created or loaded, a new definition will be created
+                HeterogeneousList defs = new HeterogeneousList();
+                defs.add(definition);
+                LongList defIds = super.getArchiveService().store(true,
+                        ParameterServiceInfo.PARAMETERDEFINITION_OBJECT_TYPE,
+                        ConfigurationProviderSingleton.getDomain(),
+                        HelperArchive.generateArchiveDetailsList(0L, connectionDetails.getProviderURI()),
+                        defs,
+                        null);
+
+                //add to providers local list
+                newIdPair = defIds.get(0);
+
+            } catch (DuplicateException | org.ccsds.moims.mo.com.InvalidArgumentException | MALException ex) {
+                Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+                return null;
+            }
+        }
+
+        this.addDefinitionLocally(name, newIdPair, definition);
+        return newIdPair;
+    }
+
+    /**
+     * Sets the reportingEnabled field for the given parameter as the given
+     * bool-value.
+     *
+     * @param id The definition id of the parameter.
+     * @param bool The new reportingEnabled value.
+     * @param connectionDetails The details of the connection.
+     */
+    protected void setReportingEnabled(Long id, Boolean bool,
+            SingleConnectionDetails connectionDetails) {
+        ParameterDefinition def = this.getParameterDefinition(id);
+
+        if (def == null) {
+            return;
+        }
+
+        //requirement: Parameter.enableReporting#5
+        if (def.getReportingEnabled().booleanValue() == bool) { // Is it set with the requested value already?
+            return; // the value was not changed
+        }
+
+        ParameterDefinition newDef = new ParameterDefinition(def.getName(),
+                def.getDescription(), def.getRawType(), def.getRawUnit(),
+                bool, def.getReportInterval(),
+                def.getValidityExpression(), def.getReadOnly());
+
+        //requirement: Parameter.enableReporting#7
+        this.update(id, newDef, connectionDetails);
+    }
+
+    /**
+     * Updates the parameter-definition of the parameter-identity by adding a
+     * new parameter-definition.
+     *
+     * @param id the id of the identity.
+     * @param definition the new definition details.
+     * @param connectionDetails the given connectionDetails
+     */
+    protected void update(Long id, ParameterDefinition definition, SingleConnectionDetails connectionDetails) {
+        if (super.getArchiveService() == null) { //only update locally
+            this.updateDef(id, definition);
+        } else {  // update in the COM Archive
+            try {
+                HeterogeneousList defs = new HeterogeneousList();
+                defs.add(definition);
+                ArchiveDetailsList metadata = generateArchiveDetailsList(null,
+                        connectionDetails.getProviderURI(), id);
+
+                super.getArchiveService().update(ParameterServiceInfo.PARAMETERDEFINITION_OBJECT_TYPE,
+                        ConfigurationProviderSingleton.getDomain(),
+                        metadata,
+                        defs, null);
+            } catch (UnknownException | org.ccsds.moims.mo.com.InvalidArgumentException | MALException ex) {
+                Logger.getLogger(ParameterManager.class.getName()).log(Level.SEVERE, null, ex);
+            }
+            this.updateDef(id, definition);
+        }
+    }
+
+    /**
+     * Sets the reportingEnabled field of all existing parameters to the given
+     * bool-value.
+     *
+     * @param bool The value the reportingEnabled field of all parameters should
+     * be set to.
+     * @param connectionDetails The details of the connection.
+     */
+    protected void setReportingEnabledAll(Boolean bool, SingleConnectionDetails connectionDetails) {
+        LongList defIds = new LongList();
+        defIds.addAll(this.listAllDefinitions());
+
+        for (Long defId : defIds) {
+            ParameterDefinition def = this.getParameterDefinition(defId);
+            ParameterDefinition newDef = new ParameterDefinition(def.getName(),
+                    def.getDescription(), def.getRawType(), def.getRawUnit(),
+                    bool, def.getReportInterval(),
+                    def.getValidityExpression(), def.getReadOnly());
+
+            this.update(defId, newDef, connectionDetails);
+        }
+    }
+
+    /**
+     * Sets a new value for a parameter by creating a new parameterValueObject
+     * and storing it in the provider or COM-Archive.
+     *
+     * @param newRawValues the new value to be set
+     * @return The new parameter values, in the order of newRawValues.
+     * @throws InvalidArgumentException if the App refuses one or more of the
+     * values, with the indexes of all the values.
+     */
+    protected ParameterValueList setValues(ParameterRawValueList newRawValues) throws InvalidArgumentException {
+        ParameterValueList paramValList = new ParameterValueList();
+        IdentifierList names = new IdentifierList(newRawValues.size());
+
+        //each Raw Value shall be set, all at the same time
+        Time sampleTime = Time.now();
+        for (ParameterRawValue newRawValue : newRawValues) {
+            Long id = newRawValue.getDefinitionId();
+            ParameterDefinition def = getParameterDefinition(id);
+            paramValList.add(generateNewParameterValue(id, newRawValue.getRawValue(), sampleTime, def));
+            names.add(((ParameterDefinition) def).getName());
+        }
+
+        // An App that does not implement onSetValue refuses every value
+        Boolean set;
+        try {
+            set = parametersMonitoring.onSetValue(names, newRawValues);
+        } catch (UnsupportedOperationException ex) {
+            set = false;
+        }
+        if (!Boolean.TRUE.equals(set)) {
+            // The App returns one answer for all the values
+            UIntegerList indexes = new UIntegerList();
+            for (int i = 0; i < newRawValues.size(); i++) {
+                indexes.add(new UInteger(i));
+            }
+            throw new InvalidArgumentException(indexes);
+        }
+
+        return paramValList;
+    }
+
+    /**
+     * This method fills a new parameter value with its definitionId, rawValue,
+     * sampleTime and validityState
+     *
+     * @param defId the id of the parameter-definition the value belongs to
+     * @param rawValue the rawValue to be set
+     * @param sampleTime the time at which the rawValue was sampled
+     * @param pDef the parameter-defintion the value belongs to
+     * @return a filled ParameterValue
+     */
+    public ParameterValue generateNewParameterValue(final Long defId, Attribute rawValue, final Time sampleTime,
+            final ParameterDefinition pDef) {
+        //check the validity and set the state
+        ValidityState validityState = generateValidityState(pDef, rawValue);
+
+        if (validityState.equals(ValidityState.INVALID_RAW)) {
+            rawValue = null; //requirement: Parameter#7
+        }
+
+        return new ParameterValue(defId, validityState, rawValue, sampleTime);
+    }
+
+    /**
+     * Returns the current raw value of the parameter with the given identity-Id
+     * from the application.
+     *
+     * @param defId The definition id of the parameter.
+     * @return The raw value. null if there is no parametersMonitoring.
+     */
+    private Attribute getRawValue(Long defId) throws IOException {
+        if (parametersMonitoring == null) {
+            return null;
+        }
+
+        return parametersMonitoring.onGetValue(this.getName(defId));
+    }
+
+}

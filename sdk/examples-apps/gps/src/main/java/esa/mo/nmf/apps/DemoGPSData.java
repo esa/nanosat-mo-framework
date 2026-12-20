@@ -20,17 +20,17 @@
  */
 package esa.mo.nmf.apps;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.nmf.MCRegistration.RegistrationMode;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.io.IOException;
 import java.util.Date;
 import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.ccsds.moims.mo.com.structures.ObjectKey;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
@@ -71,7 +71,7 @@ public class DemoGPSData {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        DemoGPSData demo = new DemoGPSData();
+        new DemoGPSData();
     }
 
     /**
@@ -81,11 +81,9 @@ public class DemoGPSData {
      */
     public boolean pushAggregationAdhocUpdates() {
         try {
-            final ObjectKey source = null;
             final Time timestamp = new Time((new Date()).getTime());
 
-            return connector.getMCServices().getAggregationService().pushAggregationAdhocUpdate(new Identifier("GPS"),
-                    source, timestamp);
+            return connector.getMCServices().getAggregationService().pushAggregationAdhocUpdate(new Identifier("GPS"), timestamp);
         } catch (NMFException ex) {
             Logger.getLogger(DemoGPSData.class.getName()).log(Level.SEVERE, null, ex);
             return false;
@@ -114,37 +112,36 @@ public class DemoGPSData {
             parDef.add(new ParameterDefinition(
                     new Identifier(PARAMETER_GPS_LATITUDE),
                     "The GPS Latitude", AttributeType.DOUBLE,
-                    "degrees", false, new Duration(2), null, null, false));
+                    "degrees", false, new Duration(2), null, false));
 
             // Create the GPS.Longitude
             parDef.add(new ParameterDefinition(
                     new Identifier(PARAMETER_GPS_LONGITUDE),
                     "The GPS Longitude", AttributeType.DOUBLE,
-                    "degrees", false, new Duration(2), null, null, false));
+                    "degrees", false, new Duration(2), null, false));
 
             // Create the GPS.Altitude
             parDef.add(new ParameterDefinition(
                     new Identifier(PARAMETER_GPS_ALTITUDE),
                     "The GPS Altitude", AttributeType.DOUBLE,
-                    "meters", false, new Duration(2), null, null, false));
+                    "meters", false, new Duration(2), null, false));
 
             parDef.add(new ParameterDefinition(
                     new Identifier(PARAMETER_GPS_N_SATS_IN_VIEW),
                     "The number of satellites in view of GPS receiver.",
-                    AttributeType.INTEGER, "sats", false, new Duration(4), null, null, false));
+                    AttributeType.INTEGER, "sats", false, new Duration(4), null, false));
 
             LongList parameterObjIdsGPS = registrationObject.registerParameters(parDef);
 
             // ------------------ Aggregations ------------------
             AggregationDefinitionList aggDef = new AggregationDefinitionList();
-            IdentifierList aggNames = new IdentifierList();
 
             // Create the Aggregation GPS
             AggregationDefinition defGPSAgg = new AggregationDefinition(
                     new Identifier(AGGREGATION_GPS),
                     "Aggregates: GPS Latitude, GPS Longitude, GPS Altitude, GPS.NumberOfSatellitesInView.",
                     AggregationCategory.GENERAL,
-                    new Duration(10), true, false, false,
+                    new Duration(10), true, false,
                     new Duration(20), true, new AggregationParameterSetList());
 
             defGPSAgg.getParameterSets().add(new AggregationParameterSet(null, parameterObjIdsGPS, new Duration(3),
@@ -155,7 +152,7 @@ public class DemoGPSData {
         }
 
         @Override
-        public Attribute onGetValue(Identifier identifier, AttributeType rawType) {
+        public Attribute onGetValue(Identifier identifier) {
             try {
                 if (connector == null) {  // The framework is still not available
                     return null;
@@ -209,7 +206,7 @@ public class DemoGPSData {
 
                     return (Attribute) Attribute.javaType2Attribute(nOfSats.get(0));
                 }
-            } catch (MALException | MALInteractionException ex) {
+            } catch (MALException | MOErrorException ex) {
                 Logger.getLogger(DemoGPSData.class.getName()).log(Level.SEVERE, null, ex);
             }
             return null;

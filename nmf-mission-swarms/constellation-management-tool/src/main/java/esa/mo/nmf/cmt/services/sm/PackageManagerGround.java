@@ -23,7 +23,7 @@
 package esa.mo.nmf.cmt.services.sm;
 
 import esa.mo.nmf.cmt.ConstellationManagementTool;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.sm.impl.consumer.PackageManagementConsumerServiceImpl;
 import javax.swing.*;
 import java.util.logging.Level;
@@ -37,6 +37,8 @@ import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
 import org.ccsds.moims.mo.sm.packagemanagement.body.FindPackageResponse;
 import org.ccsds.moims.mo.sm.packagemanagement.consumer.PackageManagementAdapter;
+import org.ccsds.moims.mo.sm.structures.PackageApproval;
+import org.ccsds.moims.mo.sm.structures.PackageApprovalList;
 
 /**
  * This class implements the functionality of the NMF Package Management Service
@@ -64,8 +66,8 @@ public class PackageManagerGround {
         idList.add(new Identifier("*"));
 
         try {
-            return serviceSMPackageManagement.getPackageManagementStub().findPackage(idList);
-        } catch (MALInteractionException | MALException ex) {
+            return serviceSMPackageManagement.getPackageManagementStub().findPackage(idList, null);
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ConstellationManagementTool.class.getName()).log(Level.SEVERE, null, ex);
         }
         return null;
@@ -84,7 +86,7 @@ public class PackageManagerGround {
             LOGGER.log(Level.INFO, "Calling install on: {0}",
                     serviceSMPackageManagement.getConnectionDetails().getProviderURI().getValue());
 
-            serviceSMPackageManagement.getPackageManagementStub().asyncInstall(ids, new PackageManagementAdapter() {
+            serviceSMPackageManagement.getPackageManagementStub().asyncInstall(approvalsOf(ids), new PackageManagementAdapter() {
 
                 @Override
                 public void installAckReceived(MALMessageHeader msgHeader,
@@ -112,53 +114,53 @@ public class PackageManagerGround {
                     LOGGER.log(Level.SEVERE, msg, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
 
     /**
-     * Upgrade the given NMF package on the NanoSat Segment
+     * Update the given NMF package on the NanoSat Segment
      *
      * @param packageName NMF package name
      */
-    public void upgradePackage(String packageName) {
+    public void updatePackage(String packageName) {
         IdentifierList ids = new IdentifierList();
         ids.add(new Identifier(packageName));
 
         try {
-            serviceSMPackageManagement.getPackageManagementStub().upgrade(ids, new PackageManagementAdapter() {
+            serviceSMPackageManagement.getPackageManagementStub().update(approvalsOf(ids), new PackageManagementAdapter() {
                 @Override
-                public void upgradeAckReceived(MALMessageHeader msgHeader, java.util.Map qosProperties) {
-                    LOGGER.log(Level.INFO, "Upgrading...");
+                public void updateAckReceived(MALMessageHeader msgHeader, java.util.Map qosProperties) {
+                    LOGGER.log(Level.INFO, "Updating...");
                 }
 
                 @Override
-                public void upgradeResponseReceived(MALMessageHeader msgHeader, java.util.Map qosProperties) {
-                    LOGGER.log(Level.INFO, "Upgraded!");
+                public void updateResponseReceived(MALMessageHeader msgHeader, java.util.Map qosProperties) {
+                    LOGGER.log(Level.INFO, "Updated!");
                 }
 
                 @Override
-                public void upgradeAckErrorReceived(MALMessageHeader msgHeader,
+                public void updateAckErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
                     JOptionPane.showMessageDialog(null,
-                            "There was an error during the upgrade operation.",
+                            "There was an error during the update operation.",
                             "Error", JOptionPane.PLAIN_MESSAGE);
-                    LOGGER.log(Level.SEVERE, "There was an error during the upgrade operation."
+                    LOGGER.log(Level.SEVERE, "There was an error during the update operation."
                             + "\nException:\n" + error + "\n" + error.toString(), error);
                 }
 
                 @Override
-                public void upgradeResponseErrorReceived(MALMessageHeader msgHeader,
+                public void updateResponseErrorReceived(MALMessageHeader msgHeader,
                         MOErrorException error, java.util.Map qosProperties) {
                     JOptionPane.showMessageDialog(null,
-                            "There was an error during the upgrade operation.",
+                            "There was an error during the update operation.",
                             "Error", JOptionPane.PLAIN_MESSAGE);
-                    LOGGER.log(Level.SEVERE, "There was an error during the upgrade operation."
+                    LOGGER.log(Level.SEVERE, "There was an error during the update operation."
                             + "\nException:\n" + error + "\n" + error.toString(), error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -203,8 +205,20 @@ public class PackageManagerGround {
                     LOGGER.log(Level.SEVERE, msg, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
+    }
+
+    /**
+     * Returns an approval for each package, with no expected checksum and no
+     * acknowledged permissions: a provider that requires either refuses them.
+     */
+    private static PackageApprovalList approvalsOf(IdentifierList names) {
+        PackageApprovalList approvals = new PackageApprovalList();
+        for (Identifier name : names) {
+            approvals.add(new PackageApproval(name, null, null));
+        }
+        return approvals;
     }
 }

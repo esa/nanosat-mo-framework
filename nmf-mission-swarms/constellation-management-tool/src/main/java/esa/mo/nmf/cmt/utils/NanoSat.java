@@ -22,14 +22,15 @@
  */
 package esa.mo.nmf.cmt.utils;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.mc.impl.provider.ParameterInstance;
 import esa.mo.nmf.cmt.services.mc.ParameterGround;
 import esa.mo.nmf.cmt.services.sm.AppManagerGround;
 import esa.mo.nmf.cmt.services.sm.PackageManagerGround;
-import esa.mo.nmf.commonmoadapter.CompleteDataReceivedListener;
-import esa.mo.nmf.commonmoadapter.SimpleDataReceivedListener;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.CompleteDataReceivedListener;
+import esa.mo.nmf.composites.SimpleDataReceivedListener;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -169,7 +170,7 @@ public class NanoSat {
                 Logger.getLogger(NanoSat.class.getName()).log(Level.SEVERE,
                         "{0}: the returned list of providers is empty!", new Object[]{this.name});
             }
-        } catch (MALException | MALInteractionException | IOException ex) {
+        } catch (MALException | MOErrorException | IOException ex) {
             Logger.getLogger(NanoSat.class.getName()).log(Level.SEVERE, null, ex);
         }
     }
@@ -197,8 +198,8 @@ public class NanoSat {
      *
      * @param packageName NMF package name
      */
-    public void upgradePackage(String packageName) {
-        packageManager.upgradePackage(packageName);
+    public void updatePackage(String packageName) {
+        packageManager.updatePackage(packageName);
     }
 
     /**
@@ -286,7 +287,7 @@ public class NanoSat {
         return this.active;
     }
 
-    protected class CompleteDataReceivedAdapter extends CompleteDataReceivedListener {
+    protected static class CompleteDataReceivedAdapter extends CompleteDataReceivedListener {
 
         private String name;
 
@@ -306,7 +307,7 @@ public class NanoSat {
         }
     }
 
-    protected class SimpleDataReceivedAdapter extends SimpleDataReceivedListener {
+    protected static class SimpleDataReceivedAdapter extends SimpleDataReceivedListener {
 
         private String name;
 

@@ -23,7 +23,7 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.io.File;
 import java.io.IOException;
 import java.util.logging.Level;
@@ -70,13 +70,13 @@ public class MCAdapter extends MonitorAndControlNMFAdapter {
         parDef.add(new ParameterDefinition(
                 new Identifier(PARAMETER_PERIODIC),
                 "A periodic parameter with a double value.",
-                AttributeType.DOUBLE, "unit", false, new Duration(1), null, null, false));
+                AttributeType.DOUBLE, "unit", false, new Duration(1), null, false));
 
         // Creates a periodic parameter
         parDef.add(new ParameterDefinition(
                 new Identifier(PARAMETER_ARCHIVE_SIZE),
                 "The COM Archive size.", AttributeType.DOUBLE,
-                "bytes", false, new Duration(0), null, null, false));
+                "bytes", false, new Duration(0), null, false));
 
         registration.registerParameters(parDef);
 
@@ -126,11 +126,11 @@ public class MCAdapter extends MonitorAndControlNMFAdapter {
                 "Example of an Action with " + TOTAL_N_OF_STAGES + " stages.",
                 new UShort(TOTAL_N_OF_STAGES), goArgs));
 
-        LongList actionObjIds = registration.registerActions(actionDefs);
+        registration.registerActions(actionDefs);
     }
 
     @Override
-    public Attribute onGetValue(Identifier identifier, AttributeType rawType) throws IOException {
+    public Attribute onGetValue(Identifier identifier) throws IOException {
         if (PARAMETER_PERIODIC.equals(identifier.getValue())) {
             return (Attribute) Attribute.javaType2Attribute(123.456);
         }
@@ -161,7 +161,7 @@ public class MCAdapter extends MonitorAndControlNMFAdapter {
         }
 
         if (ACTION_SHUTDOWN_GRACEFULLY.equals(name.getValue())) {
-            new Thread(() -> connector.closeGracefully(null)).start();
+            new Thread(() -> connector.closeGracefully()).start();
         }
 
         if (ACTION_SHUTDOWN_EXIT_0.equals(name.getValue())) {

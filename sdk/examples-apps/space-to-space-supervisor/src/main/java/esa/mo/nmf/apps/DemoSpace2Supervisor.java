@@ -20,8 +20,8 @@
  */
 package esa.mo.nmf.apps;
 
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
-import esa.mo.nmf.spacemoadapter.SpaceMOAdapterImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.SpaceMOAdapterImpl;
 
 /**
  * This app connects to the supervisor's paramater service.
@@ -51,6 +51,6 @@ public class DemoSpace2Supervisor {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        DemoSpace2Supervisor demo = new DemoSpace2Supervisor();
+        new DemoSpace2Supervisor();
     }
 }

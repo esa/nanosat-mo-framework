@@ -16,7 +16,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../../../pom.xml</relativePath>
     </parent>
     <groupId>int.esa.nmf.sdk</groupId>
@@ -56,7 +56,7 @@
     <dependencies>
         <dependency>
             <groupId>int.esa.nmf.core</groupId>
-            <artifactId>nmf-composites</artifactId>
+            <artifactId>nmf-core</artifactId>
         </dependency>
         <dependency>
             <groupId>org.orekit</groupId>
@@ -105,6 +105,11 @@
                         </goals>
                         <configuration>
                             <mainClass>${assembly.mainClass}</mainClass>
+                            <permissions>
+                                <permission>Supervisor.Platform.AutonomousADCS</permission>
+                                <permission>Supervisor.Platform.Camera</permission>
+                                <permission>Supervisor.Platform.GPS</permission>
+                            </permissions>
                         </configuration>
                     </execution>
                 </executions>

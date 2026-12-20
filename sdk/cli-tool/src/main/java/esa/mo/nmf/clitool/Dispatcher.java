@@ -47,9 +47,9 @@ public class Dispatcher {
             + "Groups and commands:\n"
             + "  parameter      subscribe | enable | disable | get | list | set\n"
             + "  aggregation    subscribe | enable | disable\n"
-            + "  action         trigger | list\n"
+            + "  action         trigger | list | executions\n"
             + "  apps-launcher  subscribe | run | stop | kill\n"
-            + "  software-management  findPackage | install | uninstall | upgrade\n"
+            + "  software-management  findPackage | install | uninstall | update\n"
             + "  heartbeat      subscribe\n"
             + "  gps            get-nmea-sentence\n"
             + "  adcs           get-status\n"
@@ -125,6 +125,7 @@ public class Dispatcher {
                 switch (sub) {
                     case "trigger": return new ActionCommands.SubmitAction();
                     case "list":    return new ActionCommands.ListActions();
+                    case "executions": return new ActionCommands.ListExecutions();
                 }
                 break;
             case "apps-launcher":
@@ -140,7 +141,7 @@ public class Dispatcher {
                     case "findPackage": return new PackageManagementCommands.FindPackage();
                     case "install":     return new PackageManagementCommands.Install();
                     case "uninstall":   return new PackageManagementCommands.Uninstall();
-                    case "upgrade":     return new PackageManagementCommands.Upgrade();
+                    case "update":     return new PackageManagementCommands.Update();
                 }
                 break;
             case "heartbeat":

@@ -82,7 +82,7 @@ public class AggregationAddModify extends javax.swing.JFrame {
         for (int i = 0; i < parameterTableData.getRowCount(); i++) {
             String parameter = parameterTableData.getValueAt(i, 1).toString();
             if (parameter.equals(name)) {
-                return Long.valueOf(parameterTableData.getValueAt(i, 0).toString());
+                return ((Number) parameterTableData.getValueAt(i, 0)).longValue();
             }
         }
 
@@ -118,14 +118,13 @@ public class AggregationAddModify extends javax.swing.JFrame {
             if (!parameterSetsTableData.getValueAt(i, 2).equals("-")) {
                 periodicFilter = new ThresholdFilter(
                         ThresholdType.fromString(parameterSetsTableData.getValueAt(i, 2).toString()),
-                        new Duration(Float.parseFloat(parameterSetsTableData.getValueAt(i, 3).toString())),
-                        null);
+                        new Duration(((Number) parameterSetsTableData.getValueAt(i, 3)).doubleValue()));
             }
 
             AggregationParameterSet aggRef = new AggregationParameterSet(
                     aggregationService.getConnectionDetails().getDomain(),
                     longList,
-                    new Duration(Float.parseFloat(parameterSetsTableData.getValueAt(i, 1).toString())),
+                    new Duration(((Number) parameterSetsTableData.getValueAt(i, 1)).doubleValue()),
                     periodicFilter);
 
             aggRefList.add(aggRef);
@@ -462,7 +461,7 @@ public class AggregationAddModify extends javax.swing.JFrame {
     }//GEN-LAST:event_thresholdValueTBActionPerformed
 
     private void aggregateParameterButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_aggregateParameterButtonActionPerformed
-        if (sampleIntervalTB.getText().equals("") || parameterCB.getSelectedIndex() == -1) {
+        if (sampleIntervalTB.getText().isEmpty() || parameterCB.getSelectedIndex() == -1) {
             JOptionPane.showMessageDialog(null, "Please fill-in all the necessary fields!", "Warning!",
                     JOptionPane.PLAIN_MESSAGE);
             return;
@@ -479,7 +478,7 @@ public class AggregationAddModify extends javax.swing.JFrame {
         Double thresholdValue = null;
 
         if (thresholdTypeCB.getSelectedIndex() != 0) {
-            if (thresholdValueTB.getText().equals("")) {
+            if (thresholdValueTB.getText().isEmpty()) {
                 JOptionPane.showMessageDialog(null, "Please enter a thresholdValue!", "Warning!",
                         JOptionPane.PLAIN_MESSAGE);
                 return;
@@ -494,8 +493,17 @@ public class AggregationAddModify extends javax.swing.JFrame {
             }
         }
 
-        parameterSetsTableData.addRow(new Object[]{parameterCB.getSelectedItem().toString(), Double.parseDouble(
-            sampleIntervalTB.getText()), thresholdTypeCB.getSelectedItem().toString(), thresholdValue});
+        double sampleInterval;
+        try {
+            sampleInterval = Double.parseDouble(sampleIntervalTB.getText());  // Check if it is a number
+        } catch (NumberFormatException nfe) {
+            JOptionPane.showMessageDialog(null, "sampleInterval is not a number!", "Warning!",
+                    JOptionPane.PLAIN_MESSAGE);
+            return;
+        }
+
+        parameterSetsTableData.addRow(new Object[]{parameterCB.getSelectedItem().toString(), sampleInterval,
+            thresholdTypeCB.getSelectedItem().toString(), thresholdValue});
     }//GEN-LAST:event_aggregateParameterButtonActionPerformed
 
     private void removeParameterActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_removeParameterActionPerformed
@@ -505,11 +513,11 @@ public class AggregationAddModify extends javax.swing.JFrame {
     }//GEN-LAST:event_removeParameterActionPerformed
 
     private void submitButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_submitButton1ActionPerformed
-        if (nameTF.getText().equals("")
-                || descriptionTF.getText().equals("")
+        if (nameTF.getText().isEmpty()
+                || descriptionTF.getText().isEmpty()
                 || categoryCB.getSelectedIndex() == 0
-                || updateIntervalTF.getText().equals("")
-                || filteredTimeoutTF.getText().equals("")) {
+                || updateIntervalTF.getText().isEmpty()
+                || filteredTimeoutTF.getText().isEmpty()) {
             JOptionPane.showMessageDialog(null,
                     "Please fill-in all the necessary fields!", "Warning!",
                     JOptionPane.PLAIN_MESSAGE);

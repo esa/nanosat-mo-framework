@@ -19,7 +19,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -69,7 +69,6 @@
         <module>directory-consumer</module>
         <module>echo-ground</module>
         <module>set-and-command</module>
-        <module>facebook</module>
         <module>camera-acquisitor-system-ground</module>
     </modules>
 

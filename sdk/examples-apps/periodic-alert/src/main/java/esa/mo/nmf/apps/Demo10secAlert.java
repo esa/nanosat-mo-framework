@@ -23,14 +23,13 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.Attribute;
-import org.ccsds.moims.mo.mal.structures.AttributeType;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mc.ExecutionFailedException;
@@ -70,7 +69,7 @@ public class Demo10secAlert {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        Demo10secAlert demo = new Demo10secAlert();
+        new Demo10secAlert();
     }
 
     static class Adapter extends MonitorAndControlNMFAdapter {
@@ -86,7 +85,7 @@ public class Demo10secAlert {
         }
 
         @Override
-        public Attribute onGetValue(Identifier idntfr, AttributeType b) {
+        public Attribute onGetValue(Identifier idntfr) {
             throw new UnsupportedOperationException("Not supported.");
         }
 

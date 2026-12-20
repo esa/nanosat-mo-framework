@@ -21,7 +21,7 @@
 package esa.mo.nmf.apps.pictureprocessor;
 
 import esa.mo.nmf.apps.pictureprocessor.mo.PictureProcessorMCAdapter;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 
 /**
  * An NMF App that that takes pictures and processes them through a python
@@ -44,7 +44,7 @@ public class PictureProcessorApp {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        PictureProcessorApp pictureProcessorApp = new PictureProcessorApp();
+        new PictureProcessorApp();
     }
 
 }

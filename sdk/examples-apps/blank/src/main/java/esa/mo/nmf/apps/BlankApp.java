@@ -22,10 +22,9 @@ package esa.mo.nmf.apps;
 
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.Attribute;
-import org.ccsds.moims.mo.mal.structures.AttributeType;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mc.ExecutionFailedException;
@@ -53,7 +52,7 @@ public class BlankApp {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        BlankApp demo = new BlankApp();
+        new BlankApp();
     }
 
     /**
@@ -72,7 +71,7 @@ public class BlankApp {
         }
 
         @Override
-        public Attribute onGetValue(Identifier identifier, AttributeType rawType) {
+        public Attribute onGetValue(Identifier identifier) {
             return null;
         }
 

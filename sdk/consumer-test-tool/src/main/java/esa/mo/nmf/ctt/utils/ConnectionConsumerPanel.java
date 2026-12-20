@@ -20,6 +20,7 @@
  */
 package esa.mo.nmf.ctt.utils;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.com.impl.consumer.ArchiveConsumerServiceImpl;
 import esa.mo.com.impl.util.COMServicesConsumer;
 import esa.mo.mc.impl.consumer.ActionConsumerServiceImpl;
@@ -43,6 +44,7 @@ import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionConsumer;
 import org.ccsds.moims.mo.mal.helpertools.connections.SingleConnectionDetails;
+import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mc.action.ActionServiceInfo;
 import org.ccsds.moims.mo.mc.aggregation.AggregationServiceInfo;
 import org.ccsds.moims.mo.mc.alert.AlertServiceInfo;
@@ -541,9 +543,6 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
 
                 this.tabs.insertTab("Action service", null,
                         new ActionConsumerPanel(actionService), "Action Tab", tabs.getTabCount());
-            } catch (MALInteractionException ex) {
-                errorConnectionProvider("Action");
-                return;
             } catch (MALException ex) {
                 errorConnectionProvider("Action");
                 return;
@@ -563,7 +562,7 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
             } catch (MALException ex) {
                 errorConnectionProvider("Parameter");
                 return;
-            } catch (MALInteractionException ex) {
+            } catch (MOErrorException ex) {
                 errorConnectionProvider("Parameter");
                 return;
             } catch (MalformedURLException ex) {
@@ -578,9 +577,6 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
                 AggregationConsumerServiceImpl aggregationService = new AggregationConsumerServiceImpl(details, comServices);
 
                 this.tabs.insertTab("Aggregation service", null, new AggregationConsumerPanel(aggregationService), "Aggregation Tab", tabs.getTabCount());
-            } catch (MALInteractionException ex) {
-                errorConnectionProvider("Aggregation");
-                return;
             } catch (MALException ex) {
                 errorConnectionProvider("Aggregation");
                 return;
@@ -596,9 +592,6 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
                 AlertConsumerServiceImpl alertService = new AlertConsumerServiceImpl(details, comServices);
 
                 this.tabs.insertTab("Alert service", null, new AlertConsumerPanel(alertService), "Alert Tab", tabs.getTabCount());
-            } catch (MALInteractionException ex) {
-                errorConnectionProvider("Alert");
-                return;
             } catch (MALException ex) {
                 errorConnectionProvider("Alert");
                 return;
@@ -637,17 +630,6 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
                 errorConnectionProvider("Statistic");
                 return;
             }
-        }
-         */
- /*
-        try {
-            details = connectionConsumer.getServicesDetails().get(ConfigurationHelper.CONFIGURATION_SERVICE_NAME);
-            ConfigurationConsumerServiceImpl configurationService = new ConfigurationConsumerServiceImpl(details, comServices);
-
-            this.tabs.insertTab("Configuration service", null, new ConfigurationConsumerPanel(configurationService), "Configuration Tab", tabs.getTabCount());
-        } catch (MALInteractionException | MALException | MalformedURLException ex) {
-            errorConnectionProvider("Configuration");
-            return;
         }
          */
 
@@ -817,50 +799,33 @@ public class ConnectionConsumerPanel extends javax.swing.JPanel {
     // End of variables declaration//GEN-END:variables
 
     private void updatePropertiesAddress() {
-        SingleConnectionDetails details;
-
         // COM services
-        details = connectionConsumer.getServicesDetails().get(ArchiveServiceInfo.ARCHIVE_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(ArchiveServiceInfo.ARCHIVE_SERVICE_NAME).setProviderURI(uriServiceArchive.getText());
-            this.connectionConsumer.getServicesDetails().get(ArchiveServiceInfo.ARCHIVE_SERVICE_NAME).setBrokerURI(uriBrokerArchive.getText());
-        }
+        replaceURIs(ArchiveServiceInfo.ARCHIVE_SERVICE_NAME, uriServiceArchive.getText(), uriBrokerArchive.getText());
 
         // M&C services
-        details = connectionConsumer.getServicesDetails().get(ActionServiceInfo.ACTION_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(ActionServiceInfo.ACTION_SERVICE_NAME).setProviderURI(uriServiceAction.getText());
-            this.connectionConsumer.getServicesDetails().get(ActionServiceInfo.ACTION_SERVICE_NAME).setBrokerURI(uriBrokerAction.getText());
-        }
+        replaceURIs(ActionServiceInfo.ACTION_SERVICE_NAME, uriServiceAction.getText(), uriBrokerAction.getText());
 
-        details = connectionConsumer.getServicesDetails().get(ParameterServiceInfo.PARAMETER_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(ParameterServiceInfo.PARAMETER_SERVICE_NAME).setProviderURI(uriServiceParameter.getText());
-            this.connectionConsumer.getServicesDetails().get(ParameterServiceInfo.PARAMETER_SERVICE_NAME).setBrokerURI(uriBrokerParameter.getText());
-        }
+        replaceURIs(ParameterServiceInfo.PARAMETER_SERVICE_NAME, uriServiceParameter.getText(), uriBrokerParameter.getText());
 
-        details = connectionConsumer.getServicesDetails().get(AlertServiceInfo.ALERT_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(AlertServiceInfo.ALERT_SERVICE_NAME).setProviderURI(uriServiceAlert.getText());
-            this.connectionConsumer.getServicesDetails().get(AlertServiceInfo.ALERT_SERVICE_NAME).setBrokerURI(uriBrokerAlert.getText());
-        }
+        replaceURIs(AlertServiceInfo.ALERT_SERVICE_NAME, uriServiceAlert.getText(), uriBrokerAlert.getText());
         /*
-        details = connectionConsumer.getServicesDetails().get(CheckServiceInfo.CHECK_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(CheckServiceInfo.CHECK_SERVICE_NAME).setProviderURI(uriServiceCheck.getText());
-            this.connectionConsumer.getServicesDetails().get(CheckServiceInfo.CHECK_SERVICE_NAME).setBrokerURI(uriBrokerCheck.getText());
-        }
+        replaceURIs(CheckServiceInfo.CHECK_SERVICE_NAME, uriServiceCheck.getText(), uriBrokerCheck.getText());
 
-        details = connectionConsumer.getServicesDetails().get(StatisticServiceInfo.STATISTIC_SERVICE_NAME);
-        if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(StatisticServiceInfo.STATISTIC_SERVICE_NAME).setProviderURI(uriServiceStatistic.getText());
-            this.connectionConsumer.getServicesDetails().get(StatisticServiceInfo.STATISTIC_SERVICE_NAME).setBrokerURI(uriBrokerStatistic.getText());
-        }
+        replaceURIs(StatisticServiceInfo.STATISTIC_SERVICE_NAME, uriServiceStatistic.getText(), uriBrokerStatistic.getText());
          */
-        details = connectionConsumer.getServicesDetails().get(AggregationServiceInfo.AGGREGATION_SERVICE_NAME);
+        replaceURIs(AggregationServiceInfo.AGGREGATION_SERVICE_NAME, uriServiceAggregation.getText(), uriBrokerAggregation.getText());
+    }
+
+    /**
+     * Replaces the provider and broker URIs of a service with the ones typed in
+     * the panel. The connection details are immutable, so new ones are stored
+     * in place of the old ones, keeping their domain and service key.
+     */
+    private void replaceURIs(Identifier serviceName, String providerURI, String brokerURI) {
+        SingleConnectionDetails details = connectionConsumer.getServicesDetails().get(serviceName);
         if (details != null) {
-            this.connectionConsumer.getServicesDetails().get(AggregationServiceInfo.AGGREGATION_SERVICE_NAME).setProviderURI(uriServiceAggregation.getText());
-            this.connectionConsumer.getServicesDetails().get(AggregationServiceInfo.AGGREGATION_SERVICE_NAME).setBrokerURI(uriBrokerAggregation.getText());
+            connectionConsumer.getServicesDetails().add(serviceName.toString(), new SingleConnectionDetails(
+                    providerURI, brokerURI, details.getDomain(), details.getServiceKey()));
         }
     }
 

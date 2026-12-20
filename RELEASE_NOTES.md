@@ -4,6 +4,26 @@ ESA NanoSat MO Framework - Release Notes
 These Release Notes include a short summary of the updates done for each version.
 The different versions and respective updates are the following:
 
+### Version 6.0 (20 December 2026)
+* Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException
+* Requires Java 21 or later
+* Adds multiple layers of security to the NMF
+* Adds NMF Access Control
+* Several updates to the Package Management service and Apps Launcher service
+* Several updates to the Aggregation service and Parameter service
+* Adds the listExecutions operation to the Action service, with the action executions command of the CLI: the executions of actions that the provider received, each with its request and the stages that it reached
+* Removes the Conversion service and the conversion of parameter values
+* Removes the Configuration service: its ConfigurationService and ConfigurationProvider COM objects are now objects 2 and 3 of the Directory service
+* Adds testbed-simulator, which runs the spacecraft simulator and checks what its clients receive
+* Merges nmf-composites, nmf-services-impl and nmf-package-lib into a single nmf-core module: the three artifacts are no longer published, so Apps, missions and other projects that used them depend on nmf-core instead
+* Removes the OPS-SAT leftovers from the code and the READMEs, and renames the add-on folder of the Celestia visualisation to extras/cubesat
+* Builds the MCP adapter with the rest of the SDK as a prototype
+* Fixes the Geofence of the Raspberry Pi mission
+* Removes the Facebook ground example
+* Adds additional errors that say why a request was refused: App Not Running, Package Installed, Package Not Installed, Integrity Check Failed, Checksum Mismatch and Permissions Not Acknowledged in Software Management, and Execution Failed in Platform
+* Adds the grayscale picture formats GRAY8, BMPGRAY, PNGGRAY and JPGGRAY to the Camera service, supported by the Orekit simulator and the CLI
+* Renumbers the COM errors Invalid Argument and Duplicate to 100 and 101: as 1 and 2 they had the numbers of the MC, SM and Platform errors, so a consumer could receive the wrong error, such as Read Only for an Invalid Argument
+
 ### Version 5.1 (25 September 2026)
 * Upgrades to CCSDS MO services v14.2
 * Adds the Swarms mission: a constellation of NMF satellites
@@ -51,6 +71,8 @@ The different versions and respective updates are the following:
 * Includes all updates for the OPS-SAT mission
 * Includes all updates for the Phi-Sat-2 mission
 * Introduces AppStorage class
+
+> Note: this release consolidated the OPS-SAT and Phi-Sat-2 missions, which until then each developed on its own branch (Phi-Sat-2 ran on snapshot builds and was tagged, but never released as a proper version), into a single stable baseline for both and for future development. The privilege separation developed for Phi-Sat-2 — the supervisor running as the dedicated unprivileged nmf-admin user instead of root, and each App as its own dedicated Linux user — was brought into this baseline (see security-toolkit/SECURITY_ADVISORIES.md, NMF-2026-003).
 
 ### Version 2.0.0
 * Untracked

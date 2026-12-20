@@ -32,7 +32,6 @@ its behaviour:
 - **Action** — invoke commands, optionally with multi-stage progress reporting.
 - **Aggregation** — group parameters into reports published as a unit.
 - **Alert** — publish operational alerts.
-- **Conversion** — declarative conversions between raw and engineering parameter values.
 
 See :doc:`../concepts/mo-architecture` for where the MC services sit in the broader CCSDS MO stack.
 
@@ -88,7 +87,7 @@ passing it to ``r.registerParameters(defs)``:
            false,                  // reportingEnabled
            new Duration(3),        // reportInterval
            null,                   // validityExpression
-           null                    // conversion
+           false                   // readOnly
    ));
    r.registerParameters(defs);
 
@@ -117,7 +116,8 @@ Writing parameter values
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 When a consumer writes a parameter, ``onSetValueSimple(String name, Serializable value)`` is called. Return
-``true`` to confirm the assignment, ``false`` to reject:
+``true`` to confirm the assignment, ``false`` to reject it.
+A rejected value is neither stored nor published, and the consumer gets an Invalid Argument error:
 
 .. code-block:: java
 
@@ -184,7 +184,8 @@ from the action handler:
 
    connector.reportExecutionProgress(true, 0, currentStage, totalStages, executionId);
 
-The Supervisor forwards each progress update to subscribed consumers via the COM Event service.
+The Action service of the App publishes each progress update through its ``monitorExecution`` operation, and
+stores it in the COM Archive as an ExecutionStatus object.
 
 Reference example
 ^^^^^^^^^^^^^^^^^
@@ -311,9 +312,8 @@ Caveats
 ^^^^^^^
 
 - **Reflection at registration.** The framework scans the adapter class at registration time. Field and method
-  names referenced in ``onGetFunction``, ``validityExpressionFieldName``, ``conversionFunctionName``, and
-  similar attributes are resolved by name and not checked at compile time; mistyped names surface only at
-  runtime.
+  names referenced in ``onGetFunction``, ``validityExpressionFieldName``, and similar attributes are
+  resolved by name and not checked at compile time; mistyped names surface only at runtime.
 - **No method-level call paths.** All dispatch goes through the annotated members, so static analysis tools
   that look for unused methods may flag annotated handlers as unused.
 - **Equivalent to the listener API.** The set of MO objects ultimately registered is the same. Choose the API
@@ -324,3 +324,27 @@ Reference example
 
 The ``sdk/examples-space/all-mc-services`` and ``sdk/examples-space/camera-acquisitor-system`` examples use
 this API end to end.
+
+Archiving parameter and aggregation values
+------------------------------------------
+
+By default, the Parameter service stores every value it publishes in the COM Archive,
+so that the ground can retrieve the history later.
+This covers the periodic reports of a definition and the values that the app pushes with ``pushParameterValue(name, value)``.
+The Aggregation service does the same for the aggregation values it publishes.
+
+The ``esa.nmf.parameters.storeInArchive`` system property turns this off.
+Set it in the app's ``provider.properties``:
+
+.. code-block:: properties
+
+   esa.nmf.parameters.storeInArchive=false
+
+The values are then still published to subscribers but no longer archived.
+The default is ``true``.
+Despite its name, the property applies to both parameter and aggregation values.
+
+Two exceptions apply:
+
+- ``pushParameterValue(name, value, storeIt)`` ignores the property and archives the value only when ``storeIt`` is ``true``.
+- A value pushed for a definition whose reporting is disabled is neither published nor archived.

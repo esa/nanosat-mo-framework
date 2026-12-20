@@ -58,6 +58,29 @@ public class PlatformCommands {
     }
 
     /**
+     * Returns the file extension of a picture in the given format: the grayscale
+     * file formats keep the extension of their file type, and a grayscale raw
+     * stream is saved as a .gray file.
+     *
+     * @param format the picture format.
+     * @return the file extension, without the dot.
+     */
+    static String fileExtension(final PictureFormat format) {
+        switch (format.getValue()) {
+            case PictureFormat.GRAY8_VALUE:
+                return "gray";
+            case PictureFormat.BMPGRAY_VALUE:
+                return "bmp";
+            case PictureFormat.PNGGRAY_VALUE:
+                return "png";
+            case PictureFormat.JPGGRAY_VALUE:
+                return "jpg";
+            default:
+                return format.toString().toLowerCase();
+        }
+    }
+
+    /**
      * Implements the {@code camera take-picture} CLI command.
      */
     public static class TakePicture extends BaseCommand {
@@ -102,6 +125,40 @@ public class PlatformCommands {
                 filename = "picture";
             }
 
+            // Check the settings before connecting to the provider
+            String[] res = resolution.split("x");
+            if (res.length != 2) {
+                System.out.println("Invalid resolution, expected <width>x<height>: " + resolution);
+                return;
+            }
+            PictureFormat pictureFormat;
+            try {
+                pictureFormat = PictureFormat.fromString(format.toUpperCase());
+            } catch (RuntimeException e) {
+                // The generated fromString throws a RuntimeException for an unknown name
+                System.out.println("Unknown picture format: " + format
+                        + ". Choose from: RAW, RGB24, BMP, PNG, JPG, GRAY8, BMPGRAY, PNGGRAY, JPGGRAY");
+                return;
+            }
+            CameraSettings settings;
+            try {
+                PixelResolution pixelResolution = new PixelResolution(
+                        new UInteger(Integer.parseInt(res[0])),
+                        new UInteger(Integer.parseInt(res[1])));
+                settings = new CameraSettings(
+                        pixelResolution,
+                        pictureFormat,
+                        new Duration(Double.parseDouble(exposure)),
+                        Float.parseFloat(gainRed),
+                        Float.parseFloat(gainGreen),
+                        Float.parseFloat(gainBlue),
+                        null
+                );
+            } catch (NumberFormatException e) {
+                System.out.println("The resolution, exposure and gains must be numbers: " + e.getMessage());
+                return;
+            }
+
             if (!super.initRemoteConsumer()) {
                 return;
             }
@@ -114,22 +171,8 @@ public class PlatformCommands {
                 return;
             }
 
-            String[] res = resolution.split("x");
-            PixelResolution pixelResolution = new PixelResolution(
-                    new UInteger(Integer.parseInt(res[0])),
-                    new UInteger(Integer.parseInt(res[1])));
-
-            final String finalFormat = format;
+            final String extension = fileExtension(pictureFormat);
             final String finalFilename = filename;
-            CameraSettings settings = new CameraSettings(
-                    pixelResolution,
-                    PictureFormat.fromString(format.toUpperCase()),
-                    new Duration(Double.parseDouble(exposure)),
-                    Float.parseFloat(gainRed),
-                    Float.parseFloat(gainGreen),
-                    Float.parseFloat(gainBlue),
-                    null
-            );
 
             final Object lock = new Object();
             try {
@@ -139,7 +182,7 @@ public class PlatformCommands {
                             Picture picture, Map qosProperties) {
                         System.out.println("Picture received: " + picture);
                         try {
-                            String outFile = finalFilename + "." + finalFormat.toLowerCase();
+                            String outFile = finalFilename + "." + extension;
                             Files.write(Paths.get(outFile), picture.getContent().getValue());
                             System.out.println("File " + outFile + " saved!");
                         } catch (IOException e) {
@@ -164,8 +207,8 @@ public class PlatformCommands {
                 synchronized (lock) {
                     lock.wait();
                 }
-            } catch (MALInteractionException e) {
-                MOErrorException error = e.getStandardError();
+            } catch (MOErrorException e) {
+                MOErrorException error = e;
                 if (error.getErrorNumber().equals(COMHelper.INVALID_ARGUMENT_ERROR_NUMBER)) {
                     if (error.getExtraInformation() instanceof PixelResolutionList) {
                         System.out.println("Provided resolution is not supported!");
@@ -234,7 +277,7 @@ public class PlatformCommands {
                 System.out.println("Generation enabled: " + response.getGenerationEnabled());
                 System.out.println("Monitoring interval: " + response.getMonitoringInterval());
                 System.out.println("Active attitude mode: " + response.getActiveAttitudeMode());
-            } catch (MALInteractionException | MALException e) {
+            } catch (MOErrorException | MALException e) {
                 LOGGER.log(Level.SEVERE, "Error during getStatus!", e);
             }
         }
@@ -300,7 +343,7 @@ public class PlatformCommands {
                 synchronized (lock) {
                     lock.wait();
                 }
-            } catch (MALInteractionException | MALException | InterruptedException e) {
+            } catch (MOErrorException | MALException | InterruptedException e) {
                 LOGGER.log(Level.SEVERE, "Error during getNMEASentence!", e);
             }
         }

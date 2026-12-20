@@ -23,7 +23,7 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.logging.Level;
@@ -80,7 +80,7 @@ public class EchoSpace {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        EchoSpace demo = new EchoSpace();
+        new EchoSpace();
     }
 
     /**
@@ -100,7 +100,7 @@ public class EchoSpace {
 
             pddl.add(new ParameterDefinition(
                     new Identifier("data"), "The sent data", new AttributeType(1),
-                    null, true, new Duration(), null, null, false));
+                    null, true, new Duration(), null, false));
             registrationObject.registerParameters(pddl);
         }
 
@@ -111,7 +111,7 @@ public class EchoSpace {
         }
 
         @Override
-        public Attribute onGetValue(Identifier idntfr, AttributeType b) {
+        public Attribute onGetValue(Identifier idntfr) {
             throw new UnsupportedOperationException("Not supported.");
         }
 

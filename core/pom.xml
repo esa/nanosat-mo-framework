@@ -16,7 +16,7 @@
     <parent>
         <groupId>int.esa.nmf</groupId>
         <artifactId>nanosat-mo-framework</artifactId>
-        <version>5.1</version>
+        <version>6.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <groupId>int.esa.nmf.core</groupId>
@@ -52,10 +52,8 @@
     <modules>
         <module>mo-services-xml</module>
         <module>mo-services-apis</module>
-        <module>nmf-services-impl</module>
-        <module>nmf-package-lib</module>
+        <module>nmf-core</module>
         <module>nmf-package-maven-plugin</module>
-        <module>nmf-composites</module>
         <module>nmf-linux-maven-plugin</module>
         <module>nmf-core-package</module>
     </modules>

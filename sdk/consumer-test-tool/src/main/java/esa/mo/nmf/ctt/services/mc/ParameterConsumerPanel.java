@@ -23,7 +23,6 @@ package esa.mo.nmf.ctt.services.mc;
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.mc.impl.consumer.ParameterConsumerServiceImpl;
 import esa.mo.nmf.ctt.windows.element.MOWindow;
-import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.Arrays;
 import java.util.Map;
@@ -33,12 +32,12 @@ import javax.swing.JOptionPane;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MOErrorException;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.LongList;
+import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
 import org.ccsds.moims.mo.mc.parameter.ParameterServiceInfo;
 import org.ccsds.moims.mo.mc.parameter.consumer.ParameterAdapter;
@@ -247,7 +246,7 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCParameter.getParameterStub().updateDefinition(objIds, defs);
             this.listDefinitionAllButtonActionPerformed(null);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_updateDefinitionButtonActionPerformed
@@ -285,7 +284,7 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
                     LOGGER.log(Level.SEVERE, null, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -320,7 +319,7 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCParameter.getParameterStub().enableReporting(!curState, ids);
             parameterTable.switchEnabledstatusAll(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_enableDefinitionAllAggActionPerformed
@@ -338,7 +337,7 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCParameter.getParameterStub().enableReporting(!curState, ids);
             parameterTable.switchEnabledstatus(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_enableDefinitionButtonAggActionPerformed
@@ -351,41 +350,35 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
         LongList longlist = new LongList();
         longlist.add(parameterTable.getSelectedDefinitionObjId());
 
-        ParameterValueDetailsList values;
+        ParameterValueList values;
         try {
             values = this.serviceMCParameter.getParameterStub().getValue(longlist);
 
             StringBuilder str = new StringBuilder();
             for (int i = 0; i < values.size(); i++) {
-                str.append("The value for objId ").append(values.get(i).getDefId().toString()).append(" is:");
+                str.append("The value for objId ").append(values.get(i).getDefinitionId().toString()).append(" is:");
 
-                ValidityState validityState = values.get(i).getValue().getValidityState();
-                Attribute rawValue = values.get(i).getValue().getRawValue();
-                Attribute convertedValue = values.get(i).getValue().getConvertedValue();
+                ValidityState validityState = values.get(i).getValidityState();
+                Attribute rawValue = values.get(i).getRawValue();
+                Time sampleTime = values.get(i).getSampleTime();
                 str.append("\nvalidityState: ");
                 str.append(validityState == null ? "null" : validityState.toString());
                 str.append("\nrawValue: ");
                 str.append(rawValue == null ? "null" : rawValue.toString());
-                str.append("\nconvertedValue: ");
-                str.append(convertedValue == null ? "null" : convertedValue);
+                str.append("\nsampleTime: ");
+                str.append(sampleTime == null ? "null" : sampleTime.toReadableString());
                 str.append("\n");
 
-                Attribute attribute = values.get(i).getValue().getRawValue();
+                Attribute attribute = values.get(i).getRawValue();
                 if (attribute instanceof Blob) {
-                    try {
-                        // Try to get a serial Object...
-                        Object obj = HelperAttributes.blobAttribute2serialObject((Blob) attribute);
-                        str.append(obj.toString());
-                    } catch (IOException ex) {
-                        // If it fails, then just pring the byte array...
-                        str.append(Arrays.toString(((Blob) attribute).getValue())).append("\n");
-                    }
+                    // Show the raw bytes; the CTT no longer deserializes a Blob into an object.
+                    str.append(Arrays.toString(((Blob) attribute).getValue())).append("\n");
                 }
             }
 
             JOptionPane.showMessageDialog(null, str.toString(), "Returned Values from the Provider",
                     JOptionPane.PLAIN_MESSAGE);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_getValueButtonActionPerformed
@@ -409,7 +402,7 @@ public class ParameterConsumerPanel extends javax.swing.JPanel {
 
         try {
             serviceMCParameter.getParameterStub().setValue(newValues);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_setValueButtonActionPerformed

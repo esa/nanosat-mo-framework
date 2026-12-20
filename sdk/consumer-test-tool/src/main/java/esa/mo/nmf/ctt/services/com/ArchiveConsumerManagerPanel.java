@@ -25,7 +25,7 @@ import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.com.impl.util.ArchiveCOMObjectsOutput;
 import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.nmf.ctt.windows.element.MOWindow;
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -113,42 +113,9 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 new Duration(0),
                 Boolean.FALSE,
                 Boolean.FALSE,
-                Boolean.FALSE,
                 new Duration(0),
                 Boolean.FALSE,
                 aggParamSetList);
-    }
-
-    private LineConversion generateLineConversion() {
-        PairList points = new PairList();
-        points.add(new Pair(new Union(1), new Union(33.8)));
-        points.add(new Pair(new Union(100), new Union(212)));
-        return new LineConversion(true, points);
-    }
-
-    private PolyConversion generatePolyConversion() {
-        PairList points = new PairList();
-        points.add(new Pair(new Union(0), new Union(32)));
-        points.add(new Pair(new Union(1), new Union(1.8)));
-        return new PolyConversion(points);
-    }
-
-    private DiscreteConversion generateDiscreteConversion() {
-        PairList mapping = new PairList();
-
-        mapping.add(new Pair(new Union(0), new Union("Mode 0")));
-        mapping.add(new Pair(new Union(1), new Union("Mode 1")));
-        mapping.add(new Pair(new Union(2), new Union("Mode 2")));
-        mapping.add(new Pair(new Union(3), new Union("Mode 3")));
-
-        return new DiscreteConversion(mapping);
-    }
-
-    private RangeConversion generateRangeConversion() {
-        PairList points = new PairList();
-        points.add(new Pair(new Union(0), new Union("Between 0-100")));
-        points.add(new Pair(new Union(100), new Union("Between 100-inf")));
-        return new RangeConversion(points);
     }
 
     /**
@@ -312,7 +279,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 objIds.add(comObject.getArchiveDetails().getId());
                 try {
                     serviceCOMArchive.getArchiveStub().delete(comObject.getObjectType(), comObject.getDomain(), objIds);
-                } catch (MALInteractionException | MALException ex) {
+                } catch (MOErrorException | MALException ex) {
                     Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                             Level.SEVERE, null, ex);
                 }
@@ -527,7 +494,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
 
     private void jButtonStoreAggregationActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButtonStoreAggregationActionPerformed
         ArchiveDetailsList archiveDetailsList = HelperArchive.generateArchiveDetailsList(
-                null, null, serviceCOMArchive.getConnectionDetails().getProviderURI());
+                null, serviceCOMArchive.getConnectionDetails().getProviderURI());
 
         HeterogeneousList objList = new HeterogeneousList();
         objList.add(ArchiveConsumerManagerPanel.generateAggregationDefinition("AggregationStore"));
@@ -539,7 +506,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                     archiveDetailsList, objList);
             Long received = outObjId.get(0);
             TBoxStore.setText(received.toString());
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -559,13 +526,12 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 null,
                 null,
                 null,
-                null,
                 null);
 
         try {
             serviceCOMArchive.getArchiveStub().query(Boolean.TRUE, objType,
                     archiveQuery, null, adapter);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -607,7 +573,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
             adapter.setObjType(objType);
             serviceCOMArchive.getArchiveStub().query(Boolean.TRUE, objType,
                     archiveQuery, compositeFilter, adapter);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -624,7 +590,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
         try {
             serviceCOMArchive.getArchiveStub().delete(comObject.getObjectType(),
                     comObject.getDomain(), objIds);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -663,7 +629,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
 
         try {
             serviceCOMArchive.getArchiveStub().retrieve(objType, domain, objIds, adapter);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -685,7 +651,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
             try {
                 serviceCOMArchive.getArchiveStub().update(comObject.getObjectType(),
                         comObject.getDomain(), archiveDetailsList, finalObject);
-            } catch (MALInteractionException | MALException ex) {
+            } catch (MOErrorException | MALException ex) {
                 Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                         Level.SEVERE, null, ex);
             }
@@ -733,7 +699,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
 
         try {
             serviceCOMArchive.getArchiveStub().count(objType, archiveQuery, compositeFilter, adapter);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -746,7 +712,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
         if (n == JOptionPane.YES_OPTION) {
             try {
                 serviceCOMArchive.getArchiveStub().query(true, objType, archiveQuery, compositeFilter, adapter);
-            } catch (MALInteractionException | MALException ex) {
+            } catch (MOErrorException | MALException ex) {
                 Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                         Level.SEVERE, null, ex);
             }
@@ -771,7 +737,6 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 null,
                 null,
                 null,
-                null,
                 null);
 
         PaginationFilter filter = new PaginationFilter(new UInteger(5), new UInteger(0));
@@ -785,7 +750,7 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
 
         try {
             serviceCOMArchive.getArchiveStub().query(Boolean.TRUE, objType, archiveQuery, filter, adapter);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -818,13 +783,12 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 null,
                 null,
                 null,
-                null,
                 null);
 
         try {
             serviceCOMArchive.getArchiveStub().query(Boolean.TRUE, objType, archiveQuery, null, adapter);
             adapter.deleteAllInTable();  // Deletes all the objects in the table
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -842,7 +806,6 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
                 null,
                 null,
                 0L,
-                null,
                 null,
                 null,
                 null,

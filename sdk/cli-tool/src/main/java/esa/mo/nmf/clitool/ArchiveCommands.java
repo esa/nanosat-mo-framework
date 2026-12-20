@@ -20,6 +20,7 @@
  */
 package esa.mo.nmf.clitool;
 
+import org.ccsds.moims.mo.mal.MOErrorException;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import esa.mo.com.impl.consumer.ArchiveConsumerServiceImpl;
@@ -181,12 +182,12 @@ public class ArchiveCommands {
             int objectNumber = 0;
 
             if (comType != null) {
-                String[] subTypes = comType.split("\\.");
-                if (subTypes.length == 4) {
-                    areaNumber = Integer.parseInt(subTypes[0]);
-                    serviceNumber = Integer.parseInt(subTypes[1]);
-                    areaVersion = Integer.parseInt(subTypes[2]);
-                    objectNumber = Integer.parseInt(subTypes[3]);
+                int[] subTypes = parseComType(comType);
+                if (subTypes != null) {
+                    areaNumber = subTypes[0];
+                    serviceNumber = subTypes[1];
+                    areaVersion = subTypes[2];
+                    objectNumber = subTypes[3];
                 } else {
                     LOGGER.log(Level.WARNING, String.format("Error parsing comType \"%s\", filter will be ignored",
                             comType));
@@ -200,8 +201,7 @@ public class ArchiveCommands {
             IdentifierList domain = domainId == null ? null : HelperDomain.domainId2domain(domainId);
             Time startTimeF = startTime == null ? null : HelperTime.readableString2Time(startTime);
             Time endTimeF = endTime == null ? null : HelperTime.readableString2Time(endTime);
-            ArchiveQuery archiveQuery = new ArchiveQuery(domain, null, 0L,
-                    null, startTimeF, endTimeF, null, null);
+            ArchiveQuery archiveQuery = new ArchiveQuery(domain, null, 0L, startTimeF, endTimeF, null, null);
 
             boolean consumerCreated = false;
             if (providerURI != null) {
@@ -296,11 +296,35 @@ public class ArchiveCommands {
                 }
                 archiveProviders.add(provider.toString());
             }
-        } catch (MALInteractionException | MALException | MalformedURLException e) {
+        } catch (MOErrorException | MALException | MalformedURLException e) {
             LOGGER.log(Level.SEVERE, "Error while looking up the central directory", e);
         }
 
         return archiveProviders;
+    }
+
+    /**
+     * Parses a COM object type written as
+     * {@code <area>.<service>.<areaVersion>.<objectNumber>}.
+     *
+     * @param comType The COM object type.
+     * @return The four numbers, or null if the text is not four numbers
+     * separated by dots.
+     */
+    private static int[] parseComType(String comType) {
+        String[] parts = comType.split("\\.");
+        if (parts.length != 4) {
+            return null;
+        }
+        int[] numbers = new int[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                numbers[i] = Integer.parseInt(parts[i]);
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return numbers;
     }
 
     /**
@@ -332,7 +356,7 @@ public class ArchiveCommands {
                     new UShort(0), new UOctet((short) 0), new UShort(0));
             IdentifierList domain = domainId == null ? null : HelperDomain.domainId2domain(domainId);
             ArchiveQuery archiveQuery = new ArchiveQuery(domain, null,
-                    0L, null, null, null, null, null);
+                    0L, null, null, null, null);
 
             if (filename != null) {
                 if (!filename.endsWith(".db")) {
@@ -347,13 +371,15 @@ public class ArchiveCommands {
             queryArchive(objectsTypes, archiveQuery, adapter, adapter);
 
             File dbFile = new File(filename);
-            if (!dbFile.exists()) {
-                try {
-                    dbFile.createNewFile();
-                } catch (IOException e) {
-                    LOGGER.log(Level.SEVERE, "Failed to create new database file", e);
+            try {
+                // False when something already exists there, which must then be a file
+                if (!dbFile.createNewFile() && !dbFile.isFile()) {
+                    LOGGER.log(Level.SEVERE, "The database file is not a file: {0}", filename);
                     return;
                 }
+            } catch (IOException e) {
+                LOGGER.log(Level.SEVERE, "Failed to create new database file", e);
+                return;
             }
             initLocalArchiveProvider(filename);
             System.out.println("\nSaving data to " + filename + " started.\n");
@@ -371,7 +397,7 @@ public class ArchiveCommands {
                     for (ArchiveCOMObjectsOutput objects : toDelete) {
                         archive.getArchiveStub().delete(objects.getObjectType(), objects.getDomain(), ids);
                     }
-                } catch (MALInteractionException | MALException e) {
+                } catch (MOErrorException | MALException e) {
                     LOGGER.log(Level.SEVERE, "Error during delete!", e);
                 }
                 System.out.println("Deleting objects from provider finished.\n");

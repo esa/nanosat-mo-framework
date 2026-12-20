@@ -38,6 +38,7 @@ import java.util.Set;
 import org.ccsds.moims.mo.mal.MOErrorException;
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
 import org.junit.Test;
@@ -53,7 +54,7 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SETUP_CLASS_MSG;
  *
  * <p>
  * The Package Management service has no rollback operation. Going back to an
- * older version is the {@code upgrade} operation pointed at an older package:
+ * older version is the {@code update} operation pointed at an older package:
  * it compares no versions and simply replaces what is installed with what the
  * package holds, so it moves in either direction. The name is the only thing
  * that suggests otherwise.
@@ -113,7 +114,7 @@ public class AppRollbackTest {
     private static String releasedVersion;
 
     private static Set<Long> installedBaseline;
-    private static Set<Long> upgradedBaseline;
+    private static Set<Long> updatedBaseline;
 
     @BeforeClass
     public static void startSupervisor() throws IOException {
@@ -128,7 +129,7 @@ public class AppRollbackTest {
 
         // The version under development is named by Maven rather than read from
         // whatever the copy happens to have installed: the tests that run
-        // before this one leave the App upgraded to versions of their own,
+        // before this one leave the App updated to versions of their own,
         // which this one would otherwise inherit through the copy.
         currentVersion = System.getProperty(PROP_CURRENT_VERSION);
         if (currentVersion == null) {
@@ -146,7 +147,7 @@ public class AppRollbackTest {
         pm.connect();
 
         installedBaseline = ids(pm.queryPackageInstalled());
-        upgradedBaseline = ids(pm.queryPackageUpgraded());
+        updatedBaseline = ids(pm.queryPackageUpdated());
         app = new AppHarness(APP, supervisorHarness);
     }
 
@@ -212,14 +213,15 @@ public class AppRollbackTest {
     @Test
     public void test4_RollbackToReleasedVersion() throws Exception {
         LOGGER.info(SEP + "\nRunning: test4_RollbackToReleasedVersion()\n" + SEP);
+        assumeReleaseOfTheSameMajorVersion();
 
-        MOErrorException error = pm.upgrade(releasedPackage);
+        MOErrorException error = pm.update(releasedPackage);
         Assert.assertNull("Rolling back to '" + releasedPackage
                 + "' must succeed but returned: " + error, error);
 
-        Set<Long> after = ids(pm.queryPackageUpgraded());
-        after.removeAll(upgradedBaseline);
-        Assert.assertFalse("Rolling back must store a PackageUpgraded object", after.isEmpty());
+        Set<Long> after = ids(pm.queryPackageUpdated());
+        after.removeAll(updatedBaseline);
+        Assert.assertFalse("Rolling back must store a PackageUpdated object", after.isEmpty());
 
         Assert.assertEquals("The receipt must name the version rolled back to",
                 releasedVersion, installedVersion());
@@ -232,6 +234,7 @@ public class AppRollbackTest {
     @Test
     public void test5_RolledBackAppRuns() throws Exception {
         LOGGER.info(SEP + "\nRunning: test5_RolledBackAppRuns()\n" + SEP);
+        assumeReleaseOfTheSameMajorVersion();
 
         assertRuns(releasedVersion);
     }
@@ -242,8 +245,9 @@ public class AppRollbackTest {
     @Test
     public void test6_RollForwardToCurrentVersion() throws Exception {
         LOGGER.info(SEP + "\nRunning: test6_RollForwardToCurrentVersion()\n" + SEP);
+        assumeReleaseOfTheSameMajorVersion();
 
-        MOErrorException error = pm.upgrade(currentPackage);
+        MOErrorException error = pm.update(currentPackage);
         Assert.assertNull("Rolling forward to '" + currentPackage
                 + "' must succeed but returned: " + error, error);
         Assert.assertEquals("The receipt must name the version rolled forward to",
@@ -256,6 +260,24 @@ public class AppRollbackTest {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+    /**
+     * Skips the rollback until a release of the major version under test is
+     * published. An App only runs on the major version of the NMF it was built
+     * against, so the Supervisor refuses a released App of another one, as it
+     * must. Before the first release of a major version, the latest release is
+     * of the previous one.
+     */
+    private static void assumeReleaseOfTheSameMajorVersion() {
+        Assume.assumeTrue("No App of major version " + major(currentVersion) + " has been released yet, "
+                + "and the released " + releasedVersion + " cannot run on it: the rollback is "
+                + "tested once a release of the same major version is published",
+                major(releasedVersion).equals(major(currentVersion)));
+    }
+
+    private static String major(String version) {
+        return version.split("\\.")[0];
+    }
+
     /**
      * Starts the App and asserts that it runs, having first asserted which
      * version is installed. Without that assertion the App would run either

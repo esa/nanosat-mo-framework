@@ -1,0 +1,73 @@
+/* ----------------------------------------------------------------------------
+ * Copyright (C) 2021      European Space Agency
+ *                         European Space Operations Centre
+ *                         Darmstadt
+ *                         Germany
+ * ----------------------------------------------------------------------------
+ * System                : ESA NanoSat MO Framework
+ * ----------------------------------------------------------------------------
+ * Licensed under European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4
+ * You may not use this file except in compliance with the License.
+ *
+ * Except as expressly set forth in this License, the Software is provided to
+ * You on an "as is" basis and without warranties of any kind, including without
+ * limitation merchantability, fitness for a particular purpose, absence of
+ * defects or errors, accuracy or non-infringement of intellectual property rights.
+ *
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ * ----------------------------------------------------------------------------
+ */
+package esa.mo.sm.impl.provider;
+
+import esa.mo.com.impl.util.COMServicesProvider;
+import esa.mo.helpertools.misc.Const;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Windows-specific implementation of the Apps Launcher manager.
+ */
+public class AppsLauncherManagerWindows extends AppsLauncherManager {
+
+    /**
+     * Creates a new {@code AppsLauncherManagerWindows}.
+     *
+     * @param comServices the COM services
+     */
+    public AppsLauncherManagerWindows(COMServicesProvider comServices) {
+        super(comServices);
+    }
+
+    @Override
+    protected String[] assembleCommand(final String workDir, final String appName,
+            final String runAs, final String[] env) {
+        ArrayList<String> ret = new ArrayList<>();
+        ret.add("cmd");
+        ret.add("/c");
+        ret.add("start_app.bat");
+        return ret.toArray(new String[0]);
+    }
+
+    @Override
+    protected HashMap<String, String> assembleAppLauncherEnvironment(final String directoryServiceURI) {
+        final HashMap<String, String> targetEnv = new HashMap<>();
+        // Variable names are case-insensitive on Windows. The map supplied by the
+        // platform is therefore used directly rather than a copy of it; see
+        // ProcessEnvironment.ofThisProcess().
+        final Map<String, String> parentEnv = ProcessEnvironment.ofThisProcess();
+        if (parentEnv.containsKey("PATH")) {
+            targetEnv.put("PATH", parentEnv.get("PATH"));
+        }
+        if (parentEnv.containsKey("TEMP")) {
+            targetEnv.put("TEMP", parentEnv.get("TEMP"));
+        }
+        if (parentEnv.containsKey("OS")) {
+            targetEnv.put("OS", parentEnv.get("OS"));
+        }
+        targetEnv.put("JAVA_OPTS",
+                "-D" + Const.CENTRAL_DIRECTORY_URI_PROPERTY + "=" + directoryServiceURI);
+        return targetEnv;
+    }
+}

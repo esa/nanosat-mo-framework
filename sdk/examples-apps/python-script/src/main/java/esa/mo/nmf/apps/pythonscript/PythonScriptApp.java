@@ -21,7 +21,7 @@
 package esa.mo.nmf.apps.pythonscript;
 
 import esa.mo.nmf.apps.pythonscript.run.MCAdapter;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 
 /**
  * An NMF App that runs a python script
@@ -43,7 +43,7 @@ public class PythonScriptApp {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        PythonScriptApp pythonScriptApp = new PythonScriptApp();
+        new PythonScriptApp();
     }
 
 }

@@ -36,7 +36,6 @@ import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.MOErrorException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionConsumer;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.*;
@@ -154,70 +153,48 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
     public void initialRegistrations(MCRegistration registration) {
         registration.setMode(RegistrationMode.DONT_UPDATE_IF_EXISTS);
 
-        // ===================================================================
-        PairList mappings = new PairList();
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.IDLE.ordinal()), new Union("IDLE")));
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.BDOT.ordinal()), new Union("BDOT")));
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.SUNPOINTING.ordinal()), new Union("SUNPOINTING")));
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.SINGLESPINNING.ordinal()), new Union("SINGLESPINNING")));
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.TARGETTRACKING.ordinal()), new Union("TARGETTRACKING")));
-        mappings.add(new Pair(new UOctet((short) AttitudeModeEnum.NADIRPOINTING.ordinal()), new Union("NADIRPOINTING")));
-
-        DiscreteConversionList conversions = new DiscreteConversionList();
-        conversions.add(new DiscreteConversion(mappings));
-
-        ConditionalConversion condition = new ConditionalConversion(null, conversions.get(0));
-        ConditionalConversionList conditionalConversions = new ConditionalConversionList();
-        conditionalConversions.add(condition);
-
-        String convertedUnit = "n/a";
-        ParameterConversion paramConversion = new ParameterConversion(AttributeType.STRING, convertedUnit, conditionalConversions);
-
         // ------------------ Parameters ------------------
         ParameterDefinitionList defsOther = new ParameterDefinitionList();
-        IdentifierList paramOtherNames = new IdentifierList();
         ParameterDefinitionList defsGPS = new ParameterDefinitionList();
-        IdentifierList paramGPSNames = new IdentifierList();
         ParameterDefinitionList defsMag = new ParameterDefinitionList();
-        IdentifierList paramMagNames = new IdentifierList();
 
         defsOther.add(new ParameterDefinition(new Identifier(PARAMETER_ADCS_MODE),
                 "The ADCS mode of operation", AttributeType.UOCTET,
-                "", false, new Duration(0), null, paramConversion, true));
+                "", false, new Duration(0), null, true));
 
         defsOther.add(new ParameterDefinition(new Identifier(PARAMETER_GPS_N_SATS_IN_VIEW),
                 "The number of satellites in view of GPS receiver.",
-                AttributeType.INTEGER, "sats", false, new Duration(4), null, null, true));
+                AttributeType.INTEGER, "sats", false, new Duration(4), null, true));
 
         // Create the GPS.Latitude
         defsGPS.add(new ParameterDefinition(new Identifier(PARAMETER_GPS_LATITUDE),
                 "The GPS Latitude", AttributeType.DOUBLE, "degrees",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         // Create the GPS.Longitude
         defsGPS.add(new ParameterDefinition(new Identifier(PARAMETER_GPS_LONGITUDE),
                 "The GPS Longitude", AttributeType.DOUBLE, "degrees",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         // Create the GPS.Altitude
         defsGPS.add(new ParameterDefinition(new Identifier(PARAMETER_GPS_ALTITUDE),
                 "The GPS Altitude", AttributeType.DOUBLE, "meters",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         // Create the Magnetometer.X
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_X),
                 "The Magnetometer X component", AttributeType.DOUBLE, "microTesla",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         // Create the Magnetometer.Y
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_Y),
                 "The Magnetometer Y component", AttributeType.DOUBLE, "microTesla",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         // Create the Magnetometer.Z
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_Z),
                 "The Magnetometer Z component", AttributeType.DOUBLE, "microTesla",
-                false, new Duration(2), null, null, true));
+                false, new Duration(2), null, true));
 
         registration.registerParameters(defsOther);
         LongList parameterObjIdsGPS = registration.registerParameters(defsGPS);
@@ -231,7 +208,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
                 new Identifier(AGGREGATION_GPS),
                 "Aggregates: GPS Latitude, GPS Longitude, GPS Altitude.",
                 AggregationCategory.GENERAL,
-                new Duration(10), true, false, false, new Duration(20), false,
+                new Duration(10), true, false, new Duration(20), false,
                 new AggregationParameterSetList());
 
         defGPSAgg.getParameterSets().add(new AggregationParameterSet(null, parameterObjIdsGPS, new Duration(3), null));
@@ -241,7 +218,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
                 new Identifier(AGGREGATION_MAG),
                 "Aggregates Magnetometer components: X, Y, Z.",
                 AggregationCategory.GENERAL,
-                new Duration(10), true, false, false, new Duration(20), false,
+                new Duration(10), true, false, new Duration(20), false,
                 new AggregationParameterSetList());
 
         defMagAgg.getParameterSets().add(new AggregationParameterSet(null, parameterObjIdsMag, new Duration(3), null));
@@ -252,7 +229,6 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
 
         // ------------------ Actions ------------------
         ActionDefinitionList actionDefs = new ActionDefinitionList();
-        IdentifierList actionNames = new IdentifierList();
 
         ArgumentDefinitionList arguments1 = new ArgumentDefinitionList();
         {
@@ -290,7 +266,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
     }
 
     @Override
-    public Attribute onGetValue(Identifier identifier, AttributeType rawType) throws IOException {
+    public Attribute onGetValue(Identifier identifier) throws IOException {
         if (nmf == null) {
             return null;
         }
@@ -409,7 +385,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
                 default:
                     break;
             }
-        } catch (MALException | MALInteractionException ex) {
+        } catch (MALException | MOErrorException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -441,7 +417,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
         LOGGER.log(Level.INFO, "Action {0} with parameters '{'{1}'}' arrived.",
                 new Object[]{
                     name.toString(),
-                    attributeValues.stream().map(HelperAttributes::attribute2string).collect(Collectors.joining(", "))
+                    attributeValues.stream().map(Attribute::attribute2string).collect(Collectors.joining(", "))
                 });
 
         // Action dispatcher
@@ -488,7 +464,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
         }
         try {
             nmf.getPlatformServices().getAutonomousADCSService().setDesiredAttitude(duration, attitudeMode);
-        } catch (MALInteractionException | MALException | NMFException ex) {
+        } catch (MOErrorException | MALException | NMFException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
             throw new ExecutionFailedException("Failed to set ADCS attitude: " + ex.getMessage());
         } catch (IOException ex) {
@@ -506,7 +482,7 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
             nmf.getPlatformServices().getAutonomousADCSService().monitorAttitudeRegister(
                     ConnectionConsumer.subscriptionWildcardRandom(), new DataReceivedAdapter());
             nmf.getPlatformServices().getAutonomousADCSService().enableMonitoring(true, ATTITUDE_MONITORING_INTERVAL);
-        } catch (IOException | MALInteractionException | MALException | NMFException ex) {
+        } catch (IOException | MOErrorException | MALException | NMFException ex) {
             LOGGER.log(Level.SEVERE, "Error when setting up attitude monitoring.", ex);
         }
     }

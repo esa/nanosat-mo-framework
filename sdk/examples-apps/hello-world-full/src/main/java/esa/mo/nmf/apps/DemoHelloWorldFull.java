@@ -23,7 +23,7 @@ package esa.mo.nmf.apps;
 import esa.mo.nmf.MCRegistration.RegistrationMode;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.AttributeType;
@@ -61,7 +61,7 @@ public class DemoHelloWorldFull {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        DemoHelloWorldFull demo = new DemoHelloWorldFull();
+        new DemoHelloWorldFull();
     }
 
     /**
@@ -85,12 +85,12 @@ public class DemoHelloWorldFull {
             defs.add(new ParameterDefinition(
                     new Identifier(PARAMETER_NAME),
                     PARAMETER_DESCRIPTION, AttributeType.STRING, "",
-                    false, new Duration(3), null, null, false));
+                    false, new Duration(3), null, false));
             registrationObject.registerParameters(defs);
         }
 
         @Override
-        public Attribute onGetValue(Identifier identifier, AttributeType rawType) {
+        public Attribute onGetValue(Identifier identifier) {
             if (PARAMETER_NAME.equals(identifier.getValue())) {
                 return (Attribute) Attribute.javaType2Attribute(var);
             }

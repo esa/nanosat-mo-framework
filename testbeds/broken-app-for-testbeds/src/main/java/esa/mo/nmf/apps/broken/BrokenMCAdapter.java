@@ -90,13 +90,13 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
         ParameterDefinitionList healthyParams = new ParameterDefinitionList();
         healthyParams.add(new ParameterDefinition(new Identifier(PARAM_HEALTHY),
                 "A parameter that always reads successfully.",
-                AttributeType.DOUBLE, "unit", false, new Duration(2), null, null, false));
+                AttributeType.DOUBLE, "unit", false, new Duration(2), null, false));
         LongList healthyParamIds = registration.registerParameters(healthyParams);
 
         ParameterDefinitionList brokenParams = new ParameterDefinitionList();
         brokenParams.add(new ParameterDefinition(new Identifier(PARAM_BROKEN),
                 "A parameter whose read always throws, by design.",
-                AttributeType.DOUBLE, "unit", false, new Duration(2), null, null, false));
+                AttributeType.DOUBLE, "unit", false, new Duration(2), null, false));
         LongList brokenParamIds = registration.registerParameters(brokenParams);
 
         // ------------------ Aggregations ------------------
@@ -104,14 +104,14 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
 
         AggregationDefinition healthyAgg = new AggregationDefinition(new Identifier(AGG_HEALTHY),
                 "Aggregates the healthy parameter.", AggregationCategory.GENERAL,
-                new Duration(0), true, false, false, new Duration(0), false,
+                new Duration(0), true, false, new Duration(0), false,
                 new AggregationParameterSetList());
         healthyAgg.getParameterSets().add(
                 new AggregationParameterSet(null, healthyParamIds, new Duration(0), null));
 
         AggregationDefinition brokenAgg = new AggregationDefinition(new Identifier(AGG_BROKEN),
                 "Aggregates the broken parameter, so its samples fail to read.", AggregationCategory.GENERAL,
-                new Duration(0), true, false, false, new Duration(0), false,
+                new Duration(0), true, false, new Duration(0), false,
                 new AggregationParameterSetList());
         brokenAgg.getParameterSets().add(
                 new AggregationParameterSet(null, brokenParamIds, new Duration(0), null));
@@ -138,7 +138,7 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
     }
 
     @Override
-    public Attribute onGetValue(Identifier identifier, AttributeType rawType) throws IOException {
+    public Attribute onGetValue(Identifier identifier) throws IOException {
         if (identifier == null || identifier.getValue() == null) {
             return null;
         }

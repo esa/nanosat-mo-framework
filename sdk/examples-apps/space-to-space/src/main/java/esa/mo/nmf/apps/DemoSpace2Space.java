@@ -20,8 +20,8 @@
  */
 package esa.mo.nmf.apps;
 
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
-import esa.mo.nmf.spacemoadapter.SpaceMOAdapterImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.SpaceMOAdapterImpl;
 import org.ccsds.moims.mo.mal.structures.URI;
 
 /**
@@ -37,7 +37,7 @@ public class DemoSpace2Space {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        DemoSpace2Space demo = new DemoSpace2Space();
+        new DemoSpace2Space();
     }
 
     /**

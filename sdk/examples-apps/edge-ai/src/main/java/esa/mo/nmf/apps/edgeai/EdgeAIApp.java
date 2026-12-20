@@ -20,7 +20,7 @@
  */
 package esa.mo.nmf.apps.edgeai;
 
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 
 /**
  * An NMF App that runs an AI model directly on-board
@@ -44,7 +44,7 @@ public class EdgeAIApp {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        EdgeAIApp app = new EdgeAIApp();
+        new EdgeAIApp();
     }
 
 }

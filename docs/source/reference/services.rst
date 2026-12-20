@@ -11,14 +11,12 @@ For where each service sits architecturally, see :doc:`../concepts/mo-architectu
 COM (``area051-COM.xml``)
 -------------------------
 
-- **Event** — generic publish/subscribe of COM events.
 - **Archive** — persistent storage and querying of COM objects.
 - **ArchiveSync** — synchronisation of a COM Archive with a remote provider.
-- **Directory** — discovery of services by domain and provider.
+- **Directory** — discovery of services by domain and provider, and the COM objects that describe the stored
+  configuration of a provider.
 - **Login** — authentication of consumers (XML-defined; provider implementation is currently consumer-side
   only).
-- **Configuration** — persistence of provider configuration (XML-defined; configuration persistence is
-  currently handled by ``esa.mo.reconfigurable.provider.PersistProviderConfiguration``).
 
 Monitor & Control (``area052-Monitor-and-Control.xml``)
 -------------------------------------------------------
@@ -27,13 +25,12 @@ Monitor & Control (``area052-Monitor-and-Control.xml``)
 - **Action** — command invocation with multi-stage progress reporting.
 - **Aggregation** — grouping of parameters into reports.
 - **Alert** — operational alert generation and distribution.
-- **Conversion** — declarative raw-to-engineering conversions.
 
 Software Management (``area053-Software-Management.xml``)
 ---------------------------------------------------------
 
 - **AppsLauncher** — run, stop, kill, list, and monitor apps.
-- **PackageManagement** — install, uninstall, upgrade NMF Packages.
+- **PackageManagement** — install, uninstall, update NMF Packages.
 - **Heartbeat** — periodic liveness publication; on-board time and time-factor query.
 - **CommandExecutor** — execute shell commands on the spacecraft host (where permitted).
 

@@ -84,7 +84,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             serviceMCAggregation.getAggregationStub().monitorValueRegister(subscription,
                     new AggregationConsumerAdapter());
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -95,7 +95,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         ids.add(subscription.getSubscriptionId());
         try {
             serviceMCAggregation.getAggregationStub().monitorValueDeregister(ids);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -260,7 +260,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
 
             JOptionPane.showMessageDialog(null, str.toString(),
                     "Returned List from the Provider", JOptionPane.PLAIN_MESSAGE);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_listDefinitionButtonActionPerformed
@@ -281,7 +281,6 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                 "A aggregation of 2 parameters.",
                 new AggregationCategory(),
                 new Duration(2),
-                false,
                 false,
                 false,
                 new Duration(5),
@@ -314,7 +313,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
 
             // Add the Action Definition to the table
             aggregationTable.addEntry(comObject);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             JOptionPane.showMessageDialog(null,
                     "There was an error with the submitted Aggregation Definition.",
                     "Error", JOptionPane.PLAIN_MESSAGE);
@@ -343,7 +342,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCAggregation.getAggregationStub().updateDefinition(objIds, defs);
             this.listDefinitionAllButtonActionPerformed(null);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_updateDefinitionButtonActionPerformed
@@ -359,7 +358,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCAggregation.getAggregationStub().removeAggregation(longlist);
             aggregationTable.removeSelectedEntry();
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_removeDefinitionButtonActionPerformed
@@ -394,7 +393,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                     LOGGER.log(Level.SEVERE, null, error);
                 }
             });
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -408,7 +407,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCAggregation.getAggregationStub().removeAggregation(longlist);
             aggregationTable.removeAllEntries();
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_removeDefinitionAllButtonActionPerformed
@@ -438,7 +437,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCAggregation.getAggregationStub().enableReporting(!curState, ids);
             aggregationTable.switchEnabledstatusAll(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -457,7 +456,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             this.serviceMCAggregation.getAggregationStub().enableReporting(!curState, ids);
             aggregationTable.switchEnabledstatus(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_enableDefinitionButtonAggActionPerformed
@@ -489,7 +488,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                             continue;
                         }
 
-                        ParameterValue paramValue = sets.get(i).getValues().get(j).getValue();
+                        ParameterValue paramValue = sets.get(i).getValues().get(j);
                         str.append("(parameterSetValue index: ")
                                 .append(i)
                                 .append(") ")
@@ -505,12 +504,12 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                                     .append(paramValue.getRawValue().toString())
                                     .append("\n");
                         }
-                        if (paramValue.getConvertedValue() != null) {
+                        if (paramValue.getSampleTime() != null) {
                             str.append("(parameterSetValue index: ")
                                     .append(i)
                                     .append(") ")
-                                    .append("convertedValue: ")
-                                    .append(paramValue.getConvertedValue().toString())
+                                    .append("sampleTime: ")
+                                    .append(paramValue.getSampleTime().toReadableString())
                                     .append("\n");
                         }
                         str.append("\n");
@@ -522,7 +521,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
             JOptionPane.showMessageDialog(null, str.toString(),
                     "Returned List from the Provider",
                     JOptionPane.PLAIN_MESSAGE);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             Logger.getLogger(AggregationConsumerPanel.class.getName()).log(
                     Level.SEVERE, null, ex);
         }
@@ -544,7 +543,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             serviceMCAggregation.getAggregationStub().enableFilter(!curState, ids);
             aggregationTable.switchFilterEnabledstatusAll(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -564,7 +563,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
         try {
             serviceMCAggregation.getAggregationStub().enableFilter(!curState, ids);
             aggregationTable.switchFilterEnabledStatus(!curState);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
 
@@ -599,7 +598,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                         }
 
                         ParameterValue paramValue = value.getValue()
-                                .getParameterSetValues().get(i).getValues().get(j).getValue();
+                                .getParameterSetValues().get(i).getValues().get(j);
                         str.append("(parameterSetValue index: ")
                                 .append(i)
                                 .append(") ")
@@ -613,12 +612,12 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                                     .append("rawValue: ")
                                     .append(paramValue.getRawValue().toString()).append("\n");
                         }
-                        if (paramValue.getConvertedValue() != null) {
+                        if (paramValue.getSampleTime() != null) {
                             str.append("(parameterSetValue index: ")
                                     .append(i)
                                     .append(") ")
-                                    .append("convertedValue: ")
-                                    .append(paramValue.getConvertedValue().toString()).append("\n");
+                                    .append("sampleTime: ")
+                                    .append(paramValue.getSampleTime().toReadableString()).append("\n");
                         }
                         str.append("\n");
                     }
@@ -629,7 +628,7 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
             JOptionPane.showMessageDialog(null, str.toString(),
                     "Returned List from the Provider", JOptionPane.PLAIN_MESSAGE);
 
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MOErrorException | MALException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_getValueButtonAgg1ActionPerformed
@@ -653,7 +652,6 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                 MonitorValueSubscriptionKeys keys,
                 org.ccsds.moims.mo.mc.structures.AggregationValue aggregationValue,
                 java.util.Map qosProperties) {
-            final long iDiff = System.currentTimeMillis() - msgHeader.getTimestamp().getValue();
 
             final String aggregationName = Attribute.attribute2string(keys.getAggregationName());
             final Long definitionId = keys.getDefinitionId();
@@ -673,15 +671,13 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                 for (int i = 0; i < aggregationValue.getParameterSetValues().size(); i++) {  // Cycle through parameterSetValues
                     str.append("- AggregationParameterSet values index: ").append(i).append("\n");
                     AggregationSetValue parameterSetsValue = aggregationValue.getParameterSetValues().get(i);
-                    str.append("deltaTime: ").append(parameterSetsValue.getDeltaTime());
-                    str.append(" and intervalTime: ").append(parameterSetsValue.getIntervalTime()).append("\n");
 
                     for (int j = 0; j < parameterSetsValue.getValues().size(); j++) { // Cycle through the values
                         if (parameterSetsValue.getValues().get(j) == null) {
                             continue;
                         }
 
-                        ParameterValue paramValue = parameterSetsValue.getValues().get(j).getValue();
+                        ParameterValue paramValue = parameterSetsValue.getValues().get(j);
 
                         str.append("values index: ").append(j).append("\n");
                         str.append("validityState: ")
@@ -690,9 +686,9 @@ public class AggregationConsumerPanel extends javax.swing.JPanel {
                         if (paramValue.getRawValue() != null) {
                             str.append("rawValue: ").append(paramValue.getRawValue().toString()).append("\n");
                         }
-                        if (paramValue.getConvertedValue() != null) {
-                            String converted = paramValue.getConvertedValue().toString();
-                            str.append("convertedValue: ").append(converted).append("\n");
+                        if (paramValue.getSampleTime() != null) {
+                            String sampleTime = paramValue.getSampleTime().toReadableString();
+                            str.append("sampleTime: ").append(sampleTime).append("\n");
                         }
                         str.append("\n");
                     }

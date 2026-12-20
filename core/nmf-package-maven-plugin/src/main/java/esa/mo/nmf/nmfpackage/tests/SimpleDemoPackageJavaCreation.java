@@ -30,12 +30,15 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.stream.Stream;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
-import org.codehaus.plexus.util.FileUtils;
 
 /**
  * A simple demo code to test the generation of NMF Packages.
@@ -94,34 +97,37 @@ public class SimpleDemoPackageJavaCreation {
      * @throws IOException if the extraction fails
      */
     public static void extractFileTo(File input, File outputFolder) throws IOException {
-        GZIPInputStream zipIS = new GZIPInputStream(new FileInputStream(input));
-        TarArchiveInputStream tarInput = new TarArchiveInputStream(zipIS);
         outputFolder.mkdirs();
         String outputPath = outputFolder.getAbsolutePath();
-
-        TarArchiveEntry entry;
         int BUFFER_SIZE = 1024;
 
-        while ((entry = tarInput.getNextTarEntry()) != null) {
-            File newFile = new File(outputPath, entry.getName());
-            File canonicalNewFile = newFile.getCanonicalFile();
-            // Validate that the new file is within the output folder
-            if (!canonicalNewFile.getPath().startsWith(outputFolder.getCanonicalPath())) {
-                throw new IOException("Entry is outside the target directory: " + entry.getName());
-            }
+        try (FileInputStream fileIS = new FileInputStream(input);
+                GZIPInputStream zipIS = new GZIPInputStream(fileIS);
+                TarArchiveInputStream tarInput = new TarArchiveInputStream(zipIS)) {
+            TarArchiveEntry entry;
 
-            // Create directories as required
-            if (entry.isDirectory()) {
-                canonicalNewFile.mkdirs();
-            } else {
-                int count;
-                byte data[] = new byte[BUFFER_SIZE];
-                FileOutputStream fos = new FileOutputStream(canonicalNewFile);
-                BufferedOutputStream dest = new BufferedOutputStream(fos, BUFFER_SIZE);
-                while ((count = tarInput.read(data, 0, BUFFER_SIZE)) != -1) {
-                    dest.write(data, 0, count);
+            while ((entry = tarInput.getNextTarEntry()) != null) {
+                File newFile = new File(outputPath, entry.getName());
+                File canonicalNewFile = newFile.getCanonicalFile();
+                // Validate that the new file is within the output folder. Paths
+                // are compared by their parts: as strings, "/out" starts "/out-x"
+                if (!canonicalNewFile.toPath().startsWith(outputFolder.getCanonicalFile().toPath())) {
+                    throw new IOException("Entry is outside the target directory: " + entry.getName());
                 }
-                dest.close();
+
+                // Create directories as required
+                if (entry.isDirectory()) {
+                    canonicalNewFile.mkdirs();
+                } else {
+                    int count;
+                    byte data[] = new byte[BUFFER_SIZE];
+                    try (BufferedOutputStream dest = new BufferedOutputStream(
+                            new FileOutputStream(canonicalNewFile), BUFFER_SIZE)) {
+                        while ((count = tarInput.read(data, 0, BUFFER_SIZE)) != -1) {
+                            dest.write(data, 0, count);
+                        }
+                    }
+                }
             }
         }
     }
@@ -163,10 +169,10 @@ public class SimpleDemoPackageJavaCreation {
                     Level.INFO, "Deleting files...");
 
             // Delete the downloaded file
-            FileUtils.forceDelete(downloadedFile);
+            deleteRecursively(downloadedFile.toPath());
 
             // Delete the extracted folder:
-            FileUtils.forceDelete(extractionTarget);
+            deleteRecursively(extractionTarget.toPath());
         } catch (IOException ex) {
             Logger.getLogger(SimpleDemoPackageJavaCreation.class.getName()).log(
                     Level.SEVERE, "Something went wrong...", ex);
@@ -191,5 +197,22 @@ public class SimpleDemoPackageJavaCreation {
         // Repo here: https://github.com/AdoptOpenJDK/openjdk17-binaries
         String jdk17 = "https://github.com/AdoptOpenJDK/openjdk17-binaries/releases/download/jdk-2021-05-07-13-31/OpenJDK-debugimage_aarch64_linux_hotspot_2021-05-06-23-30.tar.gz";
         //createJavaPackage(jdk17);
+    }
+
+    /**
+     * Deletes a file, or a directory with everything in it.
+     *
+     * @param path the file or directory
+     * @throws IOException if something could not be deleted
+     */
+    private static void deleteRecursively(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(path)) {
+            for (Path p : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+                Files.delete(p);
+            }
+        }
     }
 }

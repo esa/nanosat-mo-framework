@@ -20,7 +20,8 @@
  */
 package esa.mo.ground.setandcommand;
 
-import esa.mo.nmf.groundmoadapter.GroundMOAdapterImpl;
+import org.ccsds.moims.mo.mal.MOErrorException;
+import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import java.net.MalformedURLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -75,7 +76,7 @@ public class DemoSetAndCommand {
                 LOGGER.log(Level.SEVERE, "Failed to connect to the provider. No such provider found - " +
                     PROVIDER_HELLO_WORLD);
             }
-        } catch (MALException | MalformedURLException | MALInteractionException ex) {
+        } catch (MALException | MalformedURLException | MOErrorException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
     }
@@ -93,7 +94,7 @@ public class DemoSetAndCommand {
             System.err.println("e.g. maltcp://123.123.123.123:1024/nanosat-mo-supervisor-Directory");
             System.exit(1);
         }
-        DemoSetAndCommand demo = new DemoSetAndCommand(args[0]);
+        new DemoSetAndCommand(args[0]);
         return;
     }
 }

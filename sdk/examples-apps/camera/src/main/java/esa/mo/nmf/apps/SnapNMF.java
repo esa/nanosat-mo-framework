@@ -20,7 +20,7 @@
  */
 package esa.mo.nmf.apps;
 
-import esa.mo.nmf.nanosatmoconnector.NanoSatMOConnectorImpl;
+import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
 
 /**
  * An NMF App that that takes pictures
@@ -46,7 +46,7 @@ public class SnapNMF {
      * @throws java.lang.Exception If there is an error
      */
     public static void main(final String[] args) throws Exception {
-        SnapNMF demo = new SnapNMF();
+        new SnapNMF();
     }
 
 }

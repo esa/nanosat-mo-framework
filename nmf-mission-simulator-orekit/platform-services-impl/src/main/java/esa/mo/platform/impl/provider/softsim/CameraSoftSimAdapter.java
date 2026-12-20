@@ -22,12 +22,13 @@ package esa.mo.platform.impl.provider.softsim;
 
 import esa.mo.platform.impl.provider.gen.CameraAdapterInterface;
 import esa.mo.platform.impl.provider.gen.PowerControlAdapterInterface;
-import opssat.simulator.util.ImageLoader;
+import esa.mo.nmf.mission.orekit.simulator.util.ImageLoader;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
-import opssat.simulator.main.ESASimulator;
+import esa.mo.nmf.mission.orekit.simulator.main.ESASimulator;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Duration;
@@ -56,6 +57,10 @@ public class CameraSoftSimAdapter implements CameraAdapterInterface, SimulatorAd
         supportedFormats.add(PictureFormat.BMP);
         supportedFormats.add(PictureFormat.PNG);
         supportedFormats.add(PictureFormat.JPG);
+        supportedFormats.add(PictureFormat.GRAY8);
+        supportedFormats.add(PictureFormat.BMPGRAY);
+        supportedFormats.add(PictureFormat.PNGGRAY);
+        supportedFormats.add(PictureFormat.JPGGRAY);
         this.instrumentsSimulator = instrumentsSimulator;
         this.pcAdapter = pcAdapter;
     }
@@ -122,7 +127,15 @@ public class CameraSoftSimAdapter implements CameraAdapterInterface, SimulatorAd
         return MINIMUM_DURATION;
     }
 
-    private byte[] convertImage(byte[] rawImage, final PictureFormat targetFormat) throws IOException {
+    /**
+     * Converts a raw frame of the simulated camera into the given format.
+     *
+     * @param rawImage the raw frame, two bytes per pixel, full width.
+     * @param targetFormat the format to convert into, other than RAW.
+     * @return the picture in the given format.
+     * @throws IOException if the format is not supported or the conversion fails.
+     */
+    static byte[] convertImage(byte[] rawImage, final PictureFormat targetFormat) throws IOException {
         // The camera hands back as much of a full width frame as the asked for
         // resolution amounts to, so the height follows from how much arrived
         // rather than from what was asked for.
@@ -133,7 +146,18 @@ public class CameraSoftSimAdapter implements CameraAdapterInterface, SimulatorAd
 
         ByteArrayOutputStream stream = new ByteArrayOutputStream();
 
-        if (targetFormat.equals(PictureFormat.RGB24)) {
+        if (targetFormat.equals(PictureFormat.GRAY8)) {
+            ret = ((DataBufferByte) toGrayscale(image).getRaster().getDataBuffer()).getData();
+        } else if (targetFormat.equals(PictureFormat.BMPGRAY)) {
+            ImageIO.write(toGrayscale(image), "BMP", stream);
+            ret = stream.toByteArray();
+        } else if (targetFormat.equals(PictureFormat.PNGGRAY)) {
+            ImageIO.write(toGrayscale(image), "PNG", stream);
+            ret = stream.toByteArray();
+        } else if (targetFormat.equals(PictureFormat.JPGGRAY)) {
+            ImageIO.write(toGrayscale(image), "JPEG", stream);
+            ret = stream.toByteArray();
+        } else if (targetFormat.equals(PictureFormat.RGB24)) {
             int w = image.getWidth();
             int h = image.getHeight();
             int[] rgba = image.getRGB(0, 0, w, h, null, 0, w);
@@ -161,6 +185,30 @@ public class CameraSoftSimAdapter implements CameraAdapterInterface, SimulatorAd
             throw new IOException("Something went wrong! The Image could not be converted into the selected format.");
         }
         return ret;
+    }
+
+    /**
+     * Converts a colour picture into an 8-bit grayscale picture. The luminance
+     * of each pixel is computed from its sRGB values with the ITU-R BT.601
+     * weights. The colour space conversion of Java 2D is not used: it converts
+     * into a linear gray space and darkens the picture.
+     *
+     * @param image the colour picture.
+     * @return the grayscale picture, one byte per pixel.
+     */
+    static BufferedImage toGrayscale(final BufferedImage image) {
+        final int w = image.getWidth();
+        final int h = image.getHeight();
+        final int[] rgb = image.getRGB(0, 0, w, h, null, 0, w);
+        final BufferedImage gray = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY);
+        final byte[] luminance = ((DataBufferByte) gray.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < rgb.length; i++) {
+            final int r = (rgb[i] >> 16) & 0xFF;
+            final int g = (rgb[i] >> 8) & 0xFF;
+            final int b = rgb[i] & 0xFF;
+            luminance[i] = (byte) ((299 * r + 587 * g + 114 * b + 500) / 1000);
+        }
+        return gray;
     }
 
     @Override

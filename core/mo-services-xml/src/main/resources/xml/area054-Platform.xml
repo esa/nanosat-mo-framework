@@ -6,7 +6,7 @@
     xmlns:mal = "http://www.ccsds.org/schema/ServiceSchema"
     xmlns:com = "http://www.ccsds.org/schema/COMSchema"
     xmlns:xsi = "http://www.w3.org/2001/XMLSchema-instance" comment="">
-    <mal:area name="Platform" number="54" version="5" comment="Platform services">
+    <mal:area name="Platform" number="54" version="6" comment="Platform services">
         <mal:service name="Camera" number="1" xsi:type="com:ExtendedServiceType" comment="The Camera service allows a consumer to acquire pictures and control a camera in the spacecraft platform. The service can perform format conversions in case the consumer selects a specific format other than raw. The service can also stream pictures periodically.">
             <mal:documentation name="Service-level Requirement" order="1">The Camera service shall provide:
         &lt;ol&gt;
@@ -19,7 +19,7 @@
             <mal:capabilitySet number="1" comment="">
                 <mal:pubsubIP name="picturesStream" number="1" comment="The picturesStream operation allows a consumer to subscribe for pictures published after enableStream call.">
                     <mal:documentation name="Requirement" order="1">
-                        The service provider shall set the NOTIFY message timestamp to the time when the picture was taken.
+                        The service provider shall set the timestamp field of each Picture to the time when the picture was taken.
                     </mal:documentation>
                     <mal:messages>
                         <mal:subscriptionKeys>
@@ -94,6 +94,9 @@
                         </mal:errorRef>
                         <mal:errorRef comment="When the enable field is TRUE and the tag field is NULL, empty, or a wildcard.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="The name of the field that is invalid.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:submitIP>
@@ -252,6 +255,9 @@
                                 <mal:type area="MAL" list="false" name="String" />
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the provider does not implement the preprocessing of pictures.">
+                            <mal:type area="MAL" list="false" name="Unsupported Operation" />
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:invokeIP>
             </mal:capabilitySet>
@@ -266,18 +272,9 @@
         &lt;li&gt;the capability for maintaining the list of nearby position events.&lt;/li&gt;
         &lt;/ol&gt;</mal:documentation>
             <mal:documentation name="Service-level Requirement" order="2">
-                The service provider shall represent position markers for nearby position events as NearbyPosition COM objects.
-            </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="3">
-                The source link of the NearbyPosition object should be the object that caused it to be created, most likely a COM OperationActivity object or an operator login in the case of off-line editors being used.
-            </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="4">
-                The service provider shall use a boolean value as the body of the NearbyPositionAlert object.
-            </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="5">
                 The service provider should store NearbyPosition objects in the COM archive.
             </mal:documentation>
-            <mal:documentation name="Service-level Requirement" order="6">
+            <mal:documentation name="Service-level Requirement" order="3">
                 Upon publishing a nearby position event, the service provider should store the NearbyPositionAlert object in the COM archive.
             </mal:documentation>
             <mal:capabilitySet number="1" comment="">
@@ -302,6 +299,9 @@
                     <mal:errors>
                         <mal:errorRef comment="When the requested sentence identifier is invalid.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the invalid value.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When the GPS unit is not available.">
                             <mal:type area="Platform" list="false" name="Device Not Available" />
@@ -392,7 +392,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="names" canBeNull="true" comment="The list of NearbyPositionEvent names.">
+                            <mal:field name="names" canBeNull="false" comment="The list of NearbyPositionEvent names.">
                                 <mal:type area="MAL" list="true" name="Identifier" />
                             </mal:field>
                         </mal:request>
@@ -402,6 +402,14 @@
                             </mal:field>
                         </mal:response>
                     </mal:messages>
+                    <mal:errors>
+                        <mal:errorRef comment="When the names field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                    </mal:errors>
                 </mal:requestIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="6" comment="">
@@ -414,7 +422,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="nearbyPositionDefinitions" canBeNull="true" comment="The list of nearby position definitions to add.">
+                            <mal:field name="nearbyPositionDefinitions" canBeNull="false" comment="The list of nearby position definitions to add.">
                                 <mal:type area="Platform" list="true" name="NearbyPosition" />
                             </mal:field>
                         </mal:request>
@@ -439,6 +447,12 @@
                                 <mal:type area="MAL" list="true" name="UInteger" />
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the nearbyPositionDefinitions field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
                 <mal:submitIP name="removeNearbyPosition" number="7" comment="The removeNearbyPosition operation allows a consumer to remove a list of nearby position events set in the service.">
@@ -447,7 +461,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:submit>
-                            <mal:field name="ids" canBeNull="true" comment="The list of ids of the NearbyPosition objects to remove.">
+                            <mal:field name="ids" canBeNull="false" comment="The list of ids of the NearbyPosition objects to remove.">
                                 <mal:type area="MAL" list="true" name="Long" />
                             </mal:field>
                         </mal:submit>
@@ -457,6 +471,12 @@
                             <mal:type area="MAL" list="false" name="Unknown" />
                             <mal:extraInformation comment="The indexes of the unknown entries in the ids list.">
                                 <mal:type area="MAL" list="true" name="UInteger" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the ids field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String" />
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
@@ -630,20 +650,19 @@
                         <mal:errorRef comment="When the TLE is unknown.">
                             <mal:type area="MAL" list="false" name="Unknown" />
                         </mal:errorRef>
+                        <mal:errorRef comment="When the provider does not implement the retrieval of the TLE.">
+                            <mal:type area="MAL" list="false" name="Unsupported Operation" />
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:invokeIP>
             </mal:capabilitySet>
             <com:features>
                 <com:objects comment="">
-                    <com:object number="1" name="NearbyPosition"
-                                comment="A nearby position marker." >
+                    <com:object number="1" name="NearbyPosition" comment="A position marker for nearby position events.">
                         <com:objectType>
                             <mal:type area="Platform" list="false" name="NearbyPosition" />
                         </com:objectType>
                         <com:relatedObject comment="" />
-                        <com:sourceObject
-                            comment="The object that caused it to be created.">
-                        </com:sourceObject>
                     </com:object>
                     <com:object number="2" name="NearbyPositionAlert"
                                 comment="Alert state indicating whether the spacecraft is entering or exiting the nearby position boundary." >
@@ -653,7 +672,6 @@
                         <com:relatedObject comment="">
                             <com:objectType area="Platform" number="1" service="GPS" />
                         </com:relatedObject>
-                        <com:sourceObject comment="" />
                     </com:object>
                 </com:objects>
                 <com:archiveUsage
@@ -670,7 +688,7 @@
             <mal:capabilitySet number="1" comment="">
                 <mal:pubsubIP name="monitorAttitude" number="1" comment="The monitorAttitude operation allows a consumer to subscribe for the spacecraft attitude, ADCS actuators status, and ADCS attitude control mode status.">
                     <mal:documentation name="Requirement" order="1">
-                        A consumer shall set the ObjectKey to NULL when subscribing.
+                        The timestamp of the NOTIFY message shall be the on-board time at which it is published.
                     </mal:documentation>
                     <mal:messages>
                         <mal:publishNotify>
@@ -973,6 +991,9 @@
                     <mal:errors>
                         <mal:errorRef comment="When the initialConfiguration field contains an invalid value.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the invalid value.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When the Software-defined Radio is not available.">
                             <mal:type area="Platform" list="false" name="Device Not Available" />
@@ -998,6 +1019,9 @@
                     <mal:errors>
                         <mal:errorRef comment="When the configuration field contains an invalid value.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the invalid value.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When the Software-defined Radio is not available.">
                             <mal:type area="Platform" list="false" name="Device Not Available" />
@@ -1135,6 +1159,12 @@
                                 <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the fabric fails to load the module after its bitstream passed the verification.">
+                            <mal:type area="Platform" list="false" name="Execution Failed"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:progressIP>
             </mal:capabilitySet>
@@ -1167,6 +1197,12 @@
                         </mal:errorRef>
                         <mal:errorRef comment="When the platform has no reconfigurable fabric.">
                             <mal:type area="Platform" list="false" name="Device Not Available"/>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the fabric fails to unload the module.">
+                            <mal:type area="Platform" list="false" name="Execution Failed"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
@@ -1220,7 +1256,6 @@
                             <mal:type area="Platform" list="false" name="FPGAModuleLoaded"/>
                         </com:objectType>
                         <com:relatedObject comment=""/>
-                        <com:sourceObject comment=""/>
                     </com:object>
                     <com:object number="2" name="FPGAModuleUnloaded"
                                 comment="A record of a gateware module unloaded from a reconfigurable partition.">
@@ -1230,7 +1265,6 @@
                         <com:relatedObject comment="The FPGAModuleLoaded COM object of the load that this unload terminates.">
                             <com:objectType area="Platform" number="1" service="FPGA"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
                 </com:objects>
                 <com:archiveUsage
@@ -1248,7 +1282,7 @@
                     </mal:documentation>
                     <mal:messages>
                         <mal:request>
-                            <mal:field name="names" canBeNull="true" comment="The name of the units.">
+                            <mal:field name="names" canBeNull="false" comment="The name of the units.">
                                 <mal:type area="MAL" list="true" name="Identifier" />
                             </mal:field>
                         </mal:request>
@@ -1263,6 +1297,12 @@
                             <mal:type area="MAL" list="false" name="Unknown" />
                             <mal:extraInformation comment="The indexes of the unknown entries in the names list.">
                                 <mal:type area="MAL" list="true" name="UInteger" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the names field is NULL.">
+                            <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="The name of the field that is NULL.">
+                                <mal:type area="MAL" list="false" name="String" />
                             </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
@@ -1312,6 +1352,14 @@
                             </mal:field>
                         </mal:response>
                     </mal:messages>
+                    <mal:errors>
+                        <mal:errorRef comment="When the modelPath field is NULL, does not end with the file extension .xml, contains a control character, or does not refer to an existing file.">
+                            <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                    </mal:errors>
                 </mal:requestIP>
             </mal:capabilitySet>
             <mal:capabilitySet number="2" comment="">
@@ -1338,8 +1386,20 @@
                         </mal:response>
                     </mal:messages>
                     <mal:errors>
-                        <mal:errorRef comment="When the inputTilesPath field does not refer to an existing folder.">
+                        <mal:errorRef comment="When the modelId or the inputTilesPath field is NULL, when the inputTilesPath field contains a control character or does not refer to an existing folder, or when the model does not end with the file extension .xml.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the modelId field does not match a model set with the setModel operation.">
+                            <mal:type area="MAL" list="false" name="Unknown" />
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the inference fails while it runs.">
+                            <mal:type area="Platform" list="false" name="Execution Failed" />
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
@@ -1358,14 +1418,17 @@
                         <mal:acknowledgement>
                         </mal:acknowledgement>
                         <mal:response>
-                            <mal:field name="success" canBeNull="false" comment="TRUE if the execution of the computer vision was successful; FALSE otherwise.">
-                                <mal:type area="MAL" list="false" name="Boolean" />
-                            </mal:field>
                         </mal:response>
                     </mal:messages>
                     <mal:errors>
-                        <mal:errorRef comment="When the execution could not be completed successfully.">
+                        <mal:errorRef comment="When the jsonPath field is NULL, does not end with the file extension .json, contains a control character, or does not refer to an existing file.">
                             <mal:type area="COM" list="false" name="Invalid Argument" />
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String" />
+                            </mal:extraInformation>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the computer vision task fails while it runs.">
+                            <mal:type area="Platform" list="false" name="Execution Failed" />
                             <mal:extraInformation comment="A description of the error.">
                                 <mal:type area="MAL" list="false" name="String" />
                             </mal:extraInformation>
@@ -1471,6 +1534,12 @@
                                 <mal:type area="MAL" list="false" name="String"/>
                             </mal:extraInformation>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the hypervisor fails to start the image after it passed the verification.">
+                            <mal:type area="Platform" list="false" name="Execution Failed"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:progressIP>
             </mal:capabilitySet>
@@ -1504,6 +1573,12 @@
                         <mal:errorRef comment="When the platform has no hypervisor.">
                             <mal:type area="Platform" list="false" name="Device Not Available"/>
                         </mal:errorRef>
+                        <mal:errorRef comment="When the hypervisor fails to stop the image.">
+                            <mal:type area="Platform" list="false" name="Execution Failed"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
+                        </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
                 <mal:requestIP name="restartImage" number="4" comment="The restartImage operation allows a consumer to reset a partition without reloading its image.">
@@ -1525,9 +1600,18 @@
                         </mal:errorRef>
                         <mal:errorRef comment="When the partition has no image loaded.">
                             <mal:type area="MAL" list="false" name="Incorrect State"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
                         </mal:errorRef>
                         <mal:errorRef comment="When the platform has no hypervisor.">
                             <mal:type area="Platform" list="false" name="Device Not Available"/>
+                        </mal:errorRef>
+                        <mal:errorRef comment="When the hypervisor fails to restart the image.">
+                            <mal:type area="Platform" list="false" name="Execution Failed"/>
+                            <mal:extraInformation comment="A description of the error.">
+                                <mal:type area="MAL" list="false" name="String"/>
+                            </mal:extraInformation>
                         </mal:errorRef>
                     </mal:errors>
                 </mal:requestIP>
@@ -1561,7 +1645,6 @@
                             <mal:type area="Platform" list="false" name="SoftwareImageStarted"/>
                         </com:objectType>
                         <com:relatedObject comment=""/>
-                        <com:sourceObject comment=""/>
                     </com:object>
                     <com:object number="2" name="SoftwareImageStopped"
                                 comment="A record of a software image stopped in a hypervisor partition.">
@@ -1571,7 +1654,6 @@
                         <com:relatedObject comment="The SoftwareImageStarted COM object of the start that this stop terminates.">
                             <com:objectType area="Platform" number="1" service="SoftwareImages"/>
                         </com:relatedObject>
-                        <com:sourceObject comment=""/>
                     </com:object>
                 </com:objects>
                 <com:archiveUsage
@@ -1638,6 +1720,10 @@
                 <mal:item nvalue="3" value="BMP" comment="BMP file."/>
                 <mal:item nvalue="4" value="PNG" comment="PNG file."/>
                 <mal:item nvalue="5" value="JPG" comment="JPG file."/>
+                <mal:item nvalue="6" value="GRAY8" comment="Grayscale raw stream, one byte of luminance per pixel."/>
+                <mal:item nvalue="7" value="BMPGRAY" comment="Grayscale BMP file."/>
+                <mal:item nvalue="8" value="PNGGRAY" comment="Grayscale PNG file."/>
+                <mal:item nvalue="9" value="JPGGRAY" comment="Grayscale JPG file."/>
             </mal:enumeration>
             <mal:composite name="CameraSettings" shortFormPart="6" comment="Image acquisition settings.">
                 <mal:extends>
@@ -2230,6 +2316,7 @@
             <mal:error number="2" name="Device Not Available" comment="The device is currently not available." />
             <mal:error number="3" name="Incompatible" comment="The referenced item was built against a different version of the platform than the one running." />
             <mal:error number="4" name="Verification Failed" comment="The integrity verification of the referenced item failed." />
+            <mal:error number="5" name="Execution Failed" comment="The device ran the requested task, and the task failed." />
         </mal:errors>
     </mal:area>
 </mal:specification>
