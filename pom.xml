@@ -156,6 +156,12 @@
                         the tests downloads the plugin but not the provider.
                     -->
                     <version>3.2.5</version>
+                    <configuration>
+                        <systemPropertyVariables>
+                            <!-- The logs of the tests go to target/tests.log, not to the console -->
+                            <java.util.logging.config.file>${maven.multiModuleProjectDirectory}/.mvn/test-logging.properties</java.util.logging.config.file>
+                        </systemPropertyVariables>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

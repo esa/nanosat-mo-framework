@@ -195,8 +195,15 @@ public class ADCSMCAdapter extends MonitorAndControlNMFAdapter {
                         return (Attribute) Attribute.javaType2Attribute(magField.getY());
                     }
                     return (Attribute) Attribute.javaType2Attribute(magField.getZ());
-                } catch (MOErrorException | MALException | NMFException ex) {
-                    LOGGER.log(Level.SEVERE, "Error reading magnetometer data.", ex);
+                } catch (MOErrorException ex) {
+                    LOGGER.log(Level.WARNING, "The magnetometer could not be read: {0}",
+                            AdapterErrors.reasonOf(ex));
+                    return null;
+                } catch (MALException ex) {
+                    LOGGER.log(Level.SEVERE, "The magnetometer could not be read.", ex);
+                    return null;
+                } catch (NMFException ex) {
+                    LOGGER.log(Level.SEVERE, "The magnetometer could not be read.", ex);
                     return null;
                 }
             }
@@ -223,8 +230,18 @@ public class ADCSMCAdapter extends MonitorAndControlNMFAdapter {
                 }
                 try {
                     configureMonitoring(interval);
-                } catch (IOException | MOErrorException | MALException | NMFException ex) {
-                    LOGGER.log(Level.SEVERE, "Could not apply the attitude monitoring interval.", ex);
+                } catch (MOErrorException ex) {
+                    LOGGER.log(Level.WARNING, "The attitude monitoring interval could not be applied: {0}",
+                            AdapterErrors.reasonOf(ex));
+                    return false;
+                } catch (IOException ex) {
+                    LOGGER.log(Level.SEVERE, "The attitude monitoring interval could not be applied.", ex);
+                    return false;
+                } catch (MALException ex) {
+                    LOGGER.log(Level.SEVERE, "The attitude monitoring interval could not be applied.", ex);
+                    return false;
+                } catch (NMFException ex) {
+                    LOGGER.log(Level.SEVERE, "The attitude monitoring interval could not be applied.", ex);
                     return false;
                 }
                 attitudeMonitoringInterval = interval;
@@ -271,14 +288,28 @@ public class ADCSMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             provider.getPlatformServices().getAutonomousADCSService().monitorAttitudeRegister(
                     ConnectionConsumer.subscriptionWildcardRandom(), new ADCSDataHandler());
-        } catch (IOException | MOErrorException | MALException | NMFException ex) {
-            LOGGER.log(Level.SEVERE, "Error registering the ADCS attitude subscription.", ex);
+        } catch (MOErrorException ex) {
+            LOGGER.log(Level.WARNING, "The ADCS attitude subscription could not be registered: {0}",
+                    AdapterErrors.reasonOf(ex));
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude subscription could not be registered.", ex);
+        } catch (MALException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude subscription could not be registered.", ex);
+        } catch (NMFException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude subscription could not be registered.", ex);
         }
 
         try {
             configureMonitoring(attitudeMonitoringInterval);
-        } catch (IOException | MOErrorException | MALException | NMFException ex) {
-            LOGGER.log(Level.SEVERE, "Error enabling ADCS attitude monitoring generation.", ex);
+        } catch (MOErrorException ex) {
+            LOGGER.log(Level.WARNING, "The ADCS attitude monitoring could not be enabled: {0}",
+                    AdapterErrors.reasonOf(ex));
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude monitoring could not be enabled.", ex);
+        } catch (MALException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude monitoring could not be enabled.", ex);
+        } catch (NMFException ex) {
+            LOGGER.log(Level.SEVERE, "The ADCS attitude monitoring could not be enabled.", ex);
         }
     }
 
@@ -345,20 +376,28 @@ public class ADCSMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             provider.getPlatformServices().getAutonomousADCSService().setDesiredAttitude(duration, mode);
         } catch (MOErrorException ex) {
+            // Thrown on to the Action service, which reports it to ground: not logged here
             if (PlatformHelper.DEVICE_IN_USE_ERROR_NUMBER.equals(ex.getErrorNumber())) {
-                String message = "Could not set the " + modeName + " attitude mode: an attitude mode "
-                        + "is already set. Unset it first with the 'adcs.mode.unset-attitude' "
-                        + "action, or set a mode with a duration so that it unsets on its own.";
-                LOGGER.log(Level.WARNING, message);
-                throw new ExecutionFailedException(message);
+                throw new ExecutionFailedException("Could not set the " + modeName + " attitude mode: "
+                        + "an attitude mode is already set. Unset it first with the "
+                        + "'adcs.mode.unset-attitude' action, or set a mode with a duration so that "
+                        + "it unsets on its own.");
             }
+            throw new ExecutionFailedException("Could not set the " + modeName + " attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
+        } catch (MALException ex) {
+            // Unexpected: logged with its stack trace, which the reason sent to ground does not carry
             LOGGER.log(Level.SEVERE, "Could not set the " + modeName + " attitude mode.", ex);
             throw new ExecutionFailedException("Could not set the " + modeName + " attitude mode: "
-                    + ex.getMessage());
-        } catch (MALException | IOException | NMFException ex) {
+                    + AdapterErrors.reasonOf(ex));
+        } catch (IOException ex) {
             LOGGER.log(Level.SEVERE, "Could not set the " + modeName + " attitude mode.", ex);
             throw new ExecutionFailedException("Could not set the " + modeName + " attitude mode: "
-                    + ex.getMessage());
+                    + AdapterErrors.reasonOf(ex));
+        } catch (NMFException ex) {
+            LOGGER.log(Level.SEVERE, "Could not set the " + modeName + " attitude mode.", ex);
+            throw new ExecutionFailedException("Could not set the " + modeName + " attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
         }
     }
 
@@ -366,9 +405,23 @@ public class ADCSMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             provider.getPlatformServices().getAutonomousADCSService().setDesiredAttitude(
                     new Duration(0), null);
-        } catch (MOErrorException | MALException | IOException | NMFException ex) {
+        } catch (MOErrorException ex) {
+            // Thrown on to the Action service, which reports it to ground: not logged here
+            throw new ExecutionFailedException("Could not unset the attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
+        } catch (MALException ex) {
+            // Unexpected: logged with its stack trace, which the reason sent to ground does not carry
             LOGGER.log(Level.SEVERE, "Could not unset the attitude mode.", ex);
-            throw new ExecutionFailedException("Could not unset the attitude mode: " + ex.getMessage());
+            throw new ExecutionFailedException("Could not unset the attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE, "Could not unset the attitude mode.", ex);
+            throw new ExecutionFailedException("Could not unset the attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
+        } catch (NMFException ex) {
+            LOGGER.log(Level.SEVERE, "Could not unset the attitude mode.", ex);
+            throw new ExecutionFailedException("Could not unset the attitude mode: "
+                    + AdapterErrors.reasonOf(ex));
         }
     }
 }

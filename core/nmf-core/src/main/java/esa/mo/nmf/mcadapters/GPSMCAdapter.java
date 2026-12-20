@@ -112,8 +112,15 @@ public class GPSMCAdapter extends MonitorAndControlNMFAdapter {
                         return (Attribute) Attribute.javaType2Attribute(pos.getPosition().getLatitude());
                     }
                     return (Attribute) Attribute.javaType2Attribute(pos.getPosition().getLongitude());
-                } catch (MOErrorException | MALException | NMFException ex) {
-                    LOGGER.log(Level.SEVERE, "Error reading GPS position.", ex);
+                } catch (MOErrorException ex) {
+                    LOGGER.log(Level.WARNING, "The GPS position could not be read: {0}",
+                            AdapterErrors.reasonOf(ex));
+                    return null;
+                } catch (MALException ex) {
+                    LOGGER.log(Level.SEVERE, "The GPS position could not be read.", ex);
+                    return null;
+                } catch (NMFException ex) {
+                    LOGGER.log(Level.SEVERE, "The GPS position could not be read.", ex);
                     return null;
                 }
             }
@@ -146,19 +153,28 @@ public class GPSMCAdapter extends MonitorAndControlNMFAdapter {
                 @Override
                 public void getSatellitesInfoAckErrorReceived(final MALMessageHeader msgHeader,
                         final MOErrorException error, final Map qosProperties) {
-                    LOGGER.log(Level.WARNING, "The GPS rejected the satellites info request.", error);
+                    LOGGER.log(Level.WARNING, "The GPS rejected the satellites info request: {0}",
+                            AdapterErrors.reasonOf(error));
                     sem.release();
                 }
 
                 @Override
                 public void getSatellitesInfoResponseErrorReceived(final MALMessageHeader msgHeader,
                         final MOErrorException error, final Map qosProperties) {
-                    LOGGER.log(Level.WARNING, "The GPS could not give the satellites info.", error);
+                    LOGGER.log(Level.WARNING, "The GPS could not give the satellites info: {0}",
+                            AdapterErrors.reasonOf(error));
                     sem.release();
                 }
             });
-        } catch (MOErrorException | MALException | NMFException ex) {
-            LOGGER.log(Level.SEVERE, "Error requesting GPS satellites info.", ex);
+        } catch (MOErrorException ex) {
+            LOGGER.log(Level.WARNING, "The GPS satellites info could not be requested: {0}",
+                    AdapterErrors.reasonOf(ex));
+            return null;
+        } catch (MALException ex) {
+            LOGGER.log(Level.SEVERE, "The GPS satellites info could not be requested.", ex);
+            return null;
+        } catch (NMFException ex) {
+            LOGGER.log(Level.SEVERE, "The GPS satellites info could not be requested.", ex);
             return null;
         }
         try {

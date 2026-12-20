@@ -149,8 +149,10 @@ public class ClockMCAdapter extends MonitorAndControlNMFAdapter {
             process = new ProcessBuilder(setClock.getAbsolutePath(), Long.toString(delta))
                     .redirectErrorStream(true).start();
         } catch (IOException ex) {
+            // Unexpected, as the helper was found executable: logged with its stack trace,
+            // which the reason sent to ground does not carry
             LOGGER.log(Level.SEVERE, "The clock could not be set.", ex);
-            throw new ExecutionFailedException("The clock could not be set: " + ex.getMessage());
+            throw new ExecutionFailedException("The clock could not be set: " + AdapterErrors.reasonOf(ex));
         }
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> copy(process.getInputStream(), output), "set-clock output");
@@ -161,10 +163,9 @@ public class ClockMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             if (!process.waitFor(setClockTimeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                String message = "The clock could not be set: " + SET_CLOCK_EXECUTABLE
-                        + " did not finish within " + setClockTimeoutSeconds + " seconds.";
-                LOGGER.log(Level.SEVERE, message);
-                throw new ExecutionFailedException(message);
+                // Thrown on to the Action service, which reports it to ground: not logged here
+                throw new ExecutionFailedException("The clock could not be set: " + SET_CLOCK_EXECUTABLE
+                        + " did not finish within " + setClockTimeoutSeconds + " seconds.");
             }
             exitCode = process.exitValue();
             reader.join(TimeUnit.SECONDS.toMillis(1));
@@ -198,9 +199,8 @@ public class ClockMCAdapter extends MonitorAndControlNMFAdapter {
         synchronized (output) {
             details = new String(output.toByteArray(), StandardCharsets.UTF_8).trim();
         }
-        String message = details.isEmpty() ? failure + "." : failure + ": " + details;
-        LOGGER.log(Level.SEVERE, message);
-        throw new ExecutionFailedException(message);
+        // Thrown on to the Action service, which reports it to ground: not logged here
+        throw new ExecutionFailedException(details.isEmpty() ? failure + "." : failure + ": " + details);
     }
 
     private static void copy(InputStream in, ByteArrayOutputStream out) {
