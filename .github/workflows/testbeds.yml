@@ -205,12 +205,16 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+      # A cache of its own: this job also downloads released NMF packages from
+      # Maven Central (the baseline of the upgrade tests), which the cache that
+      # the build job saves does not hold. Its first run starts from that cache.
       - name: Restore Maven local repository
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-mo-services-java-jdk21-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-maven-e2e-jdk21-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk21-
             ${{ runner.os }}-maven-mo-services-java-jdk21-
       - name: Install NMF framework
         run: mvn --batch-mode -DskipTests install
@@ -229,12 +233,16 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
+      # A cache of its own: this job also downloads released NMF packages from
+      # Maven Central (the baseline of the upgrade tests), which the cache that
+      # the build job saves does not hold. Its first run starts from that cache.
       - name: Restore Maven local repository
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-mo-services-java-jdk25-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-maven-e2e-jdk25-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk25-
             ${{ runner.os }}-maven-mo-services-java-jdk25-
       - name: Install NMF framework
         run: mvn --batch-mode -DskipTests install
