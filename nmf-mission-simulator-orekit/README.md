@@ -21,6 +21,19 @@ Simulates most of the spacecraft functionalities available through the NMF.
 
 The Orekit library and the reference data it needs to propagate an orbit.
 
+The data, `orekit-data.zip`, comes from the Orekit data repository, with one change:
+its JPL ephemeris is cut to 2015–2050, which takes the zip from 20.7 MB to 9.1 MB.
+When the data is updated, cut the new ephemeris again:
+
+```
+python3 orekit-resources/cut-jpl-ephemeris.py orekit-resources/src/main/resources/orekit-data.zip 2015 2050
+```
+
+`OrekitDataCoverageTest` then checks that the Sun is where the full ephemeris puts it,
+that the ephemeris covers the next 10 years,
+and that the IGRF magnetic field model covers today.
+The simulators cannot start once the data no longer covers the current date.
+
 #### [Platform Services Implementation](platform-services-impl)
 
 Implements NMF Platform Services adapter layer, binding it to the simulator.

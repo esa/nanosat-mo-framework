@@ -20,12 +20,14 @@
  */
 package esa.mo.nmf.sdk;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Date;
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.Test;
 import org.orekit.bodies.CelestialBody;
 import org.orekit.data.LazyLoadedDataContext;
@@ -60,6 +62,32 @@ public class OrekitDataCoverageTest {
         final AbsoluteDate today = new AbsoluteDate(new Date(), context.getTimeScales().getUTC());
         assertSunIsKnown(context, today);
         assertSunIsKnown(context, today.shiftedBy(YEARS_AHEAD * SECONDS_PER_YEAR));
+    }
+
+    /**
+     * The Sun's position in GCRF, in metres, at dates across the range of the
+     * shipped ephemeris, as the full DE-440 file (1990 to 2150) gives it. The
+     * file shipped is a cut of it, so it must give the same positions.
+     */
+    private static final Object[][] SUN_POSITIONS = {
+        {"2015-01-01T00:00:00", 2.560794699428685E10, -1.3290378493257834E11, -5.7615989790362976E10},
+        {"2022-06-21T12:00:00", 5.163399228072958E8, 1.3948465108489362E11, 6.046533548171377E10},
+        {"2036-03-20T06:00:00", 1.4897971231460645E11, -6.97272021490482E8, -3.02950277786562E8},
+        {"2049-12-31T23:00:00", 2.5567546422505978E10, -1.3292053377805835E11, -5.761016716750207E10}};
+
+    @Test
+    public void theSunIsWhereTheFullEphemerisPutsIt() {
+        final LazyLoadedDataContext context = new LazyLoadedDataContext();
+        context.getDataProvidersManager().addProvider(OrekitResources.getOrekitData());
+
+        for (Object[] expected : SUN_POSITIONS) {
+            final AbsoluteDate date = new AbsoluteDate((String) expected[0], context.getTimeScales().getUTC());
+            final Vector3D position = context.getCelestialBodies().getSun()
+                    .getPVCoordinates(date, context.getFrames().getGCRF()).getPosition();
+            assertEquals("Sun x on " + expected[0], (double) expected[1], position.getX(), 1.0);
+            assertEquals("Sun y on " + expected[0], (double) expected[2], position.getY(), 1.0);
+            assertEquals("Sun z on " + expected[0], (double) expected[3], position.getZ(), 1.0);
+        }
     }
 
     /**
