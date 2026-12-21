@@ -233,6 +233,16 @@
                  source/javadoc/gpg-sign steps still apply; here we only swap the
                  deploy mechanism. -->
             <id>release</id>
+            <properties>
+                <!--
+                    The jars with dependencies of the tools (CLI, CTT, MCP adapter,
+                    swarms proxy, Constellation Management Tool) are still built in
+                    target/, but not attached, so they are not published to Maven
+                    Central: they made most of a release's size, which Maven Central
+                    limits per month. They can be taken from target/ for a GitHub release.
+                -->
+                <assembly.attach>false</assembly.attach>
+            </properties>
             <build>
                 <plugins>
                     <!-- Neutralise the nexus-staging plugin inherited from the parent. -->
@@ -272,6 +282,10 @@
                                  validated deployment. -->
                             <autoPublish>false</autoPublish>
                             <waitUntil>validated</waitUntil>
+                            <!-- Only the checksums that Maven Central requires (MD5 and
+                                 SHA-1): the SHA-256 and SHA-512 files made a third of the
+                                 files of a release, which Maven Central limits per month. -->
+                            <checksums>required</checksums>
                             <deploymentName>nanosat-mo-framework-${project.version}</deploymentName>
                         </configuration>
                     </plugin>
