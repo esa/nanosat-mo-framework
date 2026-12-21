@@ -23,20 +23,24 @@ package esa.mo.nmf.sdk;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Date;
 import org.junit.Test;
 import org.orekit.bodies.CelestialBody;
 import org.orekit.data.LazyLoadedDataContext;
 import org.orekit.errors.OrekitException;
 import org.orekit.errors.OrekitIllegalStateException;
+import org.orekit.models.earth.GeoMagneticField;
 import org.orekit.time.AbsoluteDate;
 
 /**
  * Guards the date range of the Orekit data that NMF ships. The simulators
- * start at the current date and point the spacecraft at the Sun, so they
- * cannot start once the JPL ephemeris in the data has ended: in 2025 the
- * simulated Supervisor failed with "no cached entries" because the ephemeris
- * shipped then ended on 2024-12-12 (old NMF issue #1211).
+ * start at the current date, point the spacecraft at the Sun and compute the
+ * Earth's magnetic field, so they cannot start once the data no longer covers
+ * the date: in 2025 the simulated Supervisor failed with "no cached entries"
+ * because the JPL ephemeris shipped then ended on 2024-12-12 (old NMF issue
+ * #1211).
  */
 public class OrekitDataCoverageTest {
 
@@ -56,6 +60,29 @@ public class OrekitDataCoverageTest {
         final AbsoluteDate today = new AbsoluteDate(new Date(), context.getTimeScales().getUTC());
         assertSunIsKnown(context, today);
         assertSunIsKnown(context, today.shiftedBy(YEARS_AHEAD * SECONDS_PER_YEAR));
+    }
+
+    /**
+     * Each IGRF model of the magnetic field is valid for 5 years, and Orekit
+     * refuses the years after it. The next model is only published shortly
+     * before the current one ends, so the check cannot look years ahead: it
+     * fails from the day the simulators would stop starting, when a newer
+     * model must be in orekit-data.zip.
+     */
+    @Test
+    public void theMagneticFieldModelCoversToday() {
+        final LazyLoadedDataContext context = new LazyLoadedDataContext();
+        context.getDataProvidersManager().addProvider(OrekitResources.getOrekitData());
+
+        final LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        final double year = GeoMagneticField.getDecimalYear(today.getDayOfMonth(),
+                today.getMonthValue(), today.getYear());
+        try {
+            assertNotNull(context.getGeoMagneticFields().getIGRF(year));
+        } catch (OrekitException ex) {
+            fail("The Orekit data has no IGRF magnetic field model for " + year
+                    + ": put the newest IGRF.COF in orekit-data.zip (" + ex.getMessage() + ")");
+        }
     }
 
     /**
