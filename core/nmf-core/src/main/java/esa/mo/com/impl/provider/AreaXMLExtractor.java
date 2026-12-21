@@ -100,6 +100,9 @@ public class AreaXMLExtractor {
             URL url = resources.nextElement();
             if ("jar".equals(url.getProtocol())) {
                 JarURLConnection conn = (JarURLConnection) url.openConnection();
+                // A cached JarFile is shared by every reader of the jar in the
+                // process; without the cache, this one is ours to close
+                conn.setUseCaches(false);
                 try (JarFile jar = conn.getJarFile()) {
                     Enumeration<JarEntry> entries = jar.entries();
                     while (entries.hasMoreElements()) {

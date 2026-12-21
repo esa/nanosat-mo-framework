@@ -22,7 +22,11 @@ package esa.mo.com.impl.provider;
 
 import org.ccsds.moims.mo.mal.structures.File;
 import org.ccsds.moims.mo.mal.structures.FileList;
+import org.junit.Assume;
 import org.junit.Test;
+
+import java.io.InputStream;
+import java.net.URL;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -51,5 +55,52 @@ public class DirectoryProviderServiceImplTest {
         // The COM API jar is always on the classpath, so area051-COM.xml must be present
         Set<String> names = result.stream().map(File::getName).collect(Collectors.toSet());
         assertTrue("area051-COM.xml must be discoverable from the classpath", names.contains("area051-COM.xml"));
+    }
+
+    /**
+     * A Supervisor serves getAreaXML many times in one process. Finding the
+     * files opens each API jar through a JarURLConnection, whose JarFile is
+     * shared by every URL of that jar while URL caching is on: the files must
+     * still be readable after the first call, by the next calls and through
+     * the other URLs of the same jar.
+     */
+    @Test
+    public void loadAreaXML_canBeCalledAgainAndLeavesTheJarsReadable() throws Exception {
+        URL comXml = getClass().getClassLoader().getResource("xml/area051-COM.xml");
+        assertNotNull(comXml);
+        Assume.assumeTrue("The COM XML must come from a jar for this test, not " + comXml,
+                "jar".equals(comXml.getProtocol()));
+
+        FileList first = AreaXMLExtractor.loadAreaXML("*");
+        FileList second = AreaXMLExtractor.loadAreaXML("*");
+        FileList single = AreaXMLExtractor.loadAreaXML("area051-COM.xml");
+
+        assertEquals("The second call must return the same files", first.size(), second.size());
+        assertNotNull("A file must still be found by name after the wildcard calls", single);
+        assertEquals(1, single.size());
+
+        // The same jar, read through a URL as the extractor itself does
+        try (InputStream is = comXml.openStream()) {
+            assertTrue("The jar must still be readable through its URL", is.readAllBytes().length > 0);
+        }
+    }
+
+    /**
+     * Two getAreaXML requests may run at the same time. A request that is
+     * reading a file from a jar must not lose it because the other request
+     * finished with the same jar.
+     */
+    @Test
+    public void loadAreaXML_doesNotCloseAJarThatIsBeingRead() throws Exception {
+        URL comXml = getClass().getClassLoader().getResource("xml/area051-COM.xml");
+        assertNotNull(comXml);
+        Assume.assumeTrue("The COM XML must come from a jar for this test, not " + comXml,
+                "jar".equals(comXml.getProtocol()));
+
+        try (InputStream reading = comXml.openStream()) {
+            assertTrue(reading.read() >= 0); // The read has started
+            AreaXMLExtractor.loadAreaXML("*"); // Another request runs to its end
+            assertTrue("The read that had started must finish", reading.readAllBytes().length > 0);
+        }
     }
 }
