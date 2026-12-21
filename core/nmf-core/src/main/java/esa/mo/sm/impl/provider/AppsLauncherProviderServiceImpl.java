@@ -781,9 +781,32 @@ public class AppsLauncherProviderServiceImpl extends AppsLauncherInheritanceSkel
             LOGGER.log(Level.INFO,
                     "App ''{0}'' (id={1}) process exited with code {2}, classified as {3}.",
                     new Object[]{appName, objId, exitCode, stopReason});
+            withdrawDirectoryEntry(appName);
             publishAppEvent(appName, objId, stopReason, exitCode, null);
             storeAppStopped(objId, stopReason, exitCode);
             manager.setRunning(objId, false, null);
+        }
+
+        /**
+         * Removes the Directory entry of an App whose process ended. An App
+         * that stops cleanly removes its entry itself, but a killed or crashed
+         * one cannot, and its entry would advertise addresses that are gone.
+         * This runs before the App is marked as not running, so that a new
+         * run of the App cannot have published its entry yet.
+         */
+        private void withdrawDirectoryEntry(final String appName) {
+            if (directoryService == null) {
+                return;
+            }
+            try {
+                if (directoryService.withdrawProvider(appName)) {
+                    LOGGER.log(Level.INFO, "Removed the Directory entry of the App ''{0}'', "
+                            + "whose process ended without removing it", appName);
+                }
+            } catch (MALException ex) {
+                LOGGER.log(Level.WARNING, "The Directory entry of the App ''" + appName
+                        + "'' could not be removed", ex);
+            }
         }
     }
 

@@ -451,6 +451,31 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
     }
 
     /**
+     * Withdraws the entry of a provider that is gone, such as an App whose
+     * process ended without removing its entry. The entries that this service
+     * added for itself are kept.
+     *
+     * @param providerName the name of the provider
+     * @return true if an entry was withdrawn
+     * @throws MALException if the entry could not be removed from the Archive
+     */
+    public boolean withdrawProvider(final String providerName) throws MALException {
+        if (ownEntries.contains(providerName)) {
+            return false;
+        }
+        boolean withdrawn = false;
+        synchronized (MUTEX) {
+            for (Map.Entry<Long, Provider> entry : new HashMap<>(providersAvailable).entrySet()) {
+                if (providerName.equals(entry.getValue().getProviderName().getValue())) {
+                    removeEntry(entry.getKey());
+                    withdrawn = true;
+                }
+            }
+        }
+        return withdrawn;
+    }
+
+    /**
      * Withdraws all the currently advertised providers from the Directory.
      *
      * @throws UnknownException if a provider to remove is unknown

@@ -21,11 +21,15 @@
 package esa.mo.nmf.testbed.e2e.tests;
 
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
+import esa.mo.nmf.NMFConsumer;
 import esa.mo.nmf.testbed.e2e.AppHarness;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
+import org.ccsds.moims.mo.com.structures.Provider;
+import org.ccsds.moims.mo.com.structures.ProviderList;
+import org.ccsds.moims.mo.mal.structures.URI;
 import org.ccsds.moims.mo.sm.structures.AppEventType;
 import org.ccsds.moims.mo.sm.structures.AppStopped;
 import org.junit.After;
@@ -52,7 +56,9 @@ public class AppLifecycleNominalTest {
 
     private static final SupervisorHarness supervisorHarness = new SupervisorHarness();
 
-    private final AppHarness app = new AppHarness("all-mc-services", supervisorHarness);
+    private static final String APP_NAME = "all-mc-services";
+
+    private final AppHarness app = new AppHarness(APP_NAME, supervisorHarness);
 
     // Self-exit tests spin up their own "benchmark" app. Tracked here so @After
     // can tear it down even when the test fails mid-lifecycle; otherwise a
@@ -153,6 +159,28 @@ public class AppLifecycleNominalTest {
                 events.contains(AppEventType.KILLED));
         Assert.assertFalse("App must not be running after killApp", app.isRunning());
         Assert.assertTrue("OS process must be gone after killApp", app.waitProcessGone(10_000));
+    }
+
+    /**
+     * A killed App cannot remove its own entry from the Directory, so the
+     * Supervisor removes it: the Directory must not list a provider that is
+     * gone (issue #378).
+     */
+    @Test
+    public void testKilledAppIsRemovedFromTheDirectory() throws Exception {
+        LOGGER.info(SEP + "\nRunning: testKilledAppIsRemovedFromTheDirectory()\n" + SEP);
+        app.start();
+        Assert.assertTrue("The running App must be listed in the Directory",
+                waitForDirectoryEntry(APP_NAME, true, EVENT_TIMEOUT_MS));
+
+        List<AppEventType> events = collectEventsAroundAction(
+                () -> app.kill(), EVENT_TIMEOUT_MS, 1);
+        Assert.assertTrue("KILLED event must be received after killApp",
+                events.contains(AppEventType.KILLED));
+
+        // The Supervisor removes the entry before it publishes the KILLED event
+        Assert.assertFalse("The killed App must not be listed in the Directory",
+                hasDirectoryEntry(APP_NAME));
     }
 
     // -------------------------------------------------------------------------
@@ -320,6 +348,37 @@ public class AppLifecycleNominalTest {
     @FunctionalInterface
     private interface Action {
         void run() throws Exception;
+    }
+
+    /**
+     * @return true if the Supervisor's Directory lists a provider of the given name.
+     */
+    private static boolean hasDirectoryEntry(final String providerName) throws Exception {
+        final ProviderList providers = NMFConsumer.retrieveProvidersFromDirectory(
+                new URI(supervisorHarness.getDirectoryURI()));
+        for (Provider provider : providers) {
+            if (providerName.equals(provider.getProviderName().getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Waits until the Directory does, or does not, list a provider of the given name.
+     *
+     * @return true if it did so within the timeout.
+     */
+    private static boolean waitForDirectoryEntry(final String providerName, final boolean listed,
+            final long timeoutMs) throws Exception {
+        final long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (hasDirectoryEntry(providerName) == listed) {
+                return true;
+            }
+            Thread.sleep(250);
+        }
+        return false;
     }
 
     /**
