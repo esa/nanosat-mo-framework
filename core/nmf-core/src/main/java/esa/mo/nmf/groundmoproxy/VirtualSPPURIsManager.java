@@ -44,7 +44,7 @@ public class VirtualSPPURIsManager {
     private final HashMap<String, String> reverseMap = new HashMap<>();
     private final AtomicInteger uniqueAPID;
     private final AtomicInteger uniqueSourceId;
-    private final Object MUTEX = new Object();
+    private final Object lock = new Object();
 
     /**
      * Creates the manager for the given APID range, picking a random starting APID and
@@ -73,7 +73,7 @@ public class VirtualSPPURIsManager {
     public String getURI(String virtualSPPURI) {
         String reverse;
 
-        synchronized (MUTEX) {
+        synchronized (lock) {
             reverse = reverseMap.get(virtualSPPURI);
 
             if (reverse == null) {
@@ -95,7 +95,7 @@ public class VirtualSPPURIsManager {
     public String getVirtualSPPURI(String uriFrom) {
         String virtualAPID;
 
-        synchronized (MUTEX) {
+        synchronized (lock) {
             virtualAPID = virtualAPIDsMap.get(uriFrom);
 
             if (virtualAPID == null) { // If it does not exist...

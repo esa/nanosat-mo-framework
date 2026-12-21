@@ -138,13 +138,7 @@ public class GPSProviderServiceWithTLEImpl extends GPSProviderServiceImpl {
                         Float.parseFloat(fields[HelperGPS.BESTXYZ_FIELD.VZ_DEVIATION])
                 );
             }
-            synchronized (MUTEX) { // Store the latest Position
-                currentCartesianPosition = position;
-                currentCartesianPositionDeviation = positionDeviation;
-                currentCartesianVelocity = velocity;
-                currentCartesianVelocityDeviation = velocityDeviation;
-                timeOfCurrentPositionAndVelocity = System.currentTimeMillis();
-            }
+            storeCurrentPositionAndVelocity(position, positionDeviation, velocity, velocityDeviation);
         } catch (IOException | NumberFormatException e) {
             e.printStackTrace();
             throw e;
@@ -248,10 +242,7 @@ public class GPSProviderServiceWithTLEImpl extends GPSProviderServiceImpl {
             return null;
         }
 
-        synchronized (MUTEX) { // Store the latest Position
-            currentPosition = position;
-            timeOfCurrentPosition = System.currentTimeMillis();
-        }
+        storeCurrentPosition(position);
         return position;
     }
 

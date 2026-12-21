@@ -24,7 +24,9 @@ import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.com.impl.util.HelperCOM;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,9 +65,12 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
     private boolean running = false;
     private final ConnectionProvider connection = new ConnectionProvider();
     /** The providers currently advertised, keyed by their COM object instance id. */
-    protected final Map<Long, Provider> providersAvailable = new ConcurrentHashMap<>();
-    /** Mutex guarding access to {@link #providersAvailable}. */
-    protected final Object MUTEX = new Object();
+    private final Map<Long, Provider> providersAvailable = new ConcurrentHashMap<>();
+    /**
+     * Held while an operation reads and changes {@link #providersAvailable} and
+     * the Archive, so that the operations do not interleave.
+     */
+    private final Object lock = new Object();
     private COMServicesProvider comServices;
     /** The names of the providers whose entries this service added for itself. */
     private final Set<String> ownEntries = ConcurrentHashMap.newKeySet();
@@ -230,7 +235,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
 
         final HashMap<Long, Provider> list;
 
-        synchronized (MUTEX) {
+        synchronized (lock) {
             list = new HashMap<>(providersAvailable);
         }
 
@@ -335,7 +340,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
         checkProviderDetails(newProviderDetails);
         Identifier serviceProviderName = newProviderDetails.getProviderName();
 
-        synchronized (MUTEX) {
+        synchronized (lock) {
             checkEntry(serviceProviderName.getValue(), "add", interaction);
 
             ArchiveDetailsList archDetails = (interaction == null)
@@ -398,7 +403,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
         if (providerObjectKey == null || providerObjectKey == 0) {
             throw new InvalidArgumentException(null);
         }
-        synchronized (MUTEX) {
+        synchronized (lock) {
             if (!this.providersAvailable.containsKey(providerObjectKey)) { // The requested provider does not exist
                 throw new UnknownException(null);
             }
@@ -439,7 +444,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
         }
     }
 
-    /** Removes an entry, from the Archive too, without any check. The caller holds the MUTEX. */
+    /** Removes an entry, from the Archive too, without any check. The caller holds the lock. */
     private void removeEntry(final Long providerObjectKey) throws MALException {
         ArchiveManager manager = comServices.getArchiveService().getArchiveManager();
         IdentifierList domain = ConfigurationProviderSingleton.getDomain();
@@ -448,6 +453,15 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
         manager.removeEntries(DirectoryServiceInfo.PROVIDER_OBJECT_TYPE, domain, providerIds, null);
 
         this.providersAvailable.remove(providerObjectKey); // Remove the provider...
+    }
+
+    /**
+     * @return a copy of the entries of the providers, as they are now
+     */
+    protected List<Provider> providers() {
+        synchronized (lock) {
+            return new ArrayList<>(providersAvailable.values());
+        }
     }
 
     /**
@@ -464,7 +478,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
             return false;
         }
         boolean withdrawn = false;
-        synchronized (MUTEX) {
+        synchronized (lock) {
             for (Map.Entry<Long, Provider> entry : new HashMap<>(providersAvailable).entrySet()) {
                 if (providerName.equals(entry.getValue().getProviderName().getValue())) {
                     removeEntry(entry.getKey());
@@ -483,7 +497,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
      * @throws MALException if a communication error occurs
      */
     public void withdrawAllProviders() throws UnknownException, InvalidArgumentException, MALException {
-        synchronized (MUTEX) {
+        synchronized (lock) {
             for (Long key : providersAvailable.keySet()) {
                 removeEntry(key);
             }

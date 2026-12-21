@@ -77,23 +77,23 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
     protected GPSAdapterInterface adapter;
     private ConfigurationChangeListener configurationAdapter;
 
-    /** Mutex guarding the cached position and velocity fields below. */
-    protected final Object MUTEX = new Object();
+    /** Guards the last known position and velocity fields below. */
+    private final Object positionLock = new Object();
     /** Last known geodetic position. */
-    protected Position currentPosition = null;
+    private Position currentPosition = null;
     /** Last known cartesian position. */
-    protected VectorD3D currentCartesianPosition = null;
+    private VectorD3D currentCartesianPosition = null;
     /** Estimated deviation of the last known cartesian position. */
-    protected VectorF3D currentCartesianPositionDeviation = null;
+    private VectorF3D currentCartesianPositionDeviation = null;
     /** Last known cartesian velocity. */
-    protected VectorD3D currentCartesianVelocity = null;
+    private VectorD3D currentCartesianVelocity = null;
     /** Estimated deviation of the last known cartesian velocity. */
-    protected VectorF3D currentCartesianVelocityDeviation = null;
+    private VectorF3D currentCartesianVelocityDeviation = null;
 
     /** Timestamp, in milliseconds, of the last known position. */
-    protected long timeOfCurrentPosition;
+    private long timeOfCurrentPosition;
     /** Timestamp, in milliseconds, of the last known position and velocity. */
-    protected long timeOfCurrentPositionAndVelocity;
+    private long timeOfCurrentPositionAndVelocity;
 
     /**
      * Default constructor.
@@ -228,7 +228,7 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
         final Position pos;
         final long startTime;
 
-        synchronized (MUTEX) {
+        synchronized (positionLock) {
             pos = currentPosition;
             startTime = timeOfCurrentPosition;
         }
@@ -400,7 +400,7 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
         final VectorF3D velocityDeviation;
         final long startTime;
 
-        synchronized (MUTEX) {
+        synchronized (positionLock) {
             position = currentCartesianPosition;
             positionDeviation = currentCartesianPositionDeviation;
             velocity = currentCartesianVelocity;
@@ -438,7 +438,7 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
         final VectorD3D velocity;
         final VectorF3D velocityDeviation;
 
-        synchronized (MUTEX) {
+        synchronized (positionLock) {
             position = currentCartesianPosition;
             positionDeviation = currentCartesianPositionDeviation;
             velocity = currentCartesianVelocity;
@@ -724,13 +724,7 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
                     Float.parseFloat(fields[HelperGPS.BESTXYZ_FIELD.VZ_DEVIATION])
             );
 
-            synchronized (MUTEX) { // Store the latest Position
-                currentCartesianPosition = position;
-                currentCartesianPositionDeviation = positionDeviation;
-                currentCartesianVelocity = velocity;
-                currentCartesianVelocityDeviation = velocityDeviation;
-                timeOfCurrentPositionAndVelocity = System.currentTimeMillis();
-            }
+            storeCurrentPositionAndVelocity(position, positionDeviation, velocity, velocityDeviation);
         } catch (IOException | NumberFormatException e) {
             LOGGER.log(Level.SEVERE, e.getMessage());
             throw e;
@@ -752,11 +746,40 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
             return null;
         }
 
-        synchronized (MUTEX) { // Store the latest Position
+        storeCurrentPosition(position);
+        return position;
+    }
+
+    /**
+     * Stores the last known geodetic position, timestamped now.
+     *
+     * @param position the position
+     */
+    protected void storeCurrentPosition(final Position position) {
+        synchronized (positionLock) {
             currentPosition = position;
             timeOfCurrentPosition = System.currentTimeMillis();
         }
-        return position;
+    }
+
+    /**
+     * Stores the last known cartesian position and velocity, timestamped now.
+     *
+     * @param position the position
+     * @param positionDeviation the estimated deviation of the position
+     * @param velocity the velocity
+     * @param velocityDeviation the estimated deviation of the velocity
+     */
+    protected void storeCurrentPositionAndVelocity(final VectorD3D position,
+            final VectorF3D positionDeviation, final VectorD3D velocity,
+            final VectorF3D velocityDeviation) {
+        synchronized (positionLock) {
+            currentCartesianPosition = position;
+            currentCartesianPositionDeviation = positionDeviation;
+            currentCartesianVelocity = velocity;
+            currentCartesianVelocityDeviation = velocityDeviation;
+            timeOfCurrentPositionAndVelocity = System.currentTimeMillis();
+        }
     }
 
 }
