@@ -30,7 +30,26 @@ import org.ccsds.moims.mo.platform.structures.*;
  * with the ADCS.
  */
 public class HelperIADCS100 {
+
+    /**
+     * Radians per second in one revolution per minute. The iADCS-100 gives the
+     * speeds of its reaction wheels in rpm, and the Autonomous ADCS service in
+     * rad/s.
+     */
+    private static final double RAD_PER_SEC_PER_RPM = 2 * Math.PI / 60;
+
     private HelperIADCS100() {
+    }
+
+    /**
+     * Converts a reaction wheel speed of the iADCS-100, in rpm, to the rad/s
+     * of the Autonomous ADCS service.
+     *
+     * @param rpm the speed in rpm
+     * @return the speed in rad/s
+     */
+    private static float rpmToRadPerSec(final short rpm) {
+        return (float) (rpm * RAD_PER_SEC_PER_RPM);
     }
 
 
@@ -533,36 +552,40 @@ public class HelperIADCS100 {
     }
 
     /**
-     * Returns the current wheel speed from actuator tm.
+     * Returns the current speeds of the reaction wheels X, Y and Z from the
+     * actuator telemetry, which gives them in rpm, in rad/s.
      *
      * @param actuatorTM the actuator tm
-     * @return the current wheel speed from actuator tm
+     * @return the current wheel speeds, in rad/s
      */
     public static WheelsSpeed getCurrentWheelSpeedFromActuatorTM(byte[] actuatorTM) {
         FloatList velocity = new FloatList();
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_X));
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_Y));
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_Z));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_X)));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_Y)));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_CURRENT_SPEED_Z)));
         return new WheelsSpeed(velocity);
     }
 
     /**
-     * Returns the target wheel speed from actuator tm.
+     * Returns the last target speeds of the reaction wheels X, Y and Z from the
+     * actuator telemetry, in rad/s. The telemetry gives a target in the unit of
+     * the target mode of the wheel, which is rpm in speed mode, the only mode
+     * that a speed target has.
      *
      * @param actuatorTM the actuator tm
-     * @return the target wheel speed from actuator tm
+     * @return the target wheel speeds, in rad/s
      */
     public static WheelsSpeed getTargetWheelSpeedFromActuatorTM(byte[] actuatorTM) {
         FloatList velocity = new FloatList();
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_X));
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_Y));
-        velocity.add((float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_Z));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_X)));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_Y)));
+        velocity.add(rpmToRadPerSec(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                FWRefFineADCS.ACTUATORTM_IDX.RW_LAST_TARGET_Z)));
         return new WheelsSpeed(velocity);
     }
 
