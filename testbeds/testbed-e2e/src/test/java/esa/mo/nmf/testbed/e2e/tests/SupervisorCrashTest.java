@@ -21,16 +21,12 @@
 package esa.mo.nmf.testbed.e2e.tests;
 
 import esa.mo.nmf.testbed.e2e.AppHarness;
+import esa.mo.nmf.testbed.e2e.FilesystemHarness;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
@@ -51,6 +47,8 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SEP;
 public class SupervisorCrashTest {
 
     private static final String APP_NAME = "all-mc-services";
+    private static final File FILESYSTEM_COPY =
+            new File("target/space-filesystem-crash/nanosat-mo-framework").getAbsoluteFile();
     private static final long CRASH_TIMEOUT_MS = 10_000;
     /** How long the Apps get to end after the Supervisor's JVM is gone. */
     private static final long APPS_GONE_TIMEOUT_MS = 15_000;
@@ -71,7 +69,7 @@ public class SupervisorCrashTest {
     @Test
     public void theAppsEndWhenTheSupervisorCrashes() throws Exception {
         LOGGER.info(SEP + "\nRunning: theAppsEndWhenTheSupervisorCrashes()\n" + SEP);
-        supervisor.setUp(copyOfTheFilesystem());
+        supervisor.setUp(new FilesystemHarness(FILESYSTEM_COPY).getNmfDir());
         AppHarness app = new AppHarness(APP_NAME, supervisor);
         app.start();
         Assert.assertTrue("The App must be running before the Supervisor crashes", app.isRunning());
@@ -91,30 +89,5 @@ public class SupervisorCrashTest {
                 .collect(Collectors.toList());
         Assert.assertTrue("The App's processes outlived the Supervisor by "
                 + APPS_GONE_TIMEOUT_MS / 1000 + " s: " + survivors, survivors.isEmpty());
-    }
-
-    /** A copy of the generated filesystem, for this test alone. */
-    private static File copyOfTheFilesystem() throws IOException {
-        final Path source = new File(System.getProperty(SupervisorHarness.PROP_FILESYSTEM)).toPath();
-        final Path target = source.getParent().resolveSibling("space-filesystem-crash")
-                .resolve(source.getFileName());
-        if (Files.exists(target)) {
-            try (Stream<Path> old = Files.walk(target)) {
-                for (Path path : old.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) {
-                    Files.delete(path);
-                }
-            }
-        }
-        try (Stream<Path> files = Files.walk(source)) {
-            for (Path path : files.collect(Collectors.toList())) {
-                final Path copy = target.resolve(source.relativize(path));
-                if (Files.isDirectory(path)) {
-                    Files.createDirectories(copy);
-                } else {
-                    Files.copy(path, copy, StandardCopyOption.COPY_ATTRIBUTES);
-                }
-            }
-        }
-        return target.toFile();
     }
 }

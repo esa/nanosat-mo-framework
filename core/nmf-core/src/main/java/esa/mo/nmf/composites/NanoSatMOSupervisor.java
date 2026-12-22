@@ -78,6 +78,12 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
             = new PackageManagementProviderServiceImpl();
     private final AppsLauncherProviderServiceImpl appsLauncherService
             = new AppsLauncherProviderServiceImpl();
+    /**
+     * The access control of the Supervisor, set up before its first service
+     * starts. It refuses every call that is not the Supervisor's own until the
+     * Supervisor is ready.
+     */
+    private final AccessControlAuthority authority = new AccessControlAuthority();
     private final CommandExecutorProviderServiceImpl commandExecutorService
             = new CommandExecutorProviderServiceImpl();
 
@@ -127,8 +133,12 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
         }
         mcAdapter = new CompositeMCAdapter(mcAdapters);
 
-        // Every MAL context of the Supervisor uses NMF's access control
+        // Every MAL context of the Supervisor uses NMF's access control, which
+        // refuses every call that is not the Supervisor's own until the
+        // Supervisor is ready: its services can receive calls as soon as each
+        // of them starts, well before its access control is set up (NMF-2026-017)
         NMFAccessControl.install();
+        NMFAccessControl.INSTANCE.enforce(authority);
 
         // The Supervisor has no provider.properties of its own, so it sets the
         // transport in-process rather than via HelperMisc (which only warned).
@@ -162,6 +172,14 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
         try {
             Quota stdQuota = new Quota();
             this.comServices.init();
+            // The transport is open from the first service on: from now on the
+            // Supervisor's own messages to its services must be marked as its own
+            SingleConnectionDetails archive = comServices.getArchiveService().getConnection()
+                    .getPrimaryConnectionDetails();
+            authority.addSupervisorURI(archive.getProviderURI().toString());
+            SingleConnectionDetails archive2 = comServices.getArchiveService().getConnection()
+                    .getSecondaryConnectionDetails();
+            authority.addSupervisorURI((archive2 != null) ? archive2.getProviderURI().toString() : null);
             this.heartbeatService.init();
             this.directoryService.init(comServices);
             // Before any App can be started, so that each starts with the Java
@@ -260,6 +278,7 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
         String secondaryURI = (det != null) ? det.getProviderURI().toString() : null;
         boolean supervisorSecret = startAccessControl(primaryURI, secondaryURI);
         checkSecurityPostureDrift();
+        authority.setReady();
         writeCentralDirectoryServiceURI(primaryURI, secondaryURI);
 
         // A Supervisor that ground cannot command does not confirm its boot, so
@@ -280,15 +299,17 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
     }
 
     /**
-     * Has the Supervisor check every request it receives, as the access control
-     * mode says, with the supervisor secret that the filesystem was
-     * generated with. The credential of each App is added when it starts.
+     * Sets up the access control of the Supervisor, so that it checks every
+     * request it receives as the access control mode says, with the supervisor
+     * secret that the filesystem was generated with, once it is ready. The
+     * credential of each App is added when it starts.
      *
      * @return true if the supervisor secret was read
      */
     private boolean startAccessControl(String primaryURI, String secondaryURI) {
         boolean supervisorSecretRead = false;
-        AccessControlAuthority authority = new AccessControlAuthority(primaryURI, secondaryURI);
+        authority.addSupervisorURI(primaryURI);
+        authority.addSupervisorURI(secondaryURI);
         authority.setRecorder(appsLauncherService::storeUnauthorisedCall);
         File supervisorSecret = new File(Deployment.getBootloaderDir(), Deployment.FILE_SUPERVISOR_SECRET);
         if (supervisorSecret.isFile()) {
@@ -302,7 +323,6 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
             LOGGER.log(Level.WARNING, "There is no supervisor secret at {0}: in enforce mode, "
                     + "no call from ground will be accepted", supervisorSecret);
         }
-        NMFAccessControl.INSTANCE.enforce(authority);
         // Only an App may add or remove its own entry in the Directory, and no caller the Supervisor's
         directoryService.setEntryCheck(authority::checkDirectoryEntry);
         AccessControlMode mode = AccessControlMode.current();

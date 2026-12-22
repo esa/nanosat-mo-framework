@@ -33,6 +33,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.AuthenticationFailedException;
 import org.ccsds.moims.mo.mal.AuthorisationFailException;
+import org.ccsds.moims.mo.mal.DestinationTransientException;
 import org.ccsds.moims.mo.mal.MALArea;
 import org.ccsds.moims.mo.mal.MALContextFactory;
 import org.ccsds.moims.mo.mal.MALOperation;
@@ -150,7 +151,14 @@ public final class AccessControlAuthority {
         void record(String app, String permission, String operation, URI from, String entry, boolean refused);
     }
 
-    private final Set<String> supervisorAddresses = new HashSet<>();
+    private final Set<String> supervisorAddresses = ConcurrentHashMap.newKeySet();
+    /**
+     * Whether the Supervisor has started. Until then only its own messages are
+     * accepted, so that nothing reaches a service of a Supervisor that is not
+     * ready, nor goes unchecked (NMF-2026-017).
+     */
+    private volatile boolean ready;
+    private final AtomicLong refusedWhileStarting = new AtomicLong();
     private volatile Recorder recorder;
     private final Map<String, Caller> callers = new ConcurrentHashMap<>();
     private final Map<String, String> credentialOfApp = new ConcurrentHashMap<>();
@@ -176,11 +184,37 @@ public final class AccessControlAuthority {
      */
     public AccessControlAuthority(final String... supervisorURIs) {
         for (String uri : supervisorURIs) {
-            if (uri != null) {
-                supervisorAddresses.add(NMFAccessControl.addressOf(uri));
-            }
+            addSupervisorURI(uri);
         }
         self = new Caller(null, Collections.emptySet(), ownMark);
+    }
+
+    /**
+     * Adds a URI of the Supervisor's own services, as soon as the Supervisor
+     * has opened the transport it is on, so that its own messages to it are
+     * marked from then on.
+     *
+     * @param uri a URI of one of the Supervisor's own services, or null for
+     * none
+     */
+    public void addSupervisorURI(final String uri) {
+        if (uri != null) {
+            supervisorAddresses.add(NMFAccessControl.addressOf(uri));
+        }
+    }
+
+    /**
+     * Has the authority check the calls as its mode says, once the Supervisor
+     * has started. Until then, it refuses every call and every publishing that
+     * is not the Supervisor's own, whatever the mode, with an error that says
+     * that the Supervisor is still starting.
+     */
+    public void setReady() {
+        ready = true;
+        long refused = refusedWhileStarting.get();
+        if (refused > 0) {
+            LOGGER.log(Level.WARNING, "{0} call(s) were refused while the Supervisor was starting", refused);
+        }
     }
 
     /**
@@ -239,6 +273,10 @@ public final class AccessControlAuthority {
      * @throws MALCheckErrorException if the message is refused
      */
     public void check(final MALMessageHeader header) throws MALCheckErrorException {
+        if (!ready) {
+            checkWhileStarting(header);
+            return;
+        }
         AccessControlMode mode = AccessControlMode.current();
         if (mode == AccessControlMode.OFF) {
             return;
@@ -282,6 +320,26 @@ public final class AccessControlAuthority {
         refuse(mode, new AuthorisationFailException(missingPermission(call.permission)),
                 "App '" + caller.app + "' called " + call.permission + " (" + call.operation
                 + ") without the permission " + call.permission, caller.app, call, header);
+    }
+
+    /**
+     * Refuses a call or a publishing that a Supervisor that has not started yet
+     * receives, unless it is its own. A reply to one of its own requests is
+     * accepted.
+     */
+    private void checkWhileStarting(final MALMessageHeader header) throws MALCheckErrorException {
+        if (!isInitiating(header) && !isPublishing(header)) {
+            return;
+        }
+        if (identify(header, true) == self) {
+            return;
+        }
+        if (refusedWhileStarting.incrementAndGet() == 1) {
+            LOGGER.log(Level.WARNING, "Refused: a call from {0} while the Supervisor is starting; "
+                    + "the calls refused until it is ready are counted", header.getFromURI());
+        }
+        throw new MALCheckErrorException(new DestinationTransientException(
+                "The Supervisor is still starting: try again once it is ready"), null);
     }
 
     /**

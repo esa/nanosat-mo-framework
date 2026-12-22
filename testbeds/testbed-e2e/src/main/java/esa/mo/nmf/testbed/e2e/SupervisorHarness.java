@@ -31,6 +31,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -108,8 +109,24 @@ public class SupervisorHarness {
      * does not become ready within the timeout.
      */
     public void setUp(final File filesystem) throws IOException {
-        // The calls of the testbed come from ground: they present the credential
-        // of ground that the filesystem was generated with
+        start(filesystem, Collections.emptyMap(), STARTUP_TIMEOUT_SECONDS);
+        presentGroundCredential();
+    }
+
+    /**
+     * Starts the Supervisor from a given NMF filesystem, with the given
+     * variables added to the environment of its start script, and blocks until
+     * it is ready. Unlike {@link #setUp(File)}, the calls of this process
+     * present no credential until {@link #presentGroundCredential()} is called.
+     *
+     * @param filesystem The root of the NMF filesystem to start from.
+     * @param environment The variables to add to the environment.
+     * @param timeoutSeconds How long to wait for the Supervisor to be ready.
+     * @throws IOException if the directory does not exist, or the Supervisor
+     * does not become ready within the timeout.
+     */
+    public void start(final File filesystem, final Map<String, String> environment,
+            final int timeoutSeconds) throws IOException {
         NMFAccessControl.install();
         nmfDir = filesystem;
         if (!nmfDir.exists()) {
@@ -118,6 +135,7 @@ public class SupervisorHarness {
         deleteBootReportOnce(nmfDir);
 
         ProcessBuilder pb = buildSupervisorProcess(nmfDir);
+        pb.environment().putAll(environment);
         process = pb.start();
 
         // Drain stdout/stderr in the background so the internal pipe never blocks.
@@ -138,9 +156,16 @@ public class SupervisorHarness {
         logDrainer.setDaemon(true);
         logDrainer.start();
 
-        this.waitForReadiness();
+        this.waitForReadiness(timeoutSeconds);
         LOGGER.info("Supervisor is ready. Directory URI: " + directoryURI);
+    }
 
+    /**
+     * Has the calls of this process to the Supervisor present the credential
+     * of ground that the filesystem was generated with, as the calls of the
+     * testbed do: they come from ground.
+     */
+    public void presentGroundCredential() {
         System.setProperty(NMFAccessControl.SUPERVISOR_SECRET_FILE_PROPERTY,
                 new File(new File(nmfDir, "bootloader"), "supervisor-secret.credential").getAbsolutePath());
         NMFAccessControl.presentSupervisorSecret(directoryURI);
@@ -321,8 +346,8 @@ public class SupervisorHarness {
         return pb;
     }
 
-    private void waitForReadiness() throws IOException {
-        long deadline = System.currentTimeMillis() + STARTUP_TIMEOUT_SECONDS * 1000L;
+    private void waitForReadiness(final int timeoutSeconds) throws IOException {
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
         while (System.currentTimeMillis() < deadline) {
             if (!process.isAlive()) {
                 throw new IOException("Supervisor process exited unexpectedly during startup. "
@@ -347,7 +372,7 @@ public class SupervisorHarness {
                     + "Log:\n" + String.join("\n", getProviderLog()));
         }
         throw new IOException("Supervisor did not become ready within "
-                + STARTUP_TIMEOUT_SECONDS + " seconds. "
+                + timeoutSeconds + " seconds. "
                 + "Log:\n" + String.join("\n", getProviderLog()));
     }
 
@@ -366,5 +391,4 @@ public class SupervisorHarness {
         }
         return null;
     }
-
 }

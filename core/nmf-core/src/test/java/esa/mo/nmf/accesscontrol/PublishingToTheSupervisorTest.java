@@ -58,7 +58,7 @@ public class PublishingToTheSupervisorTest {
     @Test
     public void enforceRefusesAPublisherThatIsNotTheSupervisor() {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         byte[] appCredential = NMFAccessControl.newCredential();
         authority.registerApp("some-app", appCredential, Collections.singleton("Supervisor.SM.AppsLauncher"));
 
@@ -77,7 +77,7 @@ public class PublishingToTheSupervisorTest {
     @Test
     public void auditLetsAPublisherThatIsNotTheSupervisorThrough() throws Exception {
         System.setProperty(AccessControlMode.PROPERTY, "audit");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         for (UOctet stage : PUBLISHER_STAGES) {
             authority.check(publisherMessage(stage, SUPERVISOR + "/AppsLauncherInternalBroker", new Blob()));
         }
@@ -86,7 +86,7 @@ public class PublishingToTheSupervisorTest {
     @Test
     public void theSupervisorsOwnPublishersAreAccepted() throws Exception {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         for (UOctet stage : PUBLISHER_STAGES) {
             MALMessageHeader header = publisherMessage(stage, SUPERVISOR + "/AppsLauncherInternalBroker",
                     new Blob());
@@ -98,12 +98,12 @@ public class PublishingToTheSupervisorTest {
     @Test
     public void theMarkOfOneSupervisorIsNotThatOfAnother() {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority other = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority other = ReadyAuthority.of(SUPERVISOR + "/Directory");
         MALMessageHeader header = publisherMessage(MALPubSubOperation.PUBLISH_STAGE,
                 SUPERVISOR + "/AppsLauncherInternalBroker", new Blob());
         other.markOwnMessage(header);
         try {
-            new AccessControlAuthority(SUPERVISOR + "/Directory").check(header);
+            ReadyAuthority.of(SUPERVISOR + "/Directory").check(header);
             Assert.fail("A mark made by another Supervisor must be refused");
         } catch (MALCheckErrorException expected) {
             // Refused
@@ -112,7 +112,7 @@ public class PublishingToTheSupervisorTest {
 
     @Test
     public void publishingThatTheSupervisorSendsToABrokerOfAnAppIsNotMarked() {
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         MALMessageHeader header = publisherMessage(MALPubSubOperation.PUBLISH_STAGE, APP + "/ParameterBroker",
                 new Blob());
         authority.markOwnMessage(header);

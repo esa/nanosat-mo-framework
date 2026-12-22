@@ -95,7 +95,7 @@ public class RequestsToTheSupervisorTest {
 
     private static void assertRefused(String what, MALMessageHeader header) {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         try {
             authority.check(header);
             Assert.fail(what + " must be refused");

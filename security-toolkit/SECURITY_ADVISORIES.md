@@ -28,6 +28,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-014](#nmf-2026-014-a-bubblewrap-sandbox-lets-an-app-read-the-whole-filesystem-and-the-other-apps) | A bubblewrap sandbox lets an App read the whole filesystem and the other Apps | Fixed | >= 5.0, < 6.0 | 6.0 | — |
 | [NMF-2026-015](#nmf-2026-015-an-app-container-can-change-the-nmf-root-and-has-no-resource-limits) | An App container can change the NMF root, and has no resource limits | Fixed | >= 5.0, < 6.0 | 6.0 | — |
 | [NMF-2026-016](#nmf-2026-016-a-credential-sent-to-the-supervisor-can-be-captured-and-replayed) | A credential sent to the Supervisor can be captured and replayed | Fixed | 6.0 development snapshots | 6.0 | — |
+| [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
 
 ---
 
@@ -1379,3 +1380,80 @@ and one HMAC-SHA256 on each side of a request, a fraction of a microsecond on a 
 [2] Setting: `access-control-credentials` in the bootloader configuration, from the `accessControlCredentials` parameter of the `generate-filesystem` goal (`nmf-linux-maven-plugin`), passed to each App by `AppsLauncherManager`.
 
 [3] Tests: `CounterWindowTest` (`nmf-core`) checks that each counter of a session is accepted once and never again; `DirectoryEntryOwnershipTest` now signs its requests as a caller does.
+
+---
+
+### NMF-2026-017: The Supervisor accepts every call while it starts, before its access control is set up
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` |
+| Affected versions | 6.0; the access control was added in 6.0, and before it every call was accepted at any time (see [NMF-2026-010](#nmf-2026-010-unauthenticated-command-execution-through-the-commandexecutor-service)) |
+| Fixed in | 6.1 |
+| Reported | Found by the NMF maintainers, while looking at old NMF issue #1203 |
+| Severity | High (whoever reaches the Supervisor while it starts can call every service of the Supervisor without a credential, also in enforce mode) |
+| CVSS | 8.1, `CVSS:3.0/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H` |
+| Weaknesses | CWE-636: Not Failing Securely ('Failing Open'); CWE-696: Incorrect Behavior Order |
+
+#### Impact
+
+When the Supervisor starts, it first starts its services:
+COM, Directory, Heartbeat, Apps Launcher, Command Executor, Package Management, the MC services and the Platform services of its mission.
+Each of them can receive calls from the moment it starts.
+Only at the end of its start does the Supervisor set up its access control, once it has listed its services in its Directory.
+
+Until then, the access control has nothing to check the calls with, and lets every call that the Supervisor receives through, whatever the mode.
+So between opening its port and setting up its access control, the Supervisor accepts every call, from any caller and with no credential, also in `enforce` mode.
+This includes `runCommand` of the Command Executor, which runs a shell command as the Supervisor's user,
+the installation of a package, and the start and stop of Apps.
+Nothing records these calls as `UnauthorisedCall` objects, as nothing checks them.
+
+The window lasts as long as the Supervisor takes to start its services and those of its mission, and to load its previous configurations.
+It is a fraction of a second for the testbed's Supervisor on a desktop computer,
+and longer on a slow on-board computer or for a mission whose Platform services take time to start, such as the Orekit simulator.
+
+To use it, a caller must reach the Supervisor's port while the Supervisor starts.
+The Supervisor's address is the same at each start: MAL TCP/IP takes the port set in its `transport.properties`, or else the first free port from 1024.
+A caller that sends the same call again and again therefore gets it through at each start:
+the boot of the on-board computer, a restart or a fallback by the bootloader, or a restart after a crash.
+A caller that can make the Supervisor crash can bring the window about.
+
+The Supervisor starts no App while it starts, so an App cannot use the window,
+except an App that outlived a crash of the previous Supervisor, as Apps did until 6.1.
+
+#### Workarounds
+
+* Make sure that only ground can reach the Supervisor's MAL ports,
+  for example with a firewall on the spacecraft's network.
+* Bind the Supervisor's transport to the loopback wherever nothing outside the computer needs to reach it:
+  `org.ccsds.moims.mo.mal.transport.tcpip.autohost=false` and `org.ccsds.moims.mo.mal.transport.tcpip.host=127.0.0.1` in its `transport.properties`.
+
+#### Fix
+
+The Supervisor sets up its access control before its first service starts, and refuses every call that is not its own until it is ready:
+
+* Until the Supervisor is ready, every request and every publishing that it receives is refused, in every mode, `off` and `audit` included,
+  with a `DESTINATION_TRANSIENT` error that says that the Supervisor is still starting, so that the caller can try again.
+  The first call refused is logged as a warning, and the number of calls refused while the Supervisor started is logged once it is ready.
+* The Supervisor's own requests and publishing to its services, and the replies to its own requests, go through while it starts:
+  it learns its own address as soon as its first service has opened the transport, and marks its own messages from then on.
+* The Supervisor is ready once it has listed its services in its Directory and loaded its credentials.
+  From then on, the mode decides as before.
+
+A new access control authority is not ready until it is told so: a Supervisor that fails to start refuses every call rather than accepting them.
+This also fixes old NMF issue #1203: `runApp` is refused until the Supervisor has listed its services in its Directory.
+
+#### References
+
+[1] Start of the Supervisor: `NanoSatMOSupervisor.init`, which called `startAccessControl` last, in `nmf-core`;
+`NMFAccessControl.check`, which let a received call through while no `AccessControlAuthority` was set.
+The fix is in `AccessControlAuthority.setReady` and `NanoSatMOSupervisor.init`.
+
+[2] Test: `SupervisorStartUpAccessControlTest` (`testbed-e2e`) starts a Supervisor in enforce mode while a caller without credential, in a process of its own (`UnknownCaller`), asks its Apps Launcher for the list of Apps every 20 ms.
+It failed on 6.0: the Supervisor answered a call before it was ready.
+`RequestsWhileTheSupervisorStartsTest` (`nmf-core`) checks that an authority that is not ready refuses every call in every mode, and lets the Supervisor's own requests and the replies to them through.
+
+[3] The same window let `runApp` start an App before the Supervisor has listed its services in its Directory, so that the App does not find them (old NMF issue #1203).

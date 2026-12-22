@@ -66,7 +66,7 @@ public class RequestsTheSupervisorSendsToItselfTest {
     @Test
     public void aRequestThatTheSupervisorSendsToItselfIsAccepted() throws Exception {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         MALMessageHeader header = request(SUPERVISOR + COMMAND_EXECUTOR, new Blob());
 
         authority.markOwnMessage(header);
@@ -76,7 +76,7 @@ public class RequestsTheSupervisorSendsToItselfTest {
     @Test
     public void theSameRequestWithoutTheMarkIsRefused() {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         try {
             authority.check(request(SUPERVISOR + COMMAND_EXECUTOR, new Blob()));
             Assert.fail("A request without the mark and without credentials must be refused");
@@ -89,9 +89,9 @@ public class RequestsTheSupervisorSendsToItselfTest {
     public void theMarkOfOneSupervisorIsNotThatOfAnother() {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
         MALMessageHeader header = request(SUPERVISOR + COMMAND_EXECUTOR, new Blob());
-        new AccessControlAuthority(SUPERVISOR + "/Directory").markOwnMessage(header);
+        ReadyAuthority.of(SUPERVISOR + "/Directory").markOwnMessage(header);
         try {
-            new AccessControlAuthority(SUPERVISOR + "/Directory").check(header);
+            ReadyAuthority.of(SUPERVISOR + "/Directory").check(header);
             Assert.fail("A request marked by another Supervisor must be refused");
         } catch (MALCheckErrorException expected) {
             // Refused
@@ -100,7 +100,7 @@ public class RequestsTheSupervisorSendsToItselfTest {
 
     @Test
     public void aRequestThatTheSupervisorSendsToAnAppIsNotMarked() {
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         MALMessageHeader header = request(APP + "/some-app-Parameter", new Blob());
 
         authority.markOwnMessage(header);
@@ -110,7 +110,7 @@ public class RequestsTheSupervisorSendsToItselfTest {
 
     @Test
     public void aRequestThatCarriesACredentialKeepsIt() {
-        AccessControlAuthority authority = new AccessControlAuthority(SUPERVISOR + "/Directory");
+        AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
         byte[] credential = NMFAccessControl.newCredential();
         MALMessageHeader header = request(SUPERVISOR + COMMAND_EXECUTOR, new Blob(credential.clone()));
 
