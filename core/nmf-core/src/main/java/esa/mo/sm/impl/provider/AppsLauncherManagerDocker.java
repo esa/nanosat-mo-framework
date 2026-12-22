@@ -141,6 +141,9 @@ public class AppsLauncherManagerDocker extends AppsLauncherManager {
         ret.add(DOCKER_CMD);
         ret.add("run");
         ret.add("--rm"); // remove the container once it exits
+        // Keep the standard input open, so that the app reads its end when the
+        // Supervisor ends (see EndWithSupervisor): without it the app reads none
+        ret.add("-i");
         ret.add("--name");
         ret.add(containerName(appName));
         ret.add("--network");

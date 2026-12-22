@@ -75,6 +75,21 @@ An unknown value is never taken for ``none``.
    The isolation mode applies on Linux. When the Supervisor runs on Windows it always uses the Windows app
    launcher, whatever ``appsIsolation`` is set to.
 
+When the Supervisor ends
+------------------------
+
+The apps that the Supervisor started end with it, in every isolation mode, even when it is killed.
+A clean shutdown stops them, but a Supervisor that is killed or crashes runs no shutdown code.
+Linux does not end the processes of a parent that dies, so these apps would keep running.
+No Supervisor would know of them, and the next one could not start them again while they hold their lock.
+
+So the Supervisor starts each app with a pipe as its standard input and never writes to it.
+When the Supervisor's process ends, however it ends, the kernel closes the pipe.
+The app then reads the end of its standard input and closes itself.
+The Supervisor sets the ``esa.mo.nmf.endWithSupervisor`` system property for the apps it starts.
+An app started in any other way, such as from a terminal or an IDE, does not watch its standard input.
+Under ``docker-containers`` the container is run with ``-i``, so that the app has the pipe as its standard input.
+
 Isolation mode: none
 --------------------
 
@@ -137,7 +152,7 @@ Each NMF App runs inside a bubblewrap (``bwrap``) sandbox. The sandbox configura
 - The ``PATH`` is the bin directory of the Supervisor's Java runtime, then ``/usr/local/bin:/usr/bin:/bin``,
   so that the app finds ``java`` where it is not in the system directories, as in the ``eclipse-temurin`` images.
   The ``esa.mo.nmf.packagemanager.bubblewrap.path`` property replaces it.
-- The sandbox process is linked to the Supervisor via ``--die-with-parent``: if the Supervisor is killed the
+- The sandbox is also linked to the Supervisor via ``--die-with-parent``: if the Supervisor is killed the
   sandboxed app is killed with it.
 
 The NMF root must not be inside one of the system directories, or it would be mounted with them.

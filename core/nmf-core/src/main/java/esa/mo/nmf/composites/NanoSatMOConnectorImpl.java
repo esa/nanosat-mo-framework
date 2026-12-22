@@ -26,6 +26,7 @@ import esa.mo.com.impl.consumer.DirectoryConsumerServiceImpl;
 import esa.mo.com.impl.util.COMServicesConsumer;
 import esa.mo.com.impl.util.HelperCommon;
 import esa.mo.sm.impl.consumer.AppsLauncherConsumerServiceImpl;
+import esa.mo.nmf.EndWithSupervisor;
 import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.NMFException;
@@ -335,6 +336,12 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
 
         final String uri = directoryService.getConnection().getPrimaryConnectionDetails().getProviderURI().toString();
         LOGGER.log(Level.INFO, "URI: {0}\n", uri);
+
+        // An App started by the Supervisor ends when the Supervisor ends, even
+        // when the Supervisor is killed and cannot stop it
+        if (EndWithSupervisor.isRequested()) {
+            EndWithSupervisor.watch(System.in, this::closeGracefully);
+        }
 
         // We just loaded everything, it is a good time to 
         // hint the garbage collector and clean up some memory

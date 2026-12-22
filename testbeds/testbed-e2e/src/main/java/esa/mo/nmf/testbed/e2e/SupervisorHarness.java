@@ -33,8 +33,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Manages the lifecycle of an NMF Supervisor process for end-to-end tests.
@@ -140,6 +144,53 @@ public class SupervisorHarness {
         System.setProperty(NMFAccessControl.SUPERVISOR_SECRET_FILE_PROPERTY,
                 new File(new File(nmfDir, "bootloader"), "supervisor-secret.credential").getAbsolutePath());
         NMFAccessControl.presentSupervisorSecret(directoryURI);
+    }
+
+    /**
+     * Ends the Supervisor's JVM abruptly, with SIGKILL, as a crash or the
+     * out-of-memory killer would: none of its shutdown hooks runs. The start
+     * script that ran it is left to see it exit.
+     *
+     * @param timeoutMs how long to wait for the JVM to be gone
+     * @return true if the JVM is gone within the timeout
+     * @throws IOException if the Supervisor's JVM is not found
+     */
+    public boolean crash(final long timeoutMs) throws IOException {
+        ProcessHandle jvm = jvm();
+        jvm.destroyForcibly();
+        try {
+            jvm.onExit().get(timeoutMs, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (TimeoutException e) {
+            return false;
+        } catch (ExecutionException e) {
+            throw new IOException("Waiting for the Supervisor's JVM failed", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /**
+     * @return the processes that the Supervisor's JVM started, such as its
+     * Apps, and the processes they started in turn
+     * @throws IOException if the Supervisor's JVM is not found
+     */
+    public List<ProcessHandle> processesStartedBySupervisor() throws IOException {
+        try (Stream<ProcessHandle> descendants = jvm().descendants()) {
+            return descendants.collect(Collectors.toList());
+        }
+    }
+
+    /** The Supervisor's JVM, which the start script runs as its child. */
+    private ProcessHandle jvm() throws IOException {
+        if (process == null) {
+            throw new IOException("The Supervisor is not running");
+        }
+        return process.children()
+                .filter(child -> child.info().command().map(c -> c.endsWith("java")).orElse(false))
+                .findFirst()
+                .orElseThrow(() -> new IOException("The Supervisor's JVM was not found"));
     }
 
     /**

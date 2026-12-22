@@ -78,8 +78,8 @@ public class AppsLauncherManagerDockerTest {
         List<String> cmd = Arrays.asList(
                 manager.assembleCommand(workDir, "MyApp", null, env));
 
-        Assert.assertEquals(Arrays.asList("docker", "run", "--rm", "--name", "nmf-app-MyApp",
-                "--network", "host"), cmd.subList(0, 7));
+        Assert.assertEquals(Arrays.asList("docker", "run", "--rm", "-i", "--name", "nmf-app-MyApp",
+                "--network", "host"), cmd.subList(0, 8));
         Assert.assertEquals("the app's command must end with its start script",
                 Arrays.asList("eclipse-temurin:21-jre", "/bin/sh", "-c", "./start_app.sh"),
                 cmd.subList(cmd.size() - 4, cmd.size()));
