@@ -340,7 +340,7 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
         // An App started by the Supervisor ends when the Supervisor ends, even
         // when the Supervisor is killed and cannot stop it
         if (EndWithSupervisor.isRequested()) {
-            EndWithSupervisor.watch(System.in, this::closeGracefully);
+            EndWithSupervisor.watch(System.in, this::closeAfterTheSupervisorEnded);
         }
 
         // We just loaded everything, it is a good time to 
@@ -365,13 +365,32 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
      */
     @Override
     public final void closeGracefully() {
+        LOGGER.log(Level.INFO, "closeGracefully() called. Initiating shutdown sequence...");
+        close(true);
+    }
+
+    /**
+     * Closes the App once the Supervisor that started it has ended. Nothing is
+     * asked of the Supervisor: a request to it would wait for an answer that
+     * never comes, and the App would never end.
+     */
+    private void closeAfterTheSupervisorEnded() {
+        LOGGER.log(Level.INFO, "The Supervisor has ended: the App closes.");
+        close(false);
+    }
+
+    /**
+     * Closes the App and ends its JVM.
+     *
+     * @param supervisorRunning true if the Supervisor still runs, so that the
+     * App unsubscribes from it and removes its entry from its Directory
+     */
+    private void close(final boolean supervisorRunning) {
         try {
             long time = System.currentTimeMillis();
 
-            LOGGER.log(Level.INFO, "closeGracefully() called. Initiating shutdown sequence...");
-
             // Close the monitorEvents subscription to the Supervisor
-            if (supervisorAppsLauncher != null) {
+            if (supervisorRunning && supervisorAppsLauncher != null) {
                 supervisorAppsLauncher.closeConnection();
                 LOGGER.log(Level.FINE, "Closed monitorEvents subscription to Supervisor.");
             }
@@ -384,7 +403,7 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
             }
 
             // Unregister the provider from the Central Directory service...
-            final URI centralDirectoryURI = this.readCentralDirectoryServiceURI();
+            final URI centralDirectoryURI = supervisorRunning ? this.readCentralDirectoryServiceURI() : null;
 
             if (centralDirectoryURI != null) {
                 try {
