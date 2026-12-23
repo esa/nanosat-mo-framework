@@ -681,6 +681,31 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     }
 
     /**
+     * Logs that a device gave no value. An MO error is an answer of the
+     * service, such as a GPS without a fix, so it is a warning without a stack
+     * trace: a parameter that is polled would otherwise flood the log.
+     *
+     * @param device The device that was asked.
+     * @param error The error that the service answered.
+     */
+    private static void logNoValue(final String device, final MOErrorException error) {
+        // The name of the error says what happened: many errors carry no message
+        LOGGER.log(Level.WARNING, "The {0} gave no value: {1}",
+                new Object[]{device, error.toString()});
+    }
+
+    /**
+     * Logs that a device could not be asked for a value.
+     *
+     * @param device The device that was asked.
+     * @param ex Why it could not be asked.
+     */
+    private static void logNotAsked(final String device, final Exception ex) {
+        LOGGER.log(Level.SEVERE, "The {0} could not be asked for a value: {1}",
+                new Object[]{device, ex.getMessage()});
+    }
+
+    /**
      * On gps sats in view.
      */
     public void onGPSSatsInView() {
@@ -697,6 +722,8 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
             @Override
             public void getSatellitesInfoAckErrorReceived(MALMessageHeader msgHeader,
                     org.ccsds.moims.mo.mal.MOErrorException error, java.util.Map qosProperties) {
+                logNoValue("GPS", error);
+                GPS_NumberOfSatellitesInView = null;
                 sem.release();
             }
 
@@ -704,22 +731,39 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
             public void getSatellitesInfoResponseErrorReceived(
                     org.ccsds.moims.mo.mal.transport.MALMessageHeader msgHeader,
                     org.ccsds.moims.mo.mal.MOErrorException error, java.util.Map qosProperties) {
+                logNoValue("GPS", error);
+                GPS_NumberOfSatellitesInView = null;
                 sem.release();
             }
         }
 
+        // Nothing answers a request that was not sent, so it is not waited for
         try {
             GPSStub gps = nmf.getPlatformServices().getGPSService();
             gps.getSatellitesInfo(new GPSAdapterImpl());
-        } catch (IOException | MOErrorException | MALException | NMFException ex) {
-            LOGGER.log(Level.SEVERE, "GPS error: " + ex.getMessage());
+        } catch (MOErrorException ex) {
+            logNoValue("GPS", ex);
             GPS_NumberOfSatellitesInView = null;
+            return;
+        } catch (MALException ex) {
+            logNotAsked("GPS", ex);
+            GPS_NumberOfSatellitesInView = null;
+            return;
+        } catch (IOException ex) {
+            logNotAsked("GPS", ex);
+            GPS_NumberOfSatellitesInView = null;
+            return;
+        } catch (NMFException ex) {
+            logNotAsked("GPS", ex);
+            GPS_NumberOfSatellitesInView = null;
+            return;
         }
 
         try {
             sem.acquire();
         } catch (InterruptedException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
+            Thread.currentThread().interrupt();
+            GPS_NumberOfSatellitesInView = null;
         }
     }
 
@@ -730,8 +774,17 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             GPSStub gps = nmf.getPlatformServices().getGPSService();
             GPS_Latitude = gps.getLastKnownPosition().getPosition().getLatitude();
-        } catch (NMFException | IOException | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, "GPS error: " + ex.getMessage());
+        } catch (MOErrorException ex) {
+            logNoValue("GPS", ex);
+            GPS_Latitude = null;
+        } catch (MALException ex) {
+            logNotAsked("GPS", ex);
+            GPS_Latitude = null;
+        } catch (IOException ex) {
+            logNotAsked("GPS", ex);
+            GPS_Latitude = null;
+        } catch (NMFException ex) {
+            logNotAsked("GPS", ex);
             GPS_Latitude = null;
         }
     }
@@ -743,8 +796,17 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             GPSStub gps = nmf.getPlatformServices().getGPSService();
             GPS_Longitude = gps.getLastKnownPosition().getPosition().getLongitude();
-        } catch (NMFException | IOException | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, "GPS error: " + ex.getMessage());
+        } catch (MOErrorException ex) {
+            logNoValue("GPS", ex);
+            GPS_Longitude = null;
+        } catch (MALException ex) {
+            logNotAsked("GPS", ex);
+            GPS_Longitude = null;
+        } catch (IOException ex) {
+            logNotAsked("GPS", ex);
+            GPS_Longitude = null;
+        } catch (NMFException ex) {
+            logNotAsked("GPS", ex);
             GPS_Longitude = null;
         }
     }
@@ -753,25 +815,50 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
      * Supplies the altitude parameter value.
      */
     public void onGetAltitude() {
-        try {
-            final Semaphore sem = new Semaphore(0);
-            final PositionList pos = new PositionList();
-            class AdapterImpl extends GPSAdapter {
+        final Semaphore sem = new Semaphore(0);
+        final PositionList pos = new PositionList();
+        class AdapterImpl extends GPSAdapter {
 
-                @Override
-                public void getPositionResponseReceived(MALMessageHeader msgHeader, Position position,
-                        Map qosProperties) {
-                    pos.add(position);
-                    sem.release();
-                }
+            @Override
+            public void getPositionResponseReceived(MALMessageHeader msgHeader, Position position,
+                    Map qosProperties) {
+                pos.add(position);
+                sem.release();
             }
-            nmf.getPlatformServices().getGPSService().getPosition(new AdapterImpl());
 
+            @Override
+            public void getPositionAckErrorReceived(MALMessageHeader msgHeader,
+                    MOErrorException error, Map qosProperties) {
+                logNoValue("GPS", error);
+                sem.release();
+            }
+
+            @Override
+            public void getPositionResponseErrorReceived(MALMessageHeader msgHeader,
+                    MOErrorException error, Map qosProperties) {
+                logNoValue("GPS", error);
+                sem.release();
+            }
+        }
+
+        // An error answer releases the wait as well, and leaves no position
+        GPS_Altitude = null;
+        try {
+            nmf.getPlatformServices().getGPSService().getPosition(new AdapterImpl());
             sem.acquire();
-            GPS_Altitude = pos.get(0).getAltitude();
-        } catch (NMFException | IOException | MOErrorException | MALException | InterruptedException ex) {
-            LOGGER.log(Level.SEVERE, "GPS error: " + ex.getMessage());
-            GPS_Altitude = null;
+            if (!pos.isEmpty()) {
+                GPS_Altitude = pos.get(0).getAltitude();
+            }
+        } catch (MOErrorException ex) {
+            logNoValue("GPS", ex);
+        } catch (MALException ex) {
+            logNotAsked("GPS", ex);
+        } catch (IOException ex) {
+            logNotAsked("GPS", ex);
+        } catch (NMFException ex) {
+            logNotAsked("GPS", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -782,53 +869,64 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
         try {
             GPSStub gps = nmf.getPlatformServices().getGPSService();
             GPS_ElapsedTime = gps.getLastKnownPosition().getElapsedTime();
-        } catch (NMFException | IOException | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, "GPS error: " + ex.getMessage());
+        } catch (MOErrorException ex) {
+            logNoValue("GPS", ex);
+            GPS_ElapsedTime = null;
+        } catch (MALException ex) {
+            logNotAsked("GPS", ex);
+            GPS_ElapsedTime = null;
+        } catch (IOException ex) {
+            logNotAsked("GPS", ex);
+            GPS_ElapsedTime = null;
+        } catch (NMFException ex) {
+            logNotAsked("GPS", ex);
             GPS_ElapsedTime = null;
         }
+    }
+
+    /**
+     * Returns the magnetic field that the ADCS measures, or null if it gave
+     * none.
+     */
+    private VectorF3D magneticField() {
+        try {
+            AutonomousADCSStub adcs = nmf.getPlatformServices().getAutonomousADCSService();
+            AttitudeTelemetry telemetry = adcs.getStatus().getAttitudeTelemetry();
+            return telemetry.getMagneticField();
+        } catch (MOErrorException ex) {
+            logNoValue("ADCS", ex);
+        } catch (MALException ex) {
+            logNotAsked("ADCS", ex);
+        } catch (IOException ex) {
+            logNotAsked("ADCS", ex);
+        } catch (NMFException ex) {
+            logNotAsked("ADCS", ex);
+        }
+        return null;
     }
 
     /**
      * Supplies the magnetic field x parameter value.
      */
     public void onGetMagneticField_X() {
-        try {
-            AutonomousADCSStub adcs = nmf.getPlatformServices().getAutonomousADCSService();
-            AttitudeTelemetry telemetry = adcs.getStatus().getAttitudeTelemetry();
-            MagneticField_X = telemetry.getMagneticField().getX();
-        } catch (NMFException | IOException | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-            MagneticField_X = null;
-        }
+        VectorF3D field = magneticField();
+        MagneticField_X = field == null ? null : field.getX();
     }
 
     /**
      * Supplies the magnetic field y parameter value.
      */
     public void onGetMagneticField_Y() {
-        try {
-            AutonomousADCSStub adcs = nmf.getPlatformServices().getAutonomousADCSService();
-            AttitudeTelemetry telemetry = adcs.getStatus().getAttitudeTelemetry();
-            MagneticField_Y = telemetry.getMagneticField().getY();
-        } catch (NMFException | IOException | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-            MagneticField_Y = null;
-        }
+        VectorF3D field = magneticField();
+        MagneticField_Y = field == null ? null : field.getY();
     }
 
     /**
      * Supplies the magnetic field z parameter value.
      */
     public void onGetMagneticField_Z() {
-        try {
-            AutonomousADCSStub adcs = nmf.getPlatformServices().getAutonomousADCSService();
-            AttitudeTelemetry telemetry = adcs.getStatus().getAttitudeTelemetry();
-            MagneticField_Z = telemetry.getMagneticField().getZ();
-        } catch (NMFException | IOException
-                | MOErrorException | MALException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-            MagneticField_Z = null;
-        }
+        VectorF3D field = magneticField();
+        MagneticField_Z = field == null ? null : field.getZ();
     }
 
     /**
