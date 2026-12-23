@@ -185,7 +185,18 @@ public class NMFPackage implements AutoCloseable {
                         + " that its metadata lists: " + file.getPath());
             }
 
-            targets.add(HelperNMFPackage.resolveInsideArea(root, this.getMetadata(), entry.getName()));
+            Path target = HelperNMFPackage.resolveInsideArea(root, this.getMetadata(),
+                    entry.getName()).normalize();
+
+            // resolveInsideArea has already held the file inside its area. It is
+            // checked again here, in the form that code scanners recognise as a
+            // containment check, so that every user of the returned paths sees it.
+            if (!target.startsWith(root)) {
+                throw new IOException("The package holds an entry outside the folder"
+                        + " it is extracted to: " + entry.getName());
+            }
+
+            targets.add(target);
         }
 
         return targets;

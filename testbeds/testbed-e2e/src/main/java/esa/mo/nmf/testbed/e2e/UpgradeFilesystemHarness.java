@@ -29,6 +29,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Enumeration;
 import java.util.zip.ZipEntry;
@@ -200,9 +201,14 @@ public class UpgradeFilesystemHarness extends FilesystemHarness {
                     continue;
                 }
                 String name = new File(entry.getName()).getName();
+                Path folder = destination.toPath().normalize();
+                Path target = folder.resolve(name).normalize();
+                if (!target.startsWith(folder)) {
+                    throw new IOException("The Package holds a Jar outside the folder"
+                            + " it is extracted to: " + entry.getName());
+                }
                 try (InputStream in = zip.getInputStream(entry)) {
-                    Files.copy(in, new File(destination, name).toPath(),
-                            StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
                 }
                 written++;
             }
