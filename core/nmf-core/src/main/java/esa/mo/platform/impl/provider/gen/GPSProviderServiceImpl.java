@@ -599,6 +599,11 @@ public class GPSProviderServiceImpl extends GPSInheritanceSkeleton implements Re
                         useTLEpropagation = useTLEPropagation();
                     } catch (MALException | DeviceNotAvailableException e) {
                     }
+                    // Without the unit and without a TLE to fall back on, there
+                    // is nothing to update: asking the unit would only fail
+                    if (!useTLEpropagation && !adapter.isUnitAvailable()) {
+                        return;
+                    }
                     final Position pos = updateCurrentPosition(useTLEpropagation);
                     try {
                         updateCurrentPositionAndVelocity(useTLEpropagation);

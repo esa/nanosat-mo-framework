@@ -29,8 +29,7 @@ import esa.mo.platform.impl.provider.gen.AutonomousADCSProviderServiceImpl;
 import esa.mo.platform.impl.provider.gen.OpticalDataReceiverProviderServiceImpl;
 import esa.mo.platform.impl.provider.gen.SoftwareDefinedRadioProviderServiceImpl;
 import esa.mo.platform.impl.provider.raspberrypi.CameraSingleImageAdapter;
-import esa.mo.platform.impl.provider.raspberrypi.GPSProviderServiceWithTLEImpl;
-import esa.mo.platform.impl.provider.raspberrypi.GPSSoftSimAdapter;
+import esa.mo.platform.impl.provider.raspberrypi.GPSUnavailableAdapter;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
@@ -53,8 +52,8 @@ public class PlatformServicesProviderRaspberryPi implements PlatformServicesProv
     private final CameraProviderServiceImpl cameraService
             = new CameraProviderServiceImpl();
 
-    private final GPSProviderServiceWithTLEImpl gpsService
-            = new GPSProviderServiceWithTLEImpl();
+    private final GPSProviderServiceImpl gpsService
+            = new GPSProviderServiceImpl();
 
     private final OpticalDataReceiverProviderServiceImpl optrxService
             = new OpticalDataReceiverProviderServiceImpl();
@@ -68,8 +67,7 @@ public class PlatformServicesProviderRaspberryPi implements PlatformServicesProv
     @Override
     public void init(COMServicesProvider comServices) throws MALException {
         try {
-            GPSSoftSimAdapter gpsAdapter = new GPSSoftSimAdapter();
-            gpsService.init(comServices, gpsAdapter);
+            gpsService.init(comServices, new GPSUnavailableAdapter());
             cameraService.init(comServices, new CameraSingleImageAdapter());
         } catch (UnsatisfiedLinkError | NoClassDefFoundError | NoSuchMethodError error) {
             LOGGER.log(Level.SEVERE, "Could not load platform adapters "

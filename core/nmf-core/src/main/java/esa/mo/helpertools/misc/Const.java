@@ -61,12 +61,6 @@ public class Const {
     public static final String PLATFORM_GNSS_FALLBACK_TO_TLE_PROPERTY = "esa.mo.nmf.platform.gnss.fallback.to.tle";
     /** The platform gnss fallback to tle default. */
     public static final String PLATFORM_GNSS_FALLBACK_TO_TLE_DEFAULT = "true";
-
-    /* UTC offset in milliseconds */
-    /** The platform gnss utc offset property. */
-    public static final String PLATFORM_GNSS_UTC_OFFSET_PROPERTY = "esa.mo.nmf.platform.gnss.utc.offset";
-    /** The platform gnss utc offset default. */
-    public static final double PLATFORM_GNSS_UTC_OFFSET_DEFAULT = -18.0;
     /** The archivesync chunk size property. */
     public static final String ARCHIVESYNC_CHUNK_SIZE_PROPERTY = "esa.nmf.archive.sync.chunk.size";
     /** The archivesync chunk size default. */
