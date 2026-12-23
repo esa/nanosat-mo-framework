@@ -23,13 +23,15 @@ package esa.mo.platform.impl.util;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.ccsds.moims.mo.mal.structures.FloatList;
+import org.ccsds.moims.mo.platform.structures.VectorF3D;
 import org.junit.Assert;
 import org.junit.Test;
 
 /**
- * The iADCS-100 gives the speeds of its reaction wheels in rpm, and the
- * Autonomous ADCS service in rad/s (WheelsSpeed.rotationalSpeed), as the real
- * iADCS of OPS-SAT did through its own API. Holds that the speeds read from
+ * The iADCS-100 gives the speeds of its reaction wheels in rpm and the dipole
+ * moments of its magnetorquers in mA*m^2, and the Autonomous ADCS service in
+ * rad/s (WheelsSpeed.rotationalSpeed) and A*m^2 (mtqDipoleMoment), as the real
+ * iADCS of OPS-SAT did through its own API. Holds that the values read from
  * the actuator telemetry are converted. The frame is built from the byte
  * numbers that the device documents for GetActuatorTelemetry, not from the
  * offsets of the helper, so that a wrong offset fails as well.
@@ -42,6 +44,8 @@ public class HelperIADCS100Test {
     private static final int[] CURRENT_SPEED = {0, 5, 10};
     /** Where the device puts the I16 last target values of the wheels X, Y and Z. */
     private static final int[] LAST_TARGET = {2, 7, 12};
+    /** Where the device puts the I16 magnetorquer targets X, Y and Z [mA m^2]. */
+    private static final int[] MTQ_TARGET = {15, 17, 19};
     private static final float TOLERANCE = 1e-3f;
 
     @Test
@@ -73,6 +77,17 @@ public class HelperIADCS100Test {
         byte[] tm = actuatorTelemetry(CURRENT_SPEED, (short) 10000, (short) 0, (short) 0);
         Assert.assertEquals(1047.197551f,
                 HelperIADCS100.getCurrentWheelSpeedFromActuatorTM(tm).getRotationalSpeed().get(0), TOLERANCE);
+    }
+
+    @Test
+    public void theMagnetorquerDipoleMomentsAreInAmpereSquareMetres() {
+        byte[] tm = actuatorTelemetry(MTQ_TARGET, (short) 200, (short) -150, (short) 1);
+
+        VectorF3D dipole = HelperIADCS100.getMTQFromActuatorTM(tm);
+
+        Assert.assertEquals("200 mA m^2 is 0.2 A m^2", 0.2f, dipole.getX(), 1e-6f);
+        Assert.assertEquals(-0.15f, dipole.getY(), 1e-6f);
+        Assert.assertEquals(0.001f, dipole.getZ(), 1e-6f);
     }
 
     /** An actuator telemetry with the given I16 values, big endian, at the given byte numbers. */

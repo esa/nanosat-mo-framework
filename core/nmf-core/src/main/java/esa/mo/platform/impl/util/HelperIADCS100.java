@@ -38,6 +38,13 @@ public class HelperIADCS100 {
      */
     private static final double RAD_PER_SEC_PER_RPM = 2 * Math.PI / 60;
 
+    /**
+     * Ampere square metres in one milliampere square metre. The iADCS-100 gives
+     * the dipole moments of its magnetorquers in mA*m^2 in its actuator
+     * telemetry, and the Autonomous ADCS service in A*m^2.
+     */
+    private static final double AM2_PER_MAM2 = 1e-3;
+
     private HelperIADCS100() {
     }
 
@@ -536,19 +543,31 @@ public class HelperIADCS100 {
     }
 
     /**
-     * Returns the mtq from actuator tm.
+     * Returns the target dipole moments of the magnetorquers X, Y and Z from
+     * the actuator telemetry, which gives them in mA*m^2, in A*m^2.
      *
      * @param actuatorTM the actuator tm
-     * @return the mtq from actuator tm
+     * @return the target dipole moments, in A*m^2
      */
     public static VectorF3D getMTQFromActuatorTM(byte[] actuatorTM) {
         return new VectorF3D(
-                (float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_X),
-                (float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_Y),
-                (float) FWRefFineADCS.getInt16FromByteArray(actuatorTM,
-                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_Z));
+                milliToAmpereSquareMetres(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_X)),
+                milliToAmpereSquareMetres(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_Y)),
+                milliToAmpereSquareMetres(FWRefFineADCS.getInt16FromByteArray(actuatorTM,
+                        FWRefFineADCS.ACTUATORTM_IDX.MTQ_TARGET_Z)));
+    }
+
+    /**
+     * Converts a dipole moment of the iADCS-100, in mA*m^2, to the A*m^2 of
+     * the Autonomous ADCS service.
+     *
+     * @param milliAmpereSquareMetres the dipole moment in mA*m^2
+     * @return the dipole moment in A*m^2
+     */
+    private static float milliToAmpereSquareMetres(final short milliAmpereSquareMetres) {
+        return (float) (milliAmpereSquareMetres * AM2_PER_MAM2);
     }
 
     /**
