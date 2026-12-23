@@ -60,7 +60,16 @@ public class GPSProviderServiceWithTLEImpl extends GPSProviderServiceImpl {
 
     private static boolean isOrekitDataInitialized = false;
 
-    private final GPSSoftSimAdapter adapterCast = (GPSSoftSimAdapter) adapter;
+    /**
+     * Returns the adapter of the simulated GNSS, which also gives the TLE of
+     * the spacecraft. It is cast where it is used: the adapter is only set by
+     * init, after this object is constructed.
+     *
+     * @return The adapter of the simulated GNSS.
+     */
+    private GPSSoftSimAdapter softSimAdapter() {
+        return (GPSSoftSimAdapter) adapter;
+    }
 
     /**
      * Updates the current position/velocity.
@@ -127,7 +136,7 @@ public class GPSProviderServiceWithTLEImpl extends GPSProviderServiceImpl {
             throw new DeviceNotAvailableException(null);
         }
         interaction.sendAcknowledgement();
-        TLE tle = adapterCast.getTLE();
+        TLE tle = softSimAdapter().getTLE();
 
         interaction.sendResponse(new TwoLineElementSet(tle.getSatelliteNumber(), "" + tle.getClassification(),
                 tle.getLaunchYear(), tle.getLaunchNumber(), tle.getLaunchPiece(),
@@ -170,7 +179,7 @@ public class GPSProviderServiceWithTLEImpl extends GPSProviderServiceImpl {
             isOrekitDataInitialized = true;
         }
 
-        TLE tle = adapterCast.getTLE();
+        TLE tle = softSimAdapter().getTLE();
         TLEPropagator propagator = TLEPropagator.selectExtrapolator(tle);
 
         return propagator.propagate(new AbsoluteDate(targetDate.get(Calendar.YEAR),
