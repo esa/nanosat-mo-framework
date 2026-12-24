@@ -183,17 +183,17 @@ public class MCAllInOneAdapter extends MonitorAndControlNMFAdapter {
 
         // Create the Magnetometer.X
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_X),
-                "The Magnetometer X component", AttributeType.DOUBLE, "microTesla",
+                "The Magnetometer X component", AttributeType.DOUBLE, "tesla",
                 false, new Duration(2), null, true));
 
         // Create the Magnetometer.Y
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_Y),
-                "The Magnetometer Y component", AttributeType.DOUBLE, "microTesla",
+                "The Magnetometer Y component", AttributeType.DOUBLE, "tesla",
                 false, new Duration(2), null, true));
 
         // Create the Magnetometer.Z
         defsMag.add(new ParameterDefinition(new Identifier(PARAMETER_MAG_Z),
-                "The Magnetometer Z component", AttributeType.DOUBLE, "microTesla",
+                "The Magnetometer Z component", AttributeType.DOUBLE, "tesla",
                 false, new Duration(2), null, true));
 
         registration.registerParameters(defsOther);

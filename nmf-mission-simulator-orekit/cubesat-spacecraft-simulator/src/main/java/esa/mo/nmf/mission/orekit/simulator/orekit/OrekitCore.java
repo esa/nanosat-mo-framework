@@ -905,12 +905,47 @@ public class OrekitCore {
         return this.sunVector;
     }
 
+    /**
+     * Returns the magnetic field at a point, from the given model, in nT.
+     * The models of Orekit 11 take the altitude in metres and give the field
+     * in nT.
+     *
+     * @param model The model of the magnetic field of the Earth.
+     * @param point Where the field is wanted.
+     * @return The field vector, in the north-east-down frame, in nT.
+     */
+    static double[] fieldInNanoTesla(final GeoMagneticField model, final GeodeticPoint point) {
+        return model.calculateField(FastMath.toDegrees(point.getLatitude()),
+                FastMath.toDegrees(point.getLongitude()), point.getAltitude())
+                .getFieldVector().toArray();
+    }
+
+    /**
+     * Converts a magnetic field from nT, the unit of the model, to µT, the
+     * unit in which the iADCS-100 gives the field it measures.
+     *
+     * @param nanoTesla The field in nT.
+     * @return The field in µT.
+     */
+    static double[] toMicroTesla(final double[] nanoTesla) {
+        double[] microTesla = new double[nanoTesla.length];
+        for (int i = 0; i < nanoTesla.length; i++) {
+            microTesla[i] = nanoTesla[i] / 1000.0;
+        }
+        return microTesla;
+    }
+
+    /**
+     * Returns the magnetic field that the magnetometer measures, in the body
+     * frame, in µT: the unit of the sensor telemetry of the iADCS-100.
+     *
+     * @return The measured magnetic field, in µT.
+     */
     public double[] getMagnetometer() {
         synchronized (magneticFieldVectorLock) {
             double[] magnetometerVector = new double[3];
-            // FramesFactory.
             this.getLofRotation().applyInverseTo(this.magneticFieldVector, magnetometerVector);
-            return magnetometerVector;
+            return toMicroTesla(magnetometerVector);
         }
     }
 
@@ -1240,9 +1275,7 @@ public class OrekitCore {
         GeodeticPoint newPosition = this.getGeodeticPoint();
         synchronized (magneticFieldVectorLock) {
             this.geoMagneticField = GeoMagneticFieldFactory.getIGRF(getDecimalYear(extrapDate));
-            this.magneticFieldVector = this.geoMagneticField.calculateField(FastMath.toDegrees(newPosition
-                    .getLatitude()), FastMath.toDegrees(newPosition.getLongitude()), newPosition.getAltitude() / 1000.0)
-                    .getFieldVector().toArray();
+            this.magneticFieldVector = fieldInNanoTesla(this.geoMagneticField, newPosition);
         }
         if (this.lastPosition != null) {
             boolean isInView = isInGSView(this.spacecraftState);

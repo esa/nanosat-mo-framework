@@ -221,7 +221,7 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     @Parameter(
             name = PARAMETER_MAG_X,
             description = "The Magnetometer X component",
-            rawUnit = "microTesla",
+            rawUnit = "tesla",
             reportingEnabled = false,
             onGetFunction = "onGetMagneticField_X",
             readOnly = true,
@@ -232,7 +232,7 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     @Parameter(
             name = PARAMETER_MAG_Y,
             description = "The Magnetometer Y component",
-            rawUnit = "microTesla",
+            rawUnit = "tesla",
             reportingEnabled = false,
             onGetFunction = "onGetMagneticField_Y",
             readOnly = true,
@@ -243,7 +243,7 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     @Parameter(
             name = PARAMETER_MAG_Z,
             description = "The Magnetometer Z component",
-            rawUnit = "microTesla",
+            rawUnit = "tesla",
             reportingEnabled = false,
             onGetFunction = "onGetMagneticField_Z",
             readOnly = true,

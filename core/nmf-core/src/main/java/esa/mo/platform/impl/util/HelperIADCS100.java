@@ -45,6 +45,12 @@ public class HelperIADCS100 {
      */
     private static final double AM2_PER_MAM2 = 1e-3;
 
+    /**
+     * Tesla in one microtesla. The iADCS-100 gives the magnetic field in µT in
+     * its sensor telemetry, and the Autonomous ADCS service in T.
+     */
+    private static final double T_PER_MICROTESLA = 1e-6;
+
     private HelperIADCS100() {
     }
 
@@ -530,16 +536,28 @@ public class HelperIADCS100 {
     }
 
     /**
-     * Returns the magnetic field from sensor tm.
+     * Returns the magnetic field from the sensor telemetry, which gives it in
+     * µT, in T.
      *
      * @param sensorTM the sensor tm
-     * @return the magnetic field from sensor tm
+     * @return the magnetic field, in T
      */
     public static VectorF3D getMagneticFieldFromSensorTM(byte[] sensorTM) {
         return new VectorF3D(
-                FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_X),
-                FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_Y),
-                FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_Z));
+                microToTesla(FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_X)),
+                microToTesla(FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_Y)),
+                microToTesla(FWRefFineADCS.getFloatFromByteArray(sensorTM, FWRefFineADCS.SENSORTM_IDX.MAG_FIELD_Z)));
+    }
+
+    /**
+     * Converts a magnetic field of the iADCS-100, in µT, to the T of the
+     * Autonomous ADCS service.
+     *
+     * @param microTesla the field in µT
+     * @return the field in T
+     */
+    private static float microToTesla(final float microTesla) {
+        return (float) (microTesla * T_PER_MICROTESLA);
     }
 
     /**

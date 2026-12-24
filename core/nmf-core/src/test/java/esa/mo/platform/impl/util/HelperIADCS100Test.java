@@ -28,11 +28,12 @@ import org.junit.Assert;
 import org.junit.Test;
 
 /**
- * The iADCS-100 gives the speeds of its reaction wheels in rpm and the dipole
- * moments of its magnetorquers in mA*m^2, and the Autonomous ADCS service in
- * rad/s (WheelsSpeed.rotationalSpeed) and A*m^2 (mtqDipoleMoment), as the real
- * iADCS of OPS-SAT did through its own API. Holds that the values read from
- * the actuator telemetry are converted. The frame is built from the byte
+ * The iADCS-100 gives the speeds of its reaction wheels in rpm, the dipole
+ * moments of its magnetorquers in mA*m^2 and the magnetic field in µT, and the
+ * Autonomous ADCS service in rad/s (WheelsSpeed.rotationalSpeed), A*m^2
+ * (mtqDipoleMoment) and T (magneticField), as the real iADCS of OPS-SAT did
+ * through its own API. Holds that the values read from the actuator and the
+ * sensor telemetry are converted. The frame is built from the byte
  * numbers that the device documents for GetActuatorTelemetry, not from the
  * offsets of the helper, so that a wrong offset fails as well.
  */
@@ -47,6 +48,10 @@ public class HelperIADCS100Test {
     /** Where the device puts the I16 magnetorquer targets X, Y and Z [mA m^2]. */
     private static final int[] MTQ_TARGET = {15, 17, 19};
     private static final float TOLERANCE = 1e-3f;
+    /** The size of the sensor telemetry, in bytes. */
+    private static final int SENSOR_TM_SIZE = 74;
+    /** Where the device puts the F32 magnetic field X, Y and Z [uT]. */
+    private static final int[] MAGNETIC_FIELD = {0, 4, 8};
 
     @Test
     public void theCurrentWheelSpeedsAreInRadiansPerSecond() {
@@ -88,6 +93,20 @@ public class HelperIADCS100Test {
         Assert.assertEquals("200 mA m^2 is 0.2 A m^2", 0.2f, dipole.getX(), 1e-6f);
         Assert.assertEquals(-0.15f, dipole.getY(), 1e-6f);
         Assert.assertEquals(0.001f, dipole.getZ(), 1e-6f);
+    }
+
+    @Test
+    public void theMagneticFieldIsInTesla() {
+        ByteBuffer tm = ByteBuffer.allocate(SENSOR_TM_SIZE).order(ByteOrder.BIG_ENDIAN);
+        tm.putFloat(MAGNETIC_FIELD[0], 24.15f);
+        tm.putFloat(MAGNETIC_FIELD[1], -3.5f);
+        tm.putFloat(MAGNETIC_FIELD[2], 40f);
+
+        VectorF3D field = HelperIADCS100.getMagneticFieldFromSensorTM(tm.array());
+
+        Assert.assertEquals("24.15 uT is 2.415e-5 T", 24.15e-6f, field.getX(), 1e-10f);
+        Assert.assertEquals(-3.5e-6f, field.getY(), 1e-10f);
+        Assert.assertEquals(40e-6f, field.getZ(), 1e-10f);
     }
 
     /** An actuator telemetry with the given I16 values, big endian, at the given byte numbers. */
