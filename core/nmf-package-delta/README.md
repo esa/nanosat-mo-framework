@@ -5,7 +5,8 @@ Two flows:
 - Delta generation, on ground: delta = new package - old package.
 - Package generation, on board: new package = old package + delta.
 
-Ground runs the package generation after the delta generation, to prove that the delta gives the new package.
+The delta generation ends with a verification step: it regenerates a package from the old package and the delta, and compares it with the new package.
+If the two are not identical, the delta generation fails and gives no delta.
 On board, a Supervisor MC action runs the package generation.
 The new package is byte-identical to the ground one (same SHA-256), and is then installed as any other package.
 
