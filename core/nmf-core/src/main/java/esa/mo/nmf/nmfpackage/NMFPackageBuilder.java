@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -45,6 +46,9 @@ import java.util.zip.ZipOutputStream;
 public class NMFPackageBuilder {
 
     private static final int BUFFER = 2048;
+
+    /** Suffix of a JAR file, which is stored in a package without compressing it again. */
+    private static final String JAR_SUFFIX = ".jar";
     private final ArrayList<String> inputFiles = new ArrayList<>();
     private final ArrayList<String> locations = new ArrayList<>();
     private final Metadata metadata;
@@ -221,6 +225,9 @@ public class NMFPackageBuilder {
                 try (BufferedInputStream origin = new BufferedInputStream(
                         new FileInputStream(file), BUFFER)) {
                     ZipEntry entry = new ZipEntry(newPath);
+                    if (newPath.endsWith(JAR_SUFFIX)) {
+                        storeUncompressed(entry, new File(file));
+                    }
                     out.putNextEntry(entry);
 
                     int count;
@@ -233,5 +240,30 @@ public class NMFPackageBuilder {
             Logger.getLogger(NMFPackageBuilder.class.getName()).log(
                     Level.SEVERE, "The Files could not be zipped!", ex);
         }
+    }
+
+    /**
+     * Makes a JAR file entry stored as it is rather than compressed again. A
+     * JAR is already compressed, so compressing it again gains little, and a
+     * stored JAR lets a package be regenerated from an older package and a
+     * delta by copying bytes only, without compressing anything.
+     *
+     * @param entry the entry of the JAR file in the package
+     * @param jar the JAR file
+     * @throws IOException if the JAR file cannot be read
+     */
+    private static void storeUncompressed(ZipEntry entry, File jar) throws IOException {
+        CRC32 crc = new CRC32();
+        try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(jar), BUFFER)) {
+            byte[] data = new byte[BUFFER];
+            int count;
+            while ((count = in.read(data, 0, BUFFER)) != -1) {
+                crc.update(data, 0, count);
+            }
+        }
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(jar.length());
+        entry.setCompressedSize(jar.length());
+        entry.setCrc(crc.getValue());
     }
 }
