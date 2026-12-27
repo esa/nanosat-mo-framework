@@ -31,12 +31,20 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.ccsds.moims.mo.mal.structures.Time;
 
 /**
  * The NMF Package Builder class.
@@ -53,6 +61,7 @@ public class NMFPackageBuilder {
     private final ArrayList<String> locations = new ArrayList<>();
     private final Metadata metadata;
     private final String rootPath;
+    private Instant timestamp;
 
     /**
      * The Constructor for the PackageBuilder class.
@@ -100,7 +109,11 @@ public class NMFPackageBuilder {
         if (f.isDirectory()) {
             nest += f.getName() + File.separator;
 
-            for (File n : f.listFiles()) {
+            // In name order, since the order of listFiles depends on the
+            // filesystem, so that the same files always give the same package
+            File[] children = f.listFiles();
+            Arrays.sort(children, Comparator.comparing(File::getName));
+            for (File n : children) {
                 addFileOrDirectory(n.getAbsolutePath(), nest);
             }
         } else {
@@ -119,6 +132,46 @@ public class NMFPackageBuilder {
     }
 
     /**
+     * Sets the time that the package is stamped with: its creation timestamp
+     * and the time of each of its files. A package built twice from the same
+     * files with the same time is the same file, byte for byte. Without a
+     * time, the package is stamped with the time it is created.
+     *
+     * @param timestamp the time to stamp the package with, or {@code null} for
+     * the time it is created
+     */
+    public void setTimestamp(Instant timestamp) {
+        this.timestamp = timestamp;
+    }
+
+    /**
+     * Parses the value of the Maven property
+     * {@code project.build.outputTimestamp}, the time that a reproducible build
+     * stamps its output with, as Maven gives it: the seconds since the epoch,
+     * or an ISO-8601 date and time with an offset, such as
+     * {@code 2026-12-20T18:29:00Z}. As in Maven, a value shorter than two
+     * characters means that the build sets no time.
+     *
+     * @param value the value of the property, or {@code null} when it is not set
+     * @return the time, or {@code null} when the build sets none
+     * @throws IllegalArgumentException if the value is neither of the two forms
+     */
+    public static Instant parseOutputTimestamp(String value) {
+        if (value == null || value.length() < 2) {
+            return null;
+        }
+        if (value.chars().allMatch(Character::isDigit)) {
+            return Instant.ofEpochSecond(Long.parseLong(value));
+        }
+        try {
+            return OffsetDateTime.parse(value).toInstant();
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("The output timestamp is neither seconds since the epoch "
+                    + "nor an ISO-8601 date and time with an offset: " + value, ex);
+        }
+    }
+
+    /**
      * Creates an NMF Package with the selected metadata in the selected
      * destination folder.
      *
@@ -128,7 +181,8 @@ public class NMFPackageBuilder {
      */
     public File createPackage(File destinationFolder) {
         String path = destinationFolder.getAbsolutePath();
-        return create(metadata, inputFiles, locations, path);
+        Instant time = (timestamp != null) ? timestamp : Instant.now();
+        return create(metadata, inputFiles, locations, path, time);
     }
 
     /**
@@ -152,7 +206,7 @@ public class NMFPackageBuilder {
     }
 
     private static File create(Metadata metadata, ArrayList<String> filesInput,
-            ArrayList<String> newLocationsInput, String destinationFolder) {
+            ArrayList<String> newLocationsInput, String destinationFolder, Instant time) {
         final ArrayList<String> files = new ArrayList<>(filesInput);
         final ArrayList<String> newLocations = new ArrayList<>(newLocationsInput);
         int size = newLocations.size();
@@ -174,6 +228,7 @@ public class NMFPackageBuilder {
         }
 
         metadata.addProperty(Metadata.FILE_COUNT, String.valueOf(size));
+        metadata.addProperty(Metadata.PACKAGE_TIMESTAMP, new Time(time.toEpochMilli()).toReadableString());
 
         // Generate metadata.properties
         Logger.getLogger(NMFPackageBuilder.class.getName()).log(
@@ -203,7 +258,7 @@ public class NMFPackageBuilder {
                 + metadata.getPackageVersion() + "." + Const.NMF_PACKAGE_SUFFIX;
         String destinationPath = (destinationFolder == null) ? name
                 : destinationFolder + File.separator + name;
-        zipFiles(destinationPath, files, newLocations);
+        zipFiles(destinationPath, files, newLocations, time);
 
         // Delete temporary files:
         metadataFile.delete();
@@ -212,7 +267,10 @@ public class NMFPackageBuilder {
     }
 
     private static void zipFiles(String outputPath, ArrayList<String> from,
-            ArrayList<String> newLocations) {
+            ArrayList<String> newLocations, Instant time) {
+        // The time of a file is kept as a date and time without a time zone,
+        // taken in UTC, so that it does not depend on the time zone of the build
+        LocalDateTime fileTime = LocalDateTime.ofInstant(time, ZoneOffset.UTC);
         try (ZipOutputStream out = new ZipOutputStream(
                 new BufferedOutputStream(new FileOutputStream(outputPath)))) {
             byte[] data = new byte[BUFFER];
@@ -225,6 +283,7 @@ public class NMFPackageBuilder {
                 try (BufferedInputStream origin = new BufferedInputStream(
                         new FileInputStream(file), BUFFER)) {
                     ZipEntry entry = new ZipEntry(newPath);
+                    entry.setTimeLocal(fileTime);
                     if (newPath.endsWith(JAR_SUFFIX)) {
                         storeUncompressed(entry, new File(file));
                     }

@@ -72,6 +72,14 @@ public class InstallPackagesMojo extends AbstractMojo {
     private MavenProject project;
 
     /**
+     * The time that a reproducible build stamps its output with, from the
+     * Maven property {@code project.build.outputTimestamp}. When it is set, the
+     * package is stamped with it, so that every build gives the same file.
+     */
+    @Parameter(defaultValue = "${project.build.outputTimestamp}")
+    private String outputTimestamp;
+
+    /**
      * Default constructor.
      */
     public InstallPackagesMojo() {
@@ -145,6 +153,7 @@ public class InstallPackagesMojo extends AbstractMojo {
                             depArtifact.getArtifactId(), depArtifact.getVersion());
                     NMFPackageBuilder depBuilder = new NMFPackageBuilder(depMeta);
                     depBuilder.addFileOrDirectory(depArtifact.getFile());
+                    depBuilder.setTimestamp(NMFPackageBuilder.parseOutputTimestamp(outputTimestamp));
                     depBuilder.createPackage(packagesDir);
                     getLog().info("  Packaged dep: " + depJarName);
                 }

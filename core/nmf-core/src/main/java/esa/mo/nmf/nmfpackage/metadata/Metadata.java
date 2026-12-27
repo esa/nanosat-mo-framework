@@ -26,10 +26,12 @@ import esa.mo.nmf.nmfpackage.NMFPackageManager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -291,12 +293,29 @@ public class Metadata {
 
     /**
      * Writes the metadata to the given output stream.
+     * <p>
+     * The same metadata is always written as the same bytes, so that a package
+     * built twice from the same files is the same file. {@link Properties}
+     * writes the time of writing as a comment, in the local time zone, and ends
+     * its lines as the platform does. The comment is left out, since the
+     * creation timestamp gives the time, and every line ends with a line feed.
      *
      * @param outStream the stream to write to
      * @throws IOException if writing fails
      */
     public void store(OutputStream outStream) throws IOException {
-        properties.store(outStream, "NMF Package Metadata");
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        properties.store(written, "NMF Package Metadata");
+        // Properties writes in ISO 8859-1, and escapes any other character
+        String[] lines = written.toString(StandardCharsets.ISO_8859_1).split("\r?\n");
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            // The second line is the comment with the time of writing
+            if (i != 1) {
+                text.append(lines[i]).append('\n');
+            }
+        }
+        outStream.write(text.toString().getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /**

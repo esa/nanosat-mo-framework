@@ -26,6 +26,8 @@ import esa.mo.nmf.nmfpackage.NMFPackageBuilder;
 import esa.mo.nmf.nmfpackage.metadata.MetadataMission;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
+import java.util.Arrays;
+import java.util.Comparator;
 import javax.inject.Inject;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -62,6 +64,14 @@ public class GenerateMissionPackageMojo extends AbstractMojo {
      */
     @Parameter(defaultValue = "${project}")
     private MavenProject project;
+
+    /**
+     * The time that a reproducible build stamps its output with, from the
+     * Maven property {@code project.build.outputTimestamp}. When it is set, the
+     * package is stamped with it, so that every build gives the same file.
+     */
+    @Parameter(defaultValue = "${project.build.outputTimestamp}")
+    private String outputTimestamp;
 
     private final MavenProjectHelper projectHelper;
 
@@ -127,6 +137,10 @@ public class GenerateMissionPackageMojo extends AbstractMojo {
         NMFPackageBuilder builder = new NMFPackageBuilder(metadata);
 
         File[] files = jarsMissionDir.listFiles();
+        if (files != null) {
+            // In name order, so that every build gives the same package
+            Arrays.sort(files, Comparator.comparing(File::getName));
+        }
 
         if (files == null || files.length == 0) {
             throw new MojoExecutionException("The jars-mission/<version> directory is "
@@ -143,6 +157,7 @@ public class GenerateMissionPackageMojo extends AbstractMojo {
         }
 
         File targetFolder = new File(project.getBuild().getDirectory());
+        builder.setTimestamp(NMFPackageBuilder.parseOutputTimestamp(outputTimestamp));
         File packageFile = builder.createPackage(targetFolder);
 
         if (packageFile != null && packageFile.exists()) {

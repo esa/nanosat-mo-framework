@@ -58,6 +58,14 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}")
     private MavenProject project;
 
+    /**
+     * The time that a reproducible build stamps its output with, from the
+     * Maven property {@code project.build.outputTimestamp}. When it is set, the
+     * package is stamped with it, so that every build gives the same file.
+     */
+    @Parameter(defaultValue = "${project.build.outputTimestamp}")
+    private String outputTimestamp;
+
     private final MavenProjectHelper projectHelper;
 
     /**
@@ -246,6 +254,7 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
         }
 
         getLog().info("------\nGenerating project NMF Package...\n");
+        builder.setTimestamp(NMFPackageBuilder.parseOutputTimestamp(outputTimestamp));
         builder.createPackage(targetFolder);
 
         File packageFile = new File(project.getBuild().getDirectory(),
@@ -263,6 +272,7 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
         MetadataDependency metadata = new MetadataDependency(artifactId, ver);
         NMFPackageBuilder builder = new NMFPackageBuilder(metadata);
         builder.addFileOrDirectory(file);
+        builder.setTimestamp(NMFPackageBuilder.parseOutputTimestamp(outputTimestamp));
         builder.createPackage(targetFolder);
         return file.getName();
     }
