@@ -29,6 +29,9 @@ Across a major version the APIs change, so the NMF JARs are carried almost whole
 The unchanged JARs are still copied: from 5.1 to 6.0, `sqlite-jdbc` is 14.3 of the 16.5 MB.
 
 The delta file is a package of type `delta`.
+Its name is the name of the package that it generates, and its version is `<old version>-to-<new version>`.
+For example, `nmf-6.0-to-6.1.nmfpack` generates `nmf-6.1.nmfpack` from `nmf-6.0.nmfpack`.
+Its metadata holds the old and the new version as separate fields, since a version can contain `-` (such as `6.1-SNAPSHOT`).
 The delta can be encoded as VCDIFF (RFC 3284) or in a format close to it.
 The encoding is implemented in the NMF itself (VCDIFF or a variant), not taken as an external dependency.
 Existing open-source code, such as vcdiff-java (Apache 2.0), may be the starting point.
@@ -40,6 +43,8 @@ The default compression implementation (`java.util.zip`) cannot be used, because
 It uses the zlib that the JDK was built with, and two zlib versions or implementations (such as zlib and zlib-ng) can give different bytes for the same file and settings.
 The board must regenerate the exact package, so ground and board use the same pure-Java compression implementation of the NMF.
 JZlib (BSD) may be the starting point for it.
+Pure-Java code gives the same bytes on every JVM and processor, so the output only changes if the NMF code changes.
+Once released, the output must not change: a test compresses a fixed input and checks the SHA-256 of the result.
 Bandwidth matters more than the time to generate a package.
 
 ## Open points
