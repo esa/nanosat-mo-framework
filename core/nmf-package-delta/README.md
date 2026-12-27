@@ -37,6 +37,17 @@ The encoding is implemented in the NMF itself (VCDIFF or a variant), not taken a
 Existing open-source code, such as vcdiff-java (Apache 2.0), may be the starting point.
 Levels 2 and 3 may be merged later, since a generic encoder also finds unchanged JAR entries as identical bytes.
 
+## Package structure
+
+The delta carries the zip headers of the new package as bytes, so the board writes them as given.
+The data of each file is generated in one of two ways:
+
+- A, copy: the bytes of the file, as stored in the package, are built from bytes of the old package and new bytes, so the board only copies.
+- B, rebuild: the decompressed content of the file is built from the decompressed old package and new bytes, then the board compresses it.
+
+The beta implements both.
+Whether deltas use A, B, or both chosen per file (A+B) is decided after trying them out.
+
 ## Compression
 
 The default compression implementation (`java.util.zip`) cannot be used, because its output is not deterministic across machines.
