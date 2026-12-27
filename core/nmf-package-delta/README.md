@@ -5,11 +5,11 @@ Two flows:
 - Delta generation, on ground: delta = new package - old package.
 - Package generation, on board: new package = old package + delta.
 
-The delta generation ends with a verification step: it regenerates a package from the old package and the delta, and compares it byte by byte with the new package.
+The delta generation is a goal of the `nmf-package-maven-plugin`.
+It ends with a verification step: it regenerates a package from the old package and the delta, and compares it byte by byte with the new package.
 If the two are not identical, the delta generation fails and gives no delta.
 
-On board, a Supervisor MC action runs the package generation.
-The action is off by default while the feature is in beta.
+On board, the Supervisor MC action `package.generate-from-delta` runs the package generation.
 The delta carries the SHA-256 of the old and of the new package.
 The action refuses an old package that does not match, and keeps the generated package only if it matches.
 The old package must still be on board.
@@ -58,15 +58,10 @@ Pure-Java code gives the same bytes on every JVM and processor, so the output on
 Once released, the output must not change: a test compresses a fixed input and checks the SHA-256 of the result.
 Bandwidth matters more than the time to generate a package.
 
-## Open points
-
-- Ground entry point: a plugin goal, a CLI command, or both?
-- The name of the MC action, and the property that enables it.
-- Are JAR files compressed again by the NMF compression implementation (a2e4b99d1 stores them)?
-
 ## To do later
 
 - On a Raspberry Pi, benchmark the NMF pure-Java compression implementation against the `java.util.zip` one.
+- Decide whether JAR files are compressed again by the NMF compression implementation (a2e4b99d1 stores them), which saves about 1.4%.
 - On a Raspberry Pi, compare generating a package with the old content in memory, in a memory-mapped file, and in a plain file.
   The delta reads the old content at any position, so it must stay reachable during the generation.
   If the file is only a little slower, the memory option can be dropped.
