@@ -23,7 +23,9 @@ package esa.mo.nmf.testbed.e2e;
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.nmf.NMFConsumer;
 import esa.mo.nmf.composites.GroundMOAdapterImpl;
+import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -602,15 +604,28 @@ public class AppHarness {
     }
 
     /**
-     * Returns true if no OS process with this app's name is detectable via
-     * ProcessHandle.
+     * Returns true if no OS process of this app is left. The processes of the
+     * app are recognised by its directory in this Supervisor's filesystem, which
+     * is on their command line. The app's name alone is not enough: any other
+     * process on the machine may mention it, such as a build of the app.
      *
      * @return true if the process is gone.
      */
     public boolean isProcessGone() {
+        File appDir = new File(new File(supervisorHarness.getNmfDir(), "apps"), appName);
+        // The launcher command quotes the directory as the Supervisor knows it
+        String quotedAppDir = appDir.getAbsolutePath() + "'";
+        // The start script resolves the symbolic links in the path of the app's JAR
+        String jarDir;
+        try {
+            jarDir = appDir.getCanonicalPath() + File.separator;
+        } catch (IOException ex) {
+            throw new UncheckedIOException("The app's directory could not be resolved: " + appDir, ex);
+        }
+
         return ProcessHandle.allProcesses()
                 .noneMatch(ph -> ph.info().commandLine()
-                .map(cmd -> cmd.contains(appName))
+                .map(cmd -> cmd.contains(quotedAppDir) || cmd.contains(jarDir))
                 .orElse(false));
     }
 
