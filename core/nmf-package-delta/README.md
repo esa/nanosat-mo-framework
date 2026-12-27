@@ -6,10 +6,12 @@ Two flows:
 - Package generation, on board: new package = old package + delta.
 
 The delta generation is a goal of the `nmf-package-maven-plugin`.
+It takes the old package as a file, or as the Maven coordinates of a released version, and works for a package of any plugin.
 It ends with a verification step: it regenerates a package from the old package and the delta, and compares it byte by byte with the new package.
 If the two are not identical, the delta generation fails and gives no delta.
 
 On board, the Supervisor MC action `package.generate-from-delta` runs the package generation.
+Its only argument is the delta file name: the old package is found from the metadata of the delta.
 The delta carries the SHA-256 of the old and of the new package.
 The action refuses an old package that does not match, and keeps the generated package only if it matches.
 The old package must still be on board.
@@ -22,6 +24,8 @@ Three levels:
 1. Files: a file of the new package that is in the old package is copied from it.
 2. JAR entries: for any other JAR, its entries that are in the old package are copied from it, and only the others are carried.
 3. Blocks: for any other large file, such as the weights of a partly retrained AI model, its blocks that are in the old package are copied from it, and only the others are carried.
+
+A fully retrained AI model is carried almost whole, since nearly all its weights change.
 
 Files and entries are matched by content, never by name: a version changes the names of folders and JARs.
 For example, from 5.0 to 5.1 each API JAR differs in only 3 to 7 entries (1 to 7 KB of 58 to 286 KB).
@@ -44,6 +48,8 @@ The data of each file is generated in one of two ways:
 
 - A, copy: the bytes of the file, as stored in the package, are built from bytes of the old package and new bytes, so the board only copies.
 - B, rebuild: the decompressed content of the file is built from the decompressed old package and new bytes, then the board compresses it.
+
+B is for a compressed file that changed in part: A cannot match it past the first change, since compressed bytes differ from there on.
 
 The beta implements both.
 Whether deltas use A, B, or both chosen per file (A+B) is decided after trying them out.
