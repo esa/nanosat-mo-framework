@@ -69,6 +69,9 @@ mvn clean deploy -P release
 5. Create a Pull Request from the new version branch to master. Please "Squash and Merge" it.
 
 6. Create a GitHub release in: https://github.com/esa/nanosat-mo-framework/releases
+    * Attach the NMF Package of the released version (example: nmf-6.0.nmfpack)
+    * Take it from `core/nmf-core-package/target/`, as built in step 2, or download it from Maven Central. Do not build it again: the file would not be the same as the published one
+    * On Maven Central, the file is named after the Maven module (example: nmf-core-package-6.0.nmfpack). If you take it from there, rename it to nmf-X.Y.nmfpack
 
 7. Create a new branch from master:
 ```
