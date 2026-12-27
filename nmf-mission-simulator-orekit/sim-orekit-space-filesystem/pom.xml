@@ -107,14 +107,20 @@
                                 </additionalFiles>
                             </configuration>
                         </execution>
-                        <!-- Packages the mission baseline the execution above lays
-                             down, so that a mission upgrade can be delivered on-board
-                             rather than assembled by hand. Declared after it and in
-                             the same phase, which is the order Maven runs them in,
-                             because it reads the jars-mission/<version> directory
-                             that one produces: the Supervisor's dependencies are
-                             sorted into framework and mission once, and packaged
-                             from the result. -->
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>int.esa.nmf.core</groupId>
+                    <artifactId>nmf-package-maven-plugin</artifactId>
+                    <executions>
+                        <!-- Packages the mission baseline that the generate-filesystem
+                             goal above lays down, so that a mission upgrade can be
+                             delivered on-board rather than assembled by hand.
+                             Declared after it and in the same phase, which is the
+                             order Maven runs them in, because it reads the
+                             jars-mission/<version> directory that one produces: the
+                             Supervisor's dependencies are sorted into framework and
+                             mission once, and packaged from the result. -->
                         <execution>
                             <id>generate-mission-package</id>
                             <phase>package</phase>
@@ -148,6 +154,11 @@
                         <groupId>int.esa.nmf.core</groupId>
                         <artifactId>nmf-linux-maven-plugin</artifactId>
                     </plugin>
+                    <!-- Then package the mission baseline (package phase). -->
+                    <plugin>
+                        <groupId>int.esa.nmf.core</groupId>
+                        <artifactId>nmf-package-maven-plugin</artifactId>
+                    </plugin>
                 </plugins>
             </build>
         </profile>
@@ -167,6 +178,11 @@
                     <plugin>
                         <groupId>int.esa.nmf.core</groupId>
                         <artifactId>nmf-linux-maven-plugin</artifactId>
+                    </plugin>
+                    <!-- Then package the mission baseline (package phase). -->
+                    <plugin>
+                        <groupId>int.esa.nmf.core</groupId>
+                        <artifactId>nmf-package-maven-plugin</artifactId>
                     </plugin>
                     <!-- Then upload it (install phase). -->
                     <plugin>
@@ -215,6 +231,11 @@
                     <plugin>
                         <groupId>int.esa.nmf.core</groupId>
                         <artifactId>nmf-linux-maven-plugin</artifactId>
+                    </plugin>
+                    <!-- Then package the mission baseline (package phase). -->
+                    <plugin>
+                        <groupId>int.esa.nmf.core</groupId>
+                        <artifactId>nmf-package-maven-plugin</artifactId>
                     </plugin>
                     <!-- Then build the Docker image (install phase). -->
                     <plugin>

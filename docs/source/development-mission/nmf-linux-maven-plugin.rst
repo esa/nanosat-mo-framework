@@ -3,7 +3,7 @@ NMF Linux Maven Plugin
 ======================
 
 The ``nmf-linux-maven-plugin`` generates the on-board filesystem of a mission: the directory tree, the baseline files, the bootloader and its configuration, and the checksum manifests.
-It is a mission-side plugin and has nothing to do with the ``nmf-package-maven-plugin``, which packages an App (see :doc:`../development-app/packaging`).
+It is a mission-side plugin, separate from the ``nmf-package-maven-plugin``, which makes NMF Packages: of an App (see :doc:`../development-app/packaging`), or of a baseline (see *Baseline package goals* below).
 The directory tree it produces is described in :doc:`filesystem`.
 
 Configuration
@@ -119,10 +119,10 @@ See :doc:`../development-app/permissions` for the App permission model and how a
 Baseline package goals
 ----------------------
 
-The same plugin builds the two baseline components as NMF Packages, so that a framework or mission upgrade is delivered through the Package Management service rather than assembled by hand on the spacecraft:
+The ``nmf-package-maven-plugin`` builds the two baseline components as NMF Packages, so that a framework or mission upgrade is delivered through the Package Management service rather than assembled by hand on the spacecraft:
 
 - ``generate-nmf-core-package`` packages the framework jars from ``jars-nmf/<version>``.
 - ``generate-mission-package`` packages the mission jars from ``jars-mission/<version>``.
 
-Both read a directory that ``generate-filesystem`` has already produced, so they run after it, in the same profile.
+Both read a directory that ``generate-filesystem`` has already produced, so they run after it: declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, in the same profile.
 See :doc:`filesystem` (*Delivering a new baseline*) for how these baselines are installed and activated on-board.

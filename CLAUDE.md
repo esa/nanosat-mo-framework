@@ -177,9 +177,9 @@ Space apps are deployed as `.nmfpackage` files (ZIP archives) built by the `nmf-
 The Supervisor's `PackageManagement` service installs/uninstalls them and verifies their integrity via the SHA-256 checksum of each file in the bundled `package-metadata.properties` (CRC-32 in packages written before metadata version 6).
 Six package types are supported (`app`, `dependency`, `java`, `mission`, `nmf`, `delta`);
 most code deals with `app`.
-The two baseline types are produced by the `nmf-linux-maven-plugin`:
+The two baseline types are also produced by the `nmf-package-maven-plugin`:
 `generate-nmf-core-package` packages `jars-nmf/<version>` and `generate-mission-package` packages `jars-mission/<version>`,
-both reading what `generate-filesystem` sorted.
+both reading what the `generate-filesystem` goal of the `nmf-linux-maven-plugin` sorted.
 Installing one stages the baseline beside the running version without activating it.
 The `nmf-linux-maven-plugin` generates the Linux filesystem layout, the bootloader baseline files,
 and `setup_linux_userspace.sh` (linux-userspace isolation only) for initial hardware deployment.

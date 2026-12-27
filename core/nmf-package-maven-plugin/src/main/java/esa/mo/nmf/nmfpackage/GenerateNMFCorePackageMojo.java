@@ -18,11 +18,10 @@
  * limitations under the License.
  * ----------------------------------------------------------------------------
  */
-package esa.mo.nmf.filesystem;
+package esa.mo.nmf.nmfpackage;
 
 import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.environment.Deployment;
-import esa.mo.nmf.nmfpackage.NMFPackageBuilder;
 import esa.mo.nmf.nmfpackage.metadata.MetadataNMF;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
@@ -47,8 +46,8 @@ import org.apache.maven.project.MavenProjectHelper;
  * without activating it and without touching the version kept for fallback.
  * Activation is a separate, deliberate step performed on-board with the
  * {@code bootloader.setPrimaryBaseline} action. Run this after
- * {@code generate-filesystem}, which assembles the {@code jars-nmf/<version>/}
- * directory this goal packages.
+ * the {@code generate-filesystem} goal of the {@code nmf-linux-maven-plugin},
+ * which assembles the {@code jars-nmf/<version>/} directory this goal packages.
  *
  * @author Cesar Coelho
  */
@@ -85,7 +84,8 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
 
     /**
      * The {@code jars-nmf/<version>/} directory to package. Defaults to the one
-     * produced by {@code generate-filesystem} for this build.
+     * produced by the {@code generate-filesystem} goal of the
+     * {@code nmf-linux-maven-plugin} for this build.
      */
     @Parameter(property = "generate-nmf-core-package.jarsNmfDirectory")
     private File jarsNmfDirectory;
@@ -123,7 +123,7 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
         if (!jarsNmfDir.isDirectory()) {
             throw new MojoExecutionException("The jars-nmf/<version> directory does "
                     + "not exist: " + jarsNmfDir + "\nRun the generate-filesystem "
-                    + "goal first, or set <jarsNmfDirectory>.");
+                    + "goal of the nmf-linux-maven-plugin first, or set <jarsNmfDirectory>.");
         }
 
         MetadataNMF metadata = new MetadataNMF(name, nmfVersion);

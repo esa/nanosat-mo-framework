@@ -93,7 +93,7 @@
             </plugin>
             <plugin>
                 <groupId>int.esa.nmf.core</groupId>
-                <artifactId>nmf-linux-maven-plugin</artifactId>
+                <artifactId>nmf-package-maven-plugin</artifactId>
                 <executions>
                     <execution>
                         <id>generate-nmf-core-package</id>

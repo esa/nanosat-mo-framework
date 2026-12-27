@@ -18,11 +18,10 @@
  * limitations under the License.
  * ----------------------------------------------------------------------------
  */
-package esa.mo.nmf.filesystem;
+package esa.mo.nmf.nmfpackage;
 
 import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.environment.Deployment;
-import esa.mo.nmf.nmfpackage.NMFPackageBuilder;
 import esa.mo.nmf.nmfpackage.metadata.MetadataMission;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
@@ -89,7 +88,8 @@ public class GenerateMissionPackageMojo extends AbstractMojo {
 
     /**
      * The {@code jars-mission/<version>/} directory to package. Defaults to the
-     * one produced by {@code generate-filesystem} for this build, which is the
+     * one produced by the {@code generate-filesystem} goal of the
+     * {@code nmf-linux-maven-plugin} for this build, which is the
      * only place the mission set is worked out: that goal sorts the Supervisor's
      * dependencies into framework and mission, and packaging the result keeps
      * the two from being derived twice and drifting apart.
@@ -130,7 +130,7 @@ public class GenerateMissionPackageMojo extends AbstractMojo {
         if (!jarsMissionDir.isDirectory()) {
             throw new MojoExecutionException("The jars-mission/<version> directory does "
                     + "not exist: " + jarsMissionDir + "\nRun the generate-filesystem "
-                    + "goal first, or set <jarsMissionDirectory>.");
+                    + "goal of the nmf-linux-maven-plugin first, or set <jarsMissionDirectory>.");
         }
 
         MetadataMission metadata = new MetadataMission(name, missionVersion);

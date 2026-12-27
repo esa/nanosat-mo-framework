@@ -87,9 +87,9 @@ assembled by hand on the spacecraft:
      - ``generate-mission-package``
      - the mission jars, from ``jars-mission/<version>``
 
-Both goals belong to the ``nmf-linux-maven-plugin`` and read a directory that ``generate-filesystem``
-has already produced, which is where the Supervisor's dependencies are sorted into the two sets. Run
-them after it, in the same profile.
+Both goals belong to the ``nmf-package-maven-plugin``.
+They read a directory that the ``generate-filesystem`` goal of the ``nmf-linux-maven-plugin`` has already produced, which is where the Supervisor's dependencies are sorted into the two sets.
+Declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, in the same profile, so that they run after it.
 
 Installing such a package stages the new baseline **beside** the one in use, under its own version
 directory, and does not activate it: the version that is running stays where it is and remains
