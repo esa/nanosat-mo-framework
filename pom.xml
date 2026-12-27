@@ -63,6 +63,13 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- NMF general properties -->
         <esa.nmf.version>6.1-SNAPSHOT</esa.nmf.version>
+        <!--
+            The time that the JARs and the NMF Packages are stamped with: the time
+            that the build started. To build a release again with the same files,
+            pass the time of its packages: -Dproject.build.outputTimestamp=<time>
+        -->
+        <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
+        <project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
         <central.publishing.plugin.version>0.9.0</central.publishing.plugin.version>
     </properties>
     <dependencyManagement>
