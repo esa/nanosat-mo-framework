@@ -5,10 +5,15 @@ Two flows:
 - Delta generation, on ground: delta = new package - old package.
 - Package generation, on board: new package = old package + delta.
 
-The delta generation ends with a verification step: it regenerates a package from the old package and the delta, and compares it with the new package.
+The delta generation ends with a verification step: it regenerates a package from the old package and the delta, and compares it byte by byte with the new package.
 If the two are not identical, the delta generation fails and gives no delta.
+
 On board, a Supervisor MC action runs the package generation.
-The new package is byte-identical to the ground one (same SHA-256), and is then installed as any other package.
+The action is off by default while the feature is in beta.
+The delta carries the SHA-256 of the old and of the new package.
+The action refuses an old package that does not match, and keeps the generated package only if it matches.
+The old package must still be on board.
+A package of any type can be generated, and is then installed as any other package.
 
 ## Delta
 
@@ -24,20 +29,28 @@ Across a major version the APIs change, so the NMF JARs are carried almost whole
 The unchanged JARs are still copied: from 5.1 to 6.0, `sqlite-jdbc` is 14.3 of the 16.5 MB.
 
 The delta file is a package of type `delta`.
+The delta can be encoded as VCDIFF (RFC 3284) or in a format close to it.
+The encoding is implemented in the NMF itself (VCDIFF or a variant), not taken as an external dependency.
+Existing open-source code, such as vcdiff-java (Apache 2.0), may be the starting point.
+Levels 2 and 3 may be merged later, since a generic encoder also finds unchanged JAR entries as identical bytes.
 
 ## Compression
 
-The default compressor (`java.util.zip`) cannot be used, because its output is not deterministic across machines.
+The default compression implementation (`java.util.zip`) cannot be used, because its output is not deterministic across machines.
 It uses the zlib that the JDK was built with, and two zlib versions or implementations (such as zlib and zlib-ng) can give different bytes for the same file and settings.
-The board must regenerate the exact package, so ground and board use the same pure-Java compressor of the NMF.
+The board must regenerate the exact package, so ground and board use the same pure-Java compression implementation of the NMF.
+JZlib (BSD) may be the starting point for it.
 Bandwidth matters more than the time to generate a package.
 
 ## Open points
 
 - Ground entry point: a plugin goal, a CLI command, or both?
 - The name of the MC action, and the property that enables it.
-- Are JAR files compressed again by the NMF compressor (a2e4b99d1 stores them)?
+- Are JAR files compressed again by the NMF compression implementation (a2e4b99d1 stores them)?
 
 ## To do later
 
-- On a Raspberry Pi, benchmark the NMF pure-Java compressor against the `java.util.zip` one.
+- On a Raspberry Pi, benchmark the NMF pure-Java compression implementation against the `java.util.zip` one.
+- On a Raspberry Pi, compare generating a package with the old content in memory, in a memory-mapped file, and in a plain file.
+  The delta reads the old content at any position, so it must stay reachable during the generation.
+  If the file is only a little slower, the memory option can be dropped.
