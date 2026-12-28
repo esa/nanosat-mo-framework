@@ -265,6 +265,7 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
 
         MCRegistration registration = new MCRegistration(mcServices);
         mcAdapter.initialRegistrations(registration);
+        mcServices.releasePeriodicReporting();
 
         // Populate the Directory service with the entries from the URIs File
         LOGGER.log(Level.INFO, "Populating Directory service...");

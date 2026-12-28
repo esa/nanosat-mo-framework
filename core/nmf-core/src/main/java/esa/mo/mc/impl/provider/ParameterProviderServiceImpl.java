@@ -552,6 +552,25 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
         this.configurationAdapter = configurationAdapter;
     }
 
+    /**
+     * Holds the periodic reporting: the configuration can be loaded, and
+     * definitions added, but nothing is reported until
+     * {@link #releasePeriodicReporting()} is called. Used while a provider
+     * starts, when its parameters cannot be read yet: a report would carry no
+     * value, and would be archived as the latest one of the parameter.
+     */
+    public void holdPeriodicReporting() {
+        periodicReportingManager.hold();
+    }
+
+    /**
+     * Starts the periodic reporting of every parameter that has it enabled,
+     * after {@link #holdPeriodicReporting()}.
+     */
+    public void releasePeriodicReporting() {
+        periodicReportingManager.release();
+    }
+
     @Override
     public Boolean reloadConfiguration(ObjectKeysList configurationObjectDetails) {
         // Validate the returned configuration...
@@ -669,6 +688,7 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
 
         private HashMap<Long, TaskScheduler> timerList; // Timers list
         boolean active = false; // Flag that determines if the Manager publishes or not
+        private volatile boolean held = false; // While true, no periodic reporting is started
 
         public PeriodicReportingManager() {
             timerList = new HashMap<>();
@@ -680,6 +700,15 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
 
         public void pause() {
             active = false;
+        }
+
+        public void hold() {
+            held = true;
+        }
+
+        public void release() {
+            held = false;
+            this.refreshAll();
         }
 
         public void init() {   // Refresh all the Parameter Definitions on the Manager
@@ -697,6 +726,9 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
         public void refresh(Long id) {
             if (timerList.containsKey(id)) { // Does it exist in the Periodic Manager?
                 this.removePeriodicReporting(id);
+            }
+            if (held) {
+                return; // It is started once the reporting is released
             }
             // get parameter definition
             ParameterDefinition pDef = manager.getParameterDefinition(id);

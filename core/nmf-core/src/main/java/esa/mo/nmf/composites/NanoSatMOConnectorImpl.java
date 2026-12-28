@@ -329,6 +329,7 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
             MCRegistration registration = new MCRegistration(mcServices);
             mcAdapter.initialRegistrations(registration);
             mcAdapter.restoreParameterValuesFromArchive();
+            mcServices.releasePeriodicReporting();
         }
 
         LOGGER.log(Level.INFO, "NanoSat MO Connector initialized in {0} seconds!",

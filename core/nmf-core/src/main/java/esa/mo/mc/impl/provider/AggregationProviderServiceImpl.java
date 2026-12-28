@@ -823,6 +823,7 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
         private HashMap<Long, TaskScheduler> updateTimerList; // updateInterval Timers list
         private HashMap<Long, TaskScheduler> filterTimeoutTimerList; // filterTimeout Timers list
         private boolean active = false; // Flag that determines if the Manager is on or off
+        private volatile boolean held = false; // While true, nothing periodic is started
 
         public PeriodicReportingManager() {
             updateTimerList = new HashMap<>();
@@ -835,6 +836,15 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
 
         public void pause() {
             active = false;
+        }
+
+        public void hold() {
+            held = true;
+        }
+
+        public void release() {
+            held = false;
+            this.refreshAll();
         }
 
         public void start() {
@@ -855,6 +865,9 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             }
             if (filterTimeoutTimerList.containsKey(id)) { // Does it exist in the filter-timeout timerlist already?
                 this.removeFilteredTimeoutReporting(id);
+            }
+            if (held) {
+                return; // It is started once the reporting is released
             }
 
             if (aDef != null) { // Does it exist in the Aggregation Definitions List?
@@ -1015,6 +1028,7 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
         private final LongList aggregationObjIdList; // ids of the aggregations whiches parameterSet started the timer above. first index here belongs to the first timer abode. 
         private final List<Integer> parameterSetIndexList; // index of the parameter set in the aggregation above, that belongs to the timer. first index here belngs to the first  aggregation id above and belongs to the first timer above.
         private boolean active = false; // Flag that determines if the Manager is on or off
+        private volatile boolean held = false; // While true, nothing periodic is started
 
         public PeriodicSamplingManager() {
             sampleTimerList = new ArrayList<>();
@@ -1028,6 +1042,15 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
 
         public void pause() {
             active = false;
+        }
+
+        public void hold() {
+            held = true;
+        }
+
+        public void release() {
+            held = false;
+            this.refreshAll();
         }
 
         public void start() {
@@ -1048,7 +1071,9 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
 
             if (manager.existsDef(id)) { // Does it exist in the Aggregation Definitions List?
                 manager.populateAggregationValues(id); // Reset the Sampled Values
-                this.addPeriodicSampling(id);
+                if (!held) { // It is started once the reporting is released
+                    this.addPeriodicSampling(id);
+                }
             } else { //aggregation was removed
                 manager.removeAggregationValues(id);
             }
@@ -1121,6 +1146,26 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             sampleTimerList.get(index).stopLast();
         }
 
+    }
+
+    /**
+     * Holds the periodic reporting and sampling: the configuration can be
+     * loaded, and definitions added, but nothing is reported or sampled until
+     * {@link #releasePeriodicReporting()} is called. Used while a provider
+     * starts, when its parameters cannot be read yet.
+     */
+    public void holdPeriodicReporting() {
+        periodicReportingManager.hold();
+        periodicSamplingManager.hold();
+    }
+
+    /**
+     * Starts the periodic reporting and sampling of every aggregation that has
+     * it enabled, after {@link #holdPeriodicReporting()}.
+     */
+    public void releasePeriodicReporting() {
+        periodicReportingManager.release();
+        periodicSamplingManager.release();
     }
 
     @Override

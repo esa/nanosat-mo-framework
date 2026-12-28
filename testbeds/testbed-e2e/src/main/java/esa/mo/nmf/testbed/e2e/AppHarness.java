@@ -61,6 +61,8 @@ import org.ccsds.moims.mo.mc.structures.AttributeValue;
 import org.ccsds.moims.mo.mc.structures.AttributeValueList;
 import org.ccsds.moims.mo.mc.structures.ExecutionRequest;
 import org.ccsds.moims.mo.mc.structures.ExecutionStageType;
+import org.ccsds.moims.mo.mc.structures.ParameterRawValue;
+import org.ccsds.moims.mo.mc.structures.ParameterRawValueList;
 import org.ccsds.moims.mo.mc.structures.ParameterValueList;
 
 /**
@@ -316,6 +318,51 @@ public class AppHarness {
             throw new IOException("getValue (parameters) failed for app '" + appName + "': "
                     + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Sets the raw value of a parameter of this app, as ground would.
+     *
+     * @param name the parameter name as registered by the app.
+     * @param value the new value.
+     * @throws IOException if the app could not be reached, or refused the value.
+     */
+    public void setParameterValue(String name, java.io.Serializable value) throws IOException {
+        try {
+            ParameterStub parameterStub = appMcAdapter().getMCServices()
+                    .getParameterService().getParameterStub();
+            ParameterRawValueList values = new ParameterRawValueList();
+            values.add(new ParameterRawValue(parameterStub.listDefinition(namesOf(name)).get(0),
+                    (Attribute) Attribute.javaType2Attribute(value)));
+            parameterStub.setValue(values);
+        } catch (MALException | MOErrorException e) {
+            throw new IOException("setValue of '" + name + "' failed for app '" + appName + "': "
+                    + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Turns the periodic reporting of a parameter of this app on or off.
+     *
+     * @param name the parameter name as registered by the app.
+     * @param enable true to turn it on.
+     * @throws IOException if the app could not be reached, or refused it.
+     */
+    public void enableParameterReporting(String name, boolean enable) throws IOException {
+        try {
+            ParameterStub parameterStub = appMcAdapter().getMCServices()
+                    .getParameterService().getParameterStub();
+            parameterStub.enableReporting(enable, parameterStub.listDefinition(namesOf(name)));
+        } catch (MALException | MOErrorException e) {
+            throw new IOException("enableReporting of '" + name + "' failed for app '" + appName + "': "
+                    + e.getMessage(), e);
+        }
+    }
+
+    private static IdentifierList namesOf(String name) {
+        IdentifierList names = new IdentifierList();
+        names.add(new Identifier(name));
+        return names;
     }
 
     /**

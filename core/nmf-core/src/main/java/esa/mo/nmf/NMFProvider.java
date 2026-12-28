@@ -218,6 +218,9 @@ public abstract class NMFProvider implements ReconfigurableProvider, NMFInterfac
         if (mcAdapter != null) {
             mcServices = new MCServicesProviderNMF();
             mcServices.init(comServices, mcAdapter);
+            // Until the adapter registered its parameters, which comes after the
+            // previous configuration is loaded: they cannot be read before
+            mcServices.holdPeriodicReporting();
             this.reconfigurableServices.add(mcServices.getActionService());
             this.reconfigurableServices.add(mcServices.getParameterService());
             this.reconfigurableServices.add(mcServices.getAggregationService());

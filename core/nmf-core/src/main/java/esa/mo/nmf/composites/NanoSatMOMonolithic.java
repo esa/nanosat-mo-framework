@@ -148,6 +148,7 @@ public abstract class NanoSatMOMonolithic extends NMFProvider {
         if (mcAdapter != null) {
             MCRegistration registration = new MCRegistration(mcServices);
             mcAdapter.initialRegistrations(registration);
+            mcServices.releasePeriodicReporting();
         }
 
         Logger.getLogger(NanoSatMOMonolithic.class.getName()).log(Level.INFO, "NanoSat MO Monolithic initialized in "

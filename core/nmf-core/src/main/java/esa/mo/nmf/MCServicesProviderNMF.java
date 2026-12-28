@@ -85,6 +85,26 @@ public class MCServicesProviderNMF {
     }
 
     /**
+     * Holds the periodic reporting of parameters and aggregations, until
+     * {@link #releasePeriodicReporting()} is called. The services must be
+     * initialized.
+     */
+    public void holdPeriodicReporting() {
+        parameterService.holdPeriodicReporting();
+        aggregationService.holdPeriodicReporting();
+    }
+
+    /**
+     * Starts the periodic reporting of parameters and aggregations that was
+     * held. A provider calls it once its adapter registered its parameters and
+     * restored their values, so that every report carries the actual value.
+     */
+    public void releasePeriodicReporting() {
+        parameterService.releasePeriodicReporting();
+        aggregationService.releasePeriodicReporting();
+    }
+
+    /**
      * Returns the COM services stack backing the Monitor and Control services.
      *
      * @return the COM services stack, or null before {@code init} is called
