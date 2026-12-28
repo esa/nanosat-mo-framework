@@ -8,6 +8,7 @@ Worked example: Sobel image app
 This complementary worked example consumes a Platform service (Camera), applies image processing in Java, and
 reports progress across multiple stages of a multi-stage action. It is more involved than the Hello World
 example in :doc:`worked-example`.
+It describes the design of such an app; the SDK does not include it.
 
 The app
 -------
@@ -62,8 +63,9 @@ After each stage of the pipeline, the action handler reports back:
 The Action service of the App publishes each update through its ``monitorExecution`` operation, so the
 invoking consumer sees the stages in real time.
 
-Full source
------------
+Related examples
+----------------
 
-The complete implementation lives under ``sdk/examples-space/picture-processor`` (image processing) and
-``sdk/examples-space/camera`` (camera consumption).
+Two SDK examples have complete code for each half of this app:
+``sdk/examples-apps/camera`` consumes the Camera service,
+and ``sdk/examples-apps/picture-processor`` processes a picture and reports its progress.

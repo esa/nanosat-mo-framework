@@ -27,7 +27,7 @@ After generation the output tree looks like::
         ├── jars-shared-libraries/   ← dependency-type NMF Packages shared by apps
         ├── java/                    ← bundled JRE installations
         ├── logs/                    ← Logs of the Bootloader, the Supervisor and all NMF Apps
-        ├── packages/                ← Stored NMF Packages, one .nmfpackage per app
+        ├── packages/                ← Stored NMF Packages, one .nmfpack per package
         └── public/                  ← arbitrary shared resources
 
 The constants for each directory name live in ``esa.mo.nmf.environment.Deployment``; helper getters such as
@@ -93,7 +93,7 @@ Declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, i
 
 Installing such a package stages the new baseline **beside** the one in use, under its own version
 directory, and does not activate it: the version that is running stays where it is and remains
-bootable. Activation is a separate and deliberate step on-board, the ``bootloader.setPrimaryBaseline``
+bootable. Activation is a separate and deliberate step on-board, the ``bootloader.set-primary-baseline``
 action.
 
 The two versions move independently. The bootloader reads ``nmf-version`` and ``mission-version`` from

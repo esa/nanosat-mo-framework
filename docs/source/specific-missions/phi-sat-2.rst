@@ -56,7 +56,7 @@ Build with:
 
    mvn clean install -Pgenerate-nmf-package
 
-The resulting ``.nmfpackage`` is in the project's ``target/`` directory.
+The resulting ``.nmfpack`` is in the project's ``target/`` directory.
 
 AI inference
 ------------

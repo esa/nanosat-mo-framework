@@ -47,7 +47,7 @@ Add the plugin to the mission's filesystem submodule, inside a Maven profile so 
 
 Activate the profile to produce the filesystem::
 
-    mvn package -P generate-filesystem -pl mission/my-mission-filesystem
+    mvn package -P generate-filesystem -pl my-mission/my-mission-space-filesystem
 
 The ``esa.nmf.version`` property must be set.
 It is inherited from the NMF parent POM when the mission module is part of the NMF build; a standalone mission project that imports the parent POM as a dependency sets it explicitly.

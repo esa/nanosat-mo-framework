@@ -6,7 +6,7 @@ NMF Packages
    :local:
 
 An **NMF Package** is the deployment unit used to distribute software to a spacecraft. It is a ZIP archive
-with the ``.nmfpackage`` extension that bundles an app's JAR (or an NMF update) together with the metadata
+with the ``.nmfpack`` extension that bundles an app's JAR (or an NMF update) together with the metadata
 required by the Supervisor's ``PackageManagement`` service to install and verify it.
 
 Package types
@@ -20,7 +20,7 @@ Six package types are supported, distinguished by the ``info.type`` field in the
 - ``java`` — a Java runtime update.
 - ``mission`` — an update to the mission-specific NMF layer.
 - ``nmf`` — an update to the NMF Core itself.
-- ``delta`` — a partial update relative to an existing package.
+- ``delta`` — reserved for partial updates relative to an existing package. It cannot be installed yet.
 
 Most users will only create ``app`` packages. The other types are used for system maintenance.
 
@@ -36,6 +36,8 @@ Package type                   In-archive directory
 ``app``                        ``apps/<package-name>/...``
 ``dependency``                 ``jars-shared-libraries/...``
 ``java``                       ``java/...``
+``nmf``                        ``jars-nmf/<version>/...``
+``mission``                    ``jars-mission/<version>/...``
 ============================== =================================================
 
 A ``dependency`` package installs into ``jars-shared-libraries``, which is on the app classpath but not the Supervisor's.
@@ -50,15 +52,17 @@ and one entry per included file with its installed path and SHA-256 checksum:
    info.name=my-app
    info.version=1.0.0
    info.type=app
-   info.creation-timestamp=2026-05-16T10:00:00Z
+   info.creation-timestamp=2026-05-16 10\:00\:00.000
    info.metadata-version=6
-   zipped.file.count=3
+   zipped.file.count=2
    zipped.file.path.0=apps/my-app/my-app-1.0.0.jar
    zipped.file.sha256.0=9f86d081884c7d65...
-   zipped.file.path.1=apps/my-app/start_my_app.sh
+   zipped.file.path.1=apps/my-app/calibration-data/table.csv
    zipped.file.sha256.1=60303ae22b998861...
-   zipped.file.path.2=apps/my-app/provider.properties
-   zipped.file.sha256.2=fd61a03af4f77d87...
+
+An ``app`` package also has ``pack.app.*`` entries, such as the main class and the heap sizes.
+The start script and the ``provider.properties`` file of an App are not in the package:
+the Supervisor generates them when it installs the App.
 
 The checksums are checked at install time,
 so the Supervisor installs only the files that the metadata lists, unchanged.
@@ -75,7 +79,7 @@ Package lifecycle
 
     flowchart LR
         Build[Build<br/>Maven plugin]
-        Dist[Distribute<br/>.nmfpackage file]
+        Dist[Distribute<br/>.nmfpack file]
         Install[Install<br/>PackageManagement]
         Run[Run<br/>AppsLauncher]
         Uninstall[Uninstall<br/>PackageManagement]
@@ -85,7 +89,7 @@ Package lifecycle
 **Build.** Packages are produced by the ``nmf-package-maven-plugin`` during the app's Maven build. See the App
 Development Guide for plugin configuration.
 
-**Distribute.** The resulting ``<name>-<version>.nmfpackage`` file is delivered to the spacecraft through
+**Distribute.** The resulting ``<name>-<version>.nmfpack`` file is delivered to the spacecraft through
 whatever mission-specific distribution path applies (file uplink, ground network, etc.).
 
 **Install.** The Supervisor's ``PackageManagement`` service handles installation.
@@ -112,7 +116,8 @@ To go from one to the other, ``findPackage`` gives, for each package file, the n
 in its ``contents`` field: for a package of type ``app``, that name is the App name that the Apps Launcher takes.
 
 **Uninstall.** ``PackageManagement.uninstall`` removes the installed files and the package registration.
-``update`` performs uninstall + install of another version in one step, newer, older or the same.
+``update`` performs uninstall + install of another version of an App or a dependency in one step, newer, older or the same.
+The baseline types (``nmf``, ``mission`` and ``java``) cannot be updated: a new version is installed beside the current one.
 Before any file is removed, the Supervisor stops the App of each requested package and checks that no process still runs it,
 including one that the Apps Launcher did not start, such as a start script run by hand.
 If one does, the request fails with the ``App Running`` error, which names the packages whose App is still running,
@@ -173,11 +178,10 @@ A bare JAR contains compiled classes and resources. An NMF Package adds:
 - A **deployment layout** that places files in the correct directories (``apps/``, ``jars-shared-libraries/``,
   etc.) without manual filesystem operations.
 - A **manifest of contents** that the Supervisor checks before installing the package.
-- The ability to bundle **non-JAR artefacts** alongside the JAR — start scripts, property files, ML models,
-  lookup tables, calibration data.
+- The ability to bundle **non-JAR artefacts** alongside the JAR — ML models, lookup tables, calibration data.
 
-These features let ``PackageManagement`` install, update, and remove software on a spacecraft
-transactionally, which a bare JAR cannot support.
+These features let ``PackageManagement`` install, update, and remove software on a spacecraft,
+which a bare JAR cannot support.
 
 References
 ----------

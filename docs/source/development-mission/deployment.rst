@@ -36,8 +36,8 @@ The recommended path from development to flight is:
    developer workstation. All Platform service calls are handled by ``PlatformServicesProviderSoftSim``.
 
 2. **Mission Supervisor with simulated hardware.** Replace the generic Supervisor with the mission's own
-   Supervisor subclass. Platform adapters can be configured to use either simulated or real hardware per
-   service via the ``nmf.platform.impl`` property.
+   Supervisor subclass, with a platform services provider whose adapters simulate the hardware.
+   The Supervisor creates its provider in code (see :doc:`platform-services`).
 
 3. **FlatSat.** Integrate the full software stack with representative engineering hardware. Platform adapters
    talk to real devices over real buses.
@@ -52,9 +52,10 @@ Transport and the Ground MO Proxy
 The SDK uses MALTCP for all transport, which is convenient for development but not suitable for a real space
 link. Missions that use MALSPP or another space-link transport must:
 
-1. Implement or configure the transport binding for both the Supervisor and the Apps. The binding is
-   configured via ``transport.properties`` in both the Supervisor's and the Ground MO Proxy's working
-   directories.
+1. Implement or configure the transport binding. The Ground MO Proxy reads it from ``transport.properties`` in its
+   working directory, and the Apps from ``etc/transport.properties``, if it is there when they are installed.
+   The Supervisor reads no such file: the mission sets the ``org.ccsds.moims.mo.mal.transport.*`` system
+   properties in its ``main`` method, before it calls ``init``.
 2. Deploy a **Ground MO Proxy** that bridges the space-side transport to the MALTCP used by ground consumers
    (CTT, ground applications).
 

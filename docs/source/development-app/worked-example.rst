@@ -66,7 +66,7 @@ are interchangeable; pick either.
                          new Identifier(P_GREETING),
                          "The current greeting",
                          AttributeType.STRING, "",
-                         true, new Duration(3), null, null));
+                         true, new Duration(3), null, false));
                  r.registerParameters(defs);
 
                  ActionDefinitionList actions = new ActionDefinitionList();
@@ -131,7 +131,7 @@ What changes between the two versions
 - **Dispatch.** The listener version switches on parameter and action names in ``onGetValueSimple`` /
   ``onSetValueSimple`` / ``actionArrivedSimple``; the annotation version dispatches directly through the
   annotated field and method.
-- **Externally observable behaviour.** None. The same MO objects are registered with the Directory Service,
+- **Externally observable behaviour.** None. The same definitions are registered in the app's M&C services,
   and a consumer cannot distinguish the two implementations.
 
 For a more substantial worked example involving Platform service consumption and multi-stage actions, see

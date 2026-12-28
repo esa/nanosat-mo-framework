@@ -92,10 +92,15 @@ All adapters are collected by a single top-level interface::
         SoftwareDefinedRadioInheritanceSkeleton   getSoftwareDefinedRadioService();
         OpticalDataReceiverInheritanceSkeleton    getOpticalDataReceiverService();
         ArtificialIntelligenceInheritanceSkeleton getAIService();
+
+        // null by default
+        FPGAInheritanceSkeleton                   getFPGAService();
+        SoftwareImagesInheritanceSkeleton         getSoftwareImagesService();
     }
 
-A mission that only supports a subset of services returns ``null`` for those it does not implement. The
-``NanoSatMOConnectorImpl`` inside each NMF App checks for ``null`` before trying to use a service.
+A mission that only supports a subset of services returns ``null`` for those it does not implement.
+The interface has no getter for the PowerControl service:
+a mission that provides it creates and initialises its ``PowerControlProviderServiceImpl`` in its own provider.
 
 The ``init`` method receives the ``COMServicesProvider`` so that the Platform services can store their COM
 objects in the COM Archive, such as the NearbyPosition objects of the GPS service.
@@ -114,12 +119,14 @@ A minimal GPS adapter skeleton:
     public class MyGPSAdapter implements GPSAdapterInterface {
 
         @Override
-        public GetLastKnownPositionResponse getLastKnownPosition() {
-            // Query hardware GPS receiver and build response
-            Position pos = new Position(lat, lon, alt);
-            Velocity vel = new Velocity(vx, vy, vz);
-            Time ts = Time.now();
-            return new GetLastKnownPositionResponse(pos, vel, ts);
+        public boolean isUnitAvailable() {
+            return true;
+        }
+
+        @Override
+        public Position getCurrentPosition() {
+            // Query the hardware GPS receiver
+            return new Position(latitude, longitude, altitude);
         }
 
         // ... implement remaining interface methods
@@ -152,13 +159,13 @@ A per-call example:
 .. code-block:: java
 
     @Override
-    public GetLastKnownPositionResponse getLastKnownPosition() throws IOException {
-        Process p = Runtime.getRuntime().exec(
-                Deployment.getDriversDir() + "/gps-driver --get-position");
-        String line = new BufferedReader(
-                new InputStreamReader(p.getInputStream())).readLine();
-        // parse line and build MO response
-        ...
+    public String getNMEASentence(String identifier) throws IOException {
+        Process p = new ProcessBuilder(
+                Deployment.getDriversDir() + "/gps-driver", "--get-sentence", identifier).start();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(p.getInputStream()))) {
+            return reader.readLine();
+        }
     }
 
 **Option 2 — JNI (not recommended)**
@@ -273,19 +280,17 @@ Adapter not available
 ----------------------
 
 If a Platform service is not available on the target hardware, do not implement a stub that returns
-dummy data — return ``null`` from the relevant ``get*Service()`` method in the provider. The framework
-propagates a ``SERVICE_NOT_AVAILABLE`` error to any consumer that attempts to use it, which is far more
-useful than silently returning NULL values.
+dummy data — do not start the service, and return ``null`` from the relevant ``get*Service()`` method in the provider.
+The service is then not listed in the Directory Service, and an app that asks its Connector for it gets an ``IOException``,
+which is far more useful than silently returning NULL values.
 
 Selecting the provider
 ----------------------
 
-The ``nmf.platform.impl`` Java system property in ``provider.properties`` names the
-``PlatformServicesProviderInterface`` implementation the Supervisor is to use::
-
-    nmf.platform.impl=esa.mo.platform.impl.util.PlatformServicesProviderSoftSim
-
-That is the whole of it. A mission writes one provider, puts its adapters behind it, and names it here.
+The mission's Supervisor creates its ``PlatformServicesProviderInterface`` implementation in ``initPlatformServices``
+(see :doc:`supervisor`).
+A mission writes one provider, puts its adapters behind it, and creates it there.
+No property selects it: the ``nmf.platform.impl`` system property of earlier versions is no longer read.
 
 Individual adapters used to be replaceable as well, by naming a class each in ``platformsim.properties``,
 which the simulator's provider loaded by name while starting. That was for OPS-SAT, which ran this simulator
@@ -295,7 +300,7 @@ was simulated. It was removed in 2026 and those keys are now ignored.
 The reason is worth stating, since the same idea tends to come back. A class name in a configuration file is
 resolved while the Supervisor starts, on a spacecraft, where nothing can be done about it going wrong; the
 compiler cannot see it, the build cannot check it, and anything able to write that file chooses what gets
-loaded. A provider named once at deployment and compiled against its adapters gives a mission the same
+loaded. A provider that is created in the code and compiled against its adapters gives a mission the same
 freedom with none of that. On phi-Sat-2 each adapter was simply compiled into the mission layer, and that is
 the pattern to follow.
 

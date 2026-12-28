@@ -5,7 +5,7 @@ Consuming Monitor & Control services
 .. contents:: Table of contents
    :local:
 
-This section shows the consumer-side patterns for the four most common M&C interactions: reading parameter
+This section shows the consumer-side patterns for the most common M&C interactions: setting and reading parameter
 values, invoking actions, and subscribing to alerts and action progress.
 
 The Ground MO Adapter
@@ -29,13 +29,13 @@ The ``setValue`` and ``executeAction`` operations are sufficient for straightfor
 
 .. code-block:: java
 
-   ParameterStub params = gma.getMCServices().getParameterService();
+   ParameterStub params = gma.getMCServices().getParameterService().getParameterStub();
    // set a parameter
    ParameterRawValueList newValues = new ParameterRawValueList();
    newValues.add(new ParameterRawValue(parameterDefinitionId, new Union("ON")));
    params.setValue(newValues);
 
-   ActionStub actions = gma.getMCServices().getActionService();
+   ActionStub actions = gma.getMCServices().getActionService().getActionStub();
    // invoke an action
    ExecutionRequest request = new ExecutionRequest(
            actionDefId, new AttributeValueList(), null);
@@ -48,7 +48,7 @@ A consumer that needs current values without subscribing can call ``getValue`` d
 
 .. code-block:: java
 
-   ParameterStub params = gma.getMCServices().getParameterService();
+   ParameterStub params = gma.getMCServices().getParameterService().getParameterStub();
    ParameterValueList values = params.getValue(parameterDefinitionIds);
    // each ParameterValue carries its definitionId, validityState, rawValue and sampleTime
 
@@ -56,7 +56,7 @@ For continuous updates, subscribe to the Parameter service's PubSub operation:
 
 .. code-block:: java
 
-   ParameterStub params = gma.getMCServices().getParameterService();
+   ParameterStub params = gma.getMCServices().getParameterService().getParameterStub();
    params.monitorValueRegister(subscription,
            new ParameterAdapter() {
                @Override
@@ -78,7 +78,7 @@ The Alert service publishes via PubSub. The consumer pattern mirrors parameter s
 
 .. code-block:: java
 
-   AlertStub alerts = gma.getMCServices().getAlertService();
+   AlertStub alerts = gma.getMCServices().getAlertService().getAlertStub();
    alerts.monitorAlertRegister(subscription, new AlertAdapter() {
        // override the notify callback to handle each alert
    });
@@ -95,7 +95,7 @@ provider publishes.
 
 .. code-block:: java
 
-   ActionStub actions = gma.getMCServices().getActionService();
+   ActionStub actions = gma.getMCServices().getActionService().getActionStub();
    ActionAdapter monitor = new ActionAdapter() { /* ... */ };
    actions.monitorExecutionRegister(subscription, monitor);
 
@@ -112,7 +112,7 @@ the time window and the maximum count are optional, and ``maxCount`` keeps the m
 
 .. code-block:: java
 
-   ActionStub actions = gma.getMCServices().getActionService();
+   ActionStub actions = gma.getMCServices().getActionService().getActionStub();
    LongList allActions = new LongList();
    allActions.add(0L);
    ActionExecutionList executions = actions.listExecutions(allActions, null, null, new UInteger(10));

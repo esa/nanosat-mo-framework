@@ -5,7 +5,7 @@ Packaging
 .. contents:: Table of contents
    :local:
 
-NMF Apps are distributed as **NMF Packages** — ``.nmfpackage`` ZIP archives produced by the
+NMF Apps are distributed as **NMF Packages** — ``.nmfpack`` ZIP archives produced by the
 ``nmf-package-maven-plugin``. For the package format and lifecycle, see :doc:`../concepts/packages`. This page
 covers the build-side configuration.
 
@@ -57,7 +57,7 @@ The package is built as part of the normal build:
 
    mvn clean install
 
-The resulting ``<app-name>-<version>.nmfpackage`` is produced in the project's ``target/`` directory. Inspect
+The resulting ``<app-name>-<version>.nmfpack`` is produced in the project's ``target/`` directory. Inspect
 it with any ZIP utility.
 
 The metadata file
@@ -72,7 +72,7 @@ See :doc:`../concepts/packages` for the metadata schema and the in-archive direc
 Distribution
 ------------
 
-The ``.nmfpackage`` file is the deliverable; how it reaches the spacecraft is mission-specific. See
+The ``.nmfpack`` file is the deliverable; how it reaches the spacecraft is mission-specific. See
 :doc:`../specific-missions/index` for mission-specific guidance.
 
 Linux deployment artefacts

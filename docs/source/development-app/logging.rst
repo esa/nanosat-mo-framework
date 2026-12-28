@@ -16,15 +16,15 @@ By default, log output is written to:
 - **Console** — the standard output of the JVM process. The Supervisor captures this stream and republishes it
   via the ``AppsLauncher.monitorExecution`` PubSub operation, so connected consumers (such as the CTT) see it
   in real time.
-- **File** — depending on the deployment, ``JUL`` may be configured to write to a log file in
-  ``logs/`` in the NMF directory.
+- **File** — the start script of an installed app also writes its output to a daily file in
+  ``logs/app_<app-name>/`` in the NMF directory.
 
 Configuration
 -------------
 
-Logging verbosity and handler configuration are controlled by a ``logging.properties`` file. The default
-location is the working directory of the JVM; the file path may be overridden with the
-``-Djava.util.logging.config.file=...`` system property when launching the app.
+The Supervisor reads its logging configuration from ``etc/logging.properties`` in the NMF directory.
+An app uses the default configuration of the JVM, which logs ``INFO`` and above to the console,
+unless it is launched with the ``-Djava.util.logging.config.file=...`` system property.
 
 A typical configuration sets the global level and overrides specific package levels:
 

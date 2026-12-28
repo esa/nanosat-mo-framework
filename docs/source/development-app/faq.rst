@@ -31,16 +31,18 @@ How do I drop the COM Archive database on startup?
 --------------------------------------------------
 
 The COM Archive is backed by a SQLite database in the NMF internal directory of the provider:
-``~/.nmf-apps/<provider-name>/nmf-internal/comArchive_v5.db``. The version in the name follows the major
+``~/.nmf-apps/<provider-name>/nmf-internal/comArchive_v6.db``. The version in the name follows the major
 version of the NMF, so a new major version starts an archive of its own. Deleting the file before starting
 the provider causes a fresh archive to be created.
 
 How do I change the transport layer?
 ------------------------------------
 
-The MAL transport is selected through ``transport.properties`` in the Supervisor's working directory. The
-default is ``maltcp`` over TCP/IP. Alternative bindings (e.g. ``malspp`` over Space Packet Protocol for real
-space links) are configured through the same file; see the mission-specific deployment pages for examples.
+The default MAL transport is ``maltcp`` over TCP/IP.
+An app reads its transport from ``transport.properties``.
+When an app is installed, the Supervisor generates this file in the app's directory,
+unless the mission provides one for all the apps in ``etc/transport.properties``.
+The Supervisor does not read this file; see :doc:`../development-mission/deployment` for how a mission sets its transport.
 
 How do I add an external dependency to my app?
 ----------------------------------------------
@@ -69,8 +71,9 @@ Apps Launcher Service tab displays this stream in real time. See :doc:`logging` 
 How do I make a parameter periodic?
 -----------------------------------
 
-Set ``generationEnabled = true`` and ``reportIntervalSeconds`` to a non-zero value when registering (listener
-API) or in the ``@Parameter`` annotation (annotation API). The framework will then poll the parameter and
+Enable the reporting and set a non-zero report interval: ``reportingEnabled`` and ``reportInterval`` of the
+``ParameterDefinition`` (listener API), or ``reportingEnabled`` and ``reportIntervalSeconds`` of the ``@Parameter``
+annotation (annotation API). The framework will then poll the parameter and
 publish updates at that interval.
 
 How to gracefully shut down my App?

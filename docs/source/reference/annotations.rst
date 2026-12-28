@@ -88,7 +88,7 @@ The annotated method must have this signature:
        <optional @ActionParameter arguments>) throws ExecutionFailedException;
 
 The method returns nothing on success. Throw ``ExecutionFailedException`` with a descriptive message to
-signal a failure — the message is captured in the ``ExecutionProgress`` update and the archived
+signal a failure — the message is captured in the ``monitorExecution`` update and the archived
 ``ExecutionStatus``.
 
 ``@ActionParameter``
@@ -119,5 +119,43 @@ Applied to each non-required parameter of an ``@Action`` method.
 ``@Aggregation``
 ----------------
 
-Applied to a field declaring an aggregation that other ``@Parameter`` fields can join via their
-``aggregations`` attribute. See the API JAR for the exact attribute set.
+Applied to the adapter class. Declares an aggregation that the ``@Parameter`` fields of the class join through their
+``aggregations`` attribute. It can be repeated, once per aggregation.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 45
+
+   * - Attribute
+     - Default
+     - Description
+   * - ``id`` *(required)*
+     - —
+     - Aggregation name.
+   * - ``description``
+     - ``""``
+     - Description shown to consumers.
+   * - ``category``
+     - ``AggregationCategory.GENERAL_VALUE``
+     - Category of the aggregation.
+   * - ``reportInterval``
+     - ``0``
+     - Periodic report interval, in seconds.
+   * - ``sendUnchanged``
+     - ``false``
+     - Whether unchanged values are also sent.
+   * - ``sampleInterval``
+     - ``0``
+     - Interval between samples of the parameters, in seconds.
+   * - ``reportingEnabled``
+     - ``false``
+     - Whether report generation is enabled at startup.
+   * - ``filterEnabled``
+     - ``false``
+     - Whether the filter is enabled.
+   * - ``filterTimeout``
+     - ``0``
+     - Timeout of the filter.
+   * - ``thresholdFilterFieldName``
+     - ``""``
+     - Name of a field holding the threshold filter.

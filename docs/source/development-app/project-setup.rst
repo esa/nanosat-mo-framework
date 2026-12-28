@@ -5,7 +5,7 @@ Project setup
 .. contents:: Table of contents
    :local:
 
-The recommended way to start a new NMF App is to copy an existing example from ``sdk/examples-space/`` whose
+The recommended way to start a new NMF App is to copy an existing example from ``sdk/examples-apps/`` whose
 shape resembles the intended application, then rename the project and adjust its POM.
 
 Copy and rename an example
@@ -14,7 +14,7 @@ Copy and rename an example
 1. Identify an example whose feature set is closest to the target app (e.g. ``hello-world-simple`` for a
    minimal app, ``camera`` for an app that drives the Platform camera service, ``all-mc-services`` for a broad
    demonstration of Monitor & Control).
-2. Copy the example folder under ``sdk/examples-space/`` and rename it to match the new app, for example
+2. Copy the example folder under ``sdk/examples-apps/`` and rename it to match the new app, for example
    ``my-app``.
 3. In the copy's ``pom.xml``:
 
@@ -66,8 +66,9 @@ The ``NanoSatMOConnectorImpl`` is the single dependency the main class needs. In
        }
    }
 
-``connector.init(adapter)`` registers the adapter's parameters, actions, alerts, and aggregations with the
-Supervisor's Directory Service. The app is now reachable by any consumer that queries the Directory Service.
+``connector.init(adapter)`` starts the app's own services, registers the adapter's parameters, actions, alerts, and
+aggregations in them, and lists the app in the Supervisor's Directory Service.
+The app is now reachable by any consumer that queries the Directory Service.
 
 To access Platform services from inside the adapter, the adapter must hold a reference to the connector. The
 pattern used in the SDK examples is to construct the adapter first, then pass the connector to it via a setter

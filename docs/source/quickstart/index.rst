@@ -24,7 +24,7 @@ Clone the repository:
    git clone https://github.com/esa/nanosat-mo-framework.git
    cd nanosat-mo-framework
 
-The stable branch is ``master``; active development takes place on version branches such as ``v5.0``.
+The stable branch is ``master``; active development takes place on version branches such as ``v6.1``.
 
 Build
 -----

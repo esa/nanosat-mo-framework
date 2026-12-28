@@ -104,7 +104,7 @@ Isolation mode: linux-userspace
 -------------------------------
 
 Each NMF App runs under a dedicated Linux user account. The account is created automatically by the Package
-Management service when the ``*.nmfpackage`` file is installed; the username is derived from the app name.
+Management service when the ``*.nmfpack`` file is installed; the username is derived from the app name.
 
 The Supervisor launches each app via ``sudo su - <appuser> -c <start-script>``, which gives each app a
 separate home directory and file-permission boundary enforced by the OS kernel.

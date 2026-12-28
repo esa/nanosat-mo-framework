@@ -49,6 +49,6 @@ without recompiling their peers, since the Directory Service handles discovery a
 Reference examples
 ------------------
 
-- ``sdk/examples-space/space-to-space`` — connects to a peer app (``gps``) and logs received parameter values.
-- ``sdk/examples-space/space-to-space-supervisor`` — connects to the Supervisor and logs received parameter
+- ``sdk/examples-apps/space-to-space`` — connects to a peer app (``gps``) and logs received parameter values.
+- ``sdk/examples-apps/space-to-space-supervisor`` — connects to the Supervisor and logs received parameter
   values.

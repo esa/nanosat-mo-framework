@@ -26,10 +26,10 @@ The CLI groups commands by service area:
 
 - **archive** — query and back up a local or remote COM Archive.
 - **log** — list apps with archived logs; export an app's logs to a file.
-- **parameter** — subscribe to live updates, enable/disable reporting, list definitions, and dump historical
-  samples from the archive.
+- **parameter** — subscribe to live updates, set values, enable/disable reporting, list definitions, and dump
+  historical samples from the archive.
 - **aggregation** — subscribe to live updates, enable/disable reporting.
-- **action** — list available actions and trigger them with optional arguments.
+- **action** — list available actions, trigger them with optional arguments, and list past executions.
 - **software-management** — find, install, uninstall, and update NMF packages on a remote provider.
   ``install`` and ``update`` accept ``--sha256 <checksum>``,
   the SHA-256 of the package file computed on ground, which the package file on board must match
@@ -43,8 +43,8 @@ The CLI groups commands by service area:
   ``software-management findPackage`` shows the App name of each file.
 - **heartbeat** — subscribe to a provider's heartbeat.
 
-Each command supports either a **local** mode (``-l <database>``) for querying a local SQLite COM Archive
-file, or a **remote** mode (``-r <providerURI>``) for connecting to a running provider.
+Commands connect to a running provider in **remote** mode (``-r <providerURI>``).
+The commands that read the COM Archive also have a **local** mode (``-l <database>``), for a SQLite COM Archive file.
 
 Examples
 --------
@@ -54,7 +54,7 @@ Dump a local COM Archive to JSON:
 .. code-block:: bash
 
    ./run_CLI.sh archive dump \
-       -l ~/.nmf-apps/nanosat-mo-supervisor/nmf-internal/comArchive_v5.db dump.json
+       -l ~/.nmf-apps/nanosat-mo-supervisor/nmf-internal/comArchive_v6.db dump.json
 
 Subscribe to a remote app's stdout:
 

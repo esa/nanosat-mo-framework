@@ -31,7 +31,7 @@ services) and the CTT (as the ground consumer):
 Deploying into the SDK Playground
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Apps are distributed as ``.nmfpackage`` files and installed by the ``nmf-linux-maven-plugin`` during the
+Apps are distributed as ``.nmfpack`` files and installed by the ``nmf-linux-maven-plugin`` during the
 build. To include an app in the playground:
 
 In ``sdk/sdk-playground-environment/pom.xml``, add the app as an ``nmfpack`` dependency:
@@ -68,7 +68,7 @@ reproduce: driver behaviour, timing, and hardware resource constraints.
 
 **Deployment**
 
-Build the ``.nmfpackage`` for your app with ``mvn install``, then transfer it to the on-board computer and
+Build the ``.nmfpack`` for your app with ``mvn install``, then transfer it to the on-board computer and
 install it via the Supervisor's **Package Management** service — either through the CTT, the CLI tool, or a
 dedicated ground application using the Ground MO Adapter.
 
@@ -83,7 +83,7 @@ dedicated ground application using the Ground MO Adapter.
 A typical pipeline looks like this:
 
 1. On every commit, run unit tests and the SDK playground end-to-end tests in CI (no hardware needed).
-2. The CI job builds the ``.nmfpackage`` artifact and uploads it to the artifact repository.
+2. The CI job builds the ``.nmfpack`` artifact and uploads it to the artifact repository.
 3. A deployment step — triggered manually or automatically — transfers the package to the FlatSat and
    installs it via the Package Management service.
 4. A ground-side test script connects to the running app and exercises its parameters and actions to verify

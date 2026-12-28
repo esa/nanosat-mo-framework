@@ -65,8 +65,8 @@ within the application-layer reading described above.
    * - Safeguard Memory (SGM)
      - The bootloader runtime state (``bootloader/state.properties``)
    * - Configuration data set by Ground (HPC-1)
-     - The baseline files (``bootloader/baseline-*.properties``), updated automatically by the Package
-       Management service on upgrade and commandable directly through the Parameter service
+     - The baseline files (``bootloader/baseline-*.properties``): the primary is commandable
+       through a validated Action, and the bootloader maintains the secondary
    * - Standby mode
      - Not applicable as a boot mode; in-flight SW maintenance is provided at ASW level by the
        Package Management service
@@ -82,8 +82,8 @@ Assumptions that hold in the NMF environment:
 
 - **Application storage memory** — the filesystem stores multiple software baselines side by side.
 - **Working memory** — provided by the OS/JVM.
-- **Select ASW image from ground** — the baseline files are updated by the Package Management service on
-  upgrade, and are commandable directly through the Parameter service.
+- **Select ASW image from ground** — the primary baseline is commandable through the
+  ``bootloader.set-primary-baseline`` Action.
 - **Protected resource retaining data when fault or power loss** — approximated by persistent disk storage
   (without the radiation-hardening guarantees of a true SGM).
 
@@ -139,8 +139,8 @@ environment), **N/A** = Not Applicable (SAVOIR Assumption not featured; per SAVO
        periods without ground contact).
    * - BEF.27 (selection data control)
      - A
-     - NMF.BOOT.BMM.02. Ground control through the Package Management service (automatic, on upgrade) and
-       the Parameter service (direct override) instead of HPC-1 relay status.
+     - NMF.BOOT.BMM.02. Ground control through the ``bootloader.set-primary-baseline`` Action
+       instead of HPC-1 relay status.
    * - BEF.30 (sequence when failure)
      - C
      - NMF.BOOT.BEF.04.

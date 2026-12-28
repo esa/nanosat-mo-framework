@@ -68,7 +68,7 @@ Glossary
       testing and self-contained demonstrations.
 
    NMF Package
-      The deployment unit for NMF software. A ``.nmfpackage`` ZIP
+      The deployment unit for NMF software. A ``.nmfpack`` ZIP
       archive. See :doc:`../concepts/packages`.
 
    OPS-SAT

@@ -30,15 +30,18 @@ Working directory contents
 
 The Supervisor's working directory contains:
 
-- ``provider.properties`` — provider-side runtime configuration.
-- ``transport.properties`` — MAL transport selection (typically ``maltcp``).
-- ``logging.properties`` — ``java.util.logging`` configuration.
+- ``etc/logging.properties`` — ``java.util.logging`` configuration.
+- ``etc/mission.properties`` — the mission and spacecraft identity (see :doc:`../development-mission/mission-properties`).
+- ``bootloader/config.properties`` — the bootloader configuration and the security settings.
 - ``platformsim.properties`` — settings for the simulated Camera; written by the simulator itself.
-- ``providerURIs.properties`` — written at runtime; lists active provider URIs.
+- ``providerURIs.properties`` — written at runtime; lists the URIs of the Supervisor's services.
+- ``centralDirectoryService.uri`` — written at runtime; the URI of the Directory Service.
+
+The Supervisor has no ``provider.properties`` or ``transport.properties``: these belong to the apps.
 
 The COM Archive is not written here. It is kept in the NMF internal directory of the provider,
 ``~/.nmf-apps/nanosat-mo-supervisor/nmf-internal/``, in a SQLite database whose name follows the
-major version of the NMF: ``comArchive_v5.db`` under NMF 5. A new major version therefore starts an
+major version of the NMF: ``comArchive_v6.db`` under NMF 6. A new major version therefore starts an
 archive of its own and leaves the previous one beside it.
 
 Deleting that file before starting the Supervisor produces a fresh archive.

@@ -37,15 +37,13 @@ Common Object Model (COM)
 The **Common Object Model (COM)** sits on top of MAL and provides the infrastructure services used by every
 higher-level service:
 
-- **Event** — generation and distribution of asynchronous events.
-- **Archive** — persistent storage of COM objects, queryable by domain, type, time range, and source.
+- **Archive** — persistent storage of COM objects, queryable by domain, type, time range, provider, and related link.
 - **ArchiveSync** — synchronisation of a COM Archive with a remote provider.
 - **Directory** — discovery of services by domain and provider.
-- **Login** — authentication of consumers.
-- **Configuration** — persistence and restoration of provider configurations.
+- **Login** — authentication of consumers. The NMF implements only the consumer side.
 
-Every higher-level service stores its definitions and instances as COM objects in the Archive, enabling
-uniform persistence and queries across all services.
+Higher-level services store their definitions and instances as COM objects in the Archive, enabling
+uniform persistence and queries across services.
 
 Monitor & Control (MC)
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -78,7 +76,7 @@ Services exposing spacecraft platform hardware to apps:
   known position, and track nearby position events.
 - **AutonomousADCS** — monitor spacecraft attitude and engage or disengage attitude control modes.
 - **SoftwareDefinedRadio** — configure and receive data from a Software-Defined Radio device.
-- **OpticalDataReceiver** — receive messages from an Optical Data Receiver device.
+- **OpticalDataReceiver** — record samples from an Optical Data Receiver device.
 - **PowerControl** — list available power units and enable or disable them.
 - **ArtificialIntelligence** — control an AI device, including setting models and running image inference.
 - **FPGA** — load and unload gateware modules into the reconfigurable partitions of the platform FPGA.

@@ -34,7 +34,7 @@ Each event carries an ``AppEventType`` value, an optional ``exitCode``, and an o
      - The app process ended after a graceful stop request.
      - Yes
    * - ``KILLED``
-     - The app process was forcibly terminated by ``killApp``.
+     - The app process was forcibly terminated by ``killApp``, or by ``stopApp`` after its timeout.
      - Yes
    * - ``EXITED``
      - The app self-terminated with exit code 0.
@@ -96,7 +96,8 @@ The ``AppsLauncher`` service exposes the following operations:
 - **runApp** (Submit) — start a registered app. Fires ``START_REQUESTED`` then ``STARTED`` on
   ``monitorEvents`` as the process lifecycle progresses.
 - **stopApp** (Progress) — graceful shutdown. Fires ``STOP_REQUESTED`` on acknowledgement and
-  ``STOPPED`` once the process exits.
+  ``STOPPED`` once the process exits. The optional ``timeout`` is the time each app has to close
+  before the Supervisor kills it; without it, the app is never killed.
 - **killApp** (Submit) — forced termination. Used when an app has become unresponsive. Fires
   ``KILLED`` once the process exits.
 - **listApp** (Request) — returns the ``AppDetails`` for all registered apps, including each
@@ -127,7 +128,7 @@ Stopping an app
 ^^^^^^^^^^^^^^^
 
 ``stopApp`` is a Progress operation. The consumer receives interaction-pattern updates (ACK,
-RESPONSE) from the INVOKE as well as a ``monitorEvents`` notification when the process actually
+RESPONSE) from the PROGRESS as well as a ``monitorEvents`` notification when the process actually
 exits:
 
 .. mermaid::
@@ -145,7 +146,7 @@ exits:
         S-->>C: monitorEvents NOTIFY: STOPPED (exit code)
         S-->>C: PROGRESS RESPONSE (final)
 
-If the app does not exit within the configured timeout, the consumer may follow up with
+If ``stopApp`` was called without a ``timeout`` and the app does not exit, the consumer may follow up with
 ``killApp`` to force termination:
 
 .. mermaid::

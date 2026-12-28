@@ -16,16 +16,16 @@ The ``init`` method
 The standard entry point is::
 
     public void init(MonitorAndControlNMFAdapter mcAdapter,
-                     PlatformServicesConsumer platformServices,
-                     PMBackend packageManagementBackend)
+                     PlatformServicesConsumer platformServices)
+
+It uses the default Package Management backend, which installs the packages of the ``packages/`` directory.
+Another ``init`` takes a ``PMBackend`` as third argument, for a mission with its own backend.
 
 Most missions call through to this from a one-argument override::
 
     @Override
     public void init(MonitorAndControlNMFAdapter mcAdapter) {
-        init(mcAdapter,
-             new PlatformServicesConsumer(),
-             new NMFPackagePMBackend("packages", this.getAppsLauncherService()));
+        init(mcAdapter, new PlatformServicesConsumer());
     }
 
 The mission adapter is optional: pass ``null`` when the mission has nothing to add to the `Default MC set`_.
@@ -61,14 +61,14 @@ simulator is:
         PlatformServicesProviderInterface provider = new MyMissionPlatformProvider();
         provider.init(comServices);
 
-        // 2. Connect the consumer loopback so that NMF Apps can reach the services
+        // 2. Connect the Supervisor's own consumer to the services
         ConnectionConsumer conn = new ConnectionConsumer();
         conn.setServicesDetails(ConnectionProvider.getGlobalProvidersDetailsPrimary());
         super.getPlatformServices().init(conn, null);
     }
 
-The ``super.getPlatformServices()`` consumer is what the ``NanoSatMOConnectorImpl`` inside each NMF App
-ultimately talks to.
+The loopback lets the Supervisor consume its own Platform services, for example from its MC adapters.
+Each NMF App connects to the same services through its own ``NanoSatMOConnectorImpl``.
 
 Minimal mission: Barebone Supervisor
 --------------------------------------
@@ -88,9 +88,7 @@ Platform services:
 
         @Override
         public void init(MonitorAndControlNMFAdapter mcAdapter) {
-            init(mcAdapter,
-                 new PlatformServicesConsumer(),
-                 new NMFPackagePMBackend("packages", this.getAppsLauncherService()));
+            init(mcAdapter, new PlatformServicesConsumer());
         }
 
         @Override
@@ -100,8 +98,8 @@ Platform services:
     }
 
 This is a valid, runnable Supervisor. Apps deployed on top of it can use MC services (Parameters, Actions,
-Alerts, Aggregations) but will get a ``null`` platform service stub if they call
-``getNMFProvider().getPlatformServices()``.
+Alerts, Aggregations), but asking for a Platform service, for example with
+``connector.getPlatformServices().getGPSService()``, throws an ``IOException``.
 
 Default MC set
 --------------
@@ -160,14 +158,14 @@ so the request can be validated before acceptance and its progress reported:
   **primary** baseline.
 - ``bootloader.restart()`` — restarts the Supervisor. It acknowledges, then exits with the restart code,
   which the bootloader recognises to re-boot from the current primary baseline. It is generic: applying a
-  newly activated baseline is one use (``setPrimaryBaseline`` then ``restart``), but the restart carries no
+  newly activated baseline is one use (``bootloader.set-primary-baseline`` then ``restart``), but the restart carries no
   update-specific logic.
 
 The **secondary** baseline is not operator-settable — it is written only by the NMF itself. The bootloader
 *promotes* the running baseline into the secondary on each confirmed boot, so the secondary is always the
 last known-good baseline (rather than the previously commanded primary, which may never have booted). The
 **factory** baseline is immutable in flight. A rollback to the secondary is therefore performed by calling
-``setPrimaryBaseline`` with the secondary baseline's field values.
+``bootloader.set-primary-baseline`` with the secondary baseline's field values.
 
 Default parameter and action names follow a **dotted hierarchy** (``domain.group.leaf``), lowercase
 segments — for example ``nmf.version`` or ``bootloader.primary.nmf-version``. A default capability is added

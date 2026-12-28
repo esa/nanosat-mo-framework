@@ -19,21 +19,15 @@ directory cloned from GitHub. All Maven sub-projects are imported into the works
 Setting up the Supervisor with simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-1. Right-click the project **ESA NMF Core Composite - NanoSat MO Supervisor** and select **Properties**.
+1. Right-click the project **ESA NMF Sim - NanoSat MO Supervisor for Simulator** and select **Properties**.
 2. Under **Run**, set the working directory to the Supervisor with simulator path
    (``sdk/sdk-playground-environment/target/space-filesystem/nanosat-mo-framework``).
-3. Add this VM option:
-
-   .. code-block:: text
-
-      -Dnmf.platform.impl=esa.mo.platform.impl.util.PlatformServicesProviderSoftSim
-
-4. Save and run the project.
+3. Save and run the project.
 
 Setting up the CTT
 ^^^^^^^^^^^^^^^^^^
 
-1. Right-click the project **ESA NMF SDK Tool - Consumer Test Tool (CTT)** and select **Properties**.
+1. Right-click the project **ESA NMF SDK - Consumer Test Tool (CTT)** and select **Properties**.
 2. Under **Run**, set the working directory to the CTT module
    (``sdk/consumer-test-tool``).
 3. Save and run.

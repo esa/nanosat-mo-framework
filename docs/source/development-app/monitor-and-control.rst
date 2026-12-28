@@ -18,14 +18,14 @@ The NMF provides two equivalent APIs for M&C integration. Pick the one that matc
   ``@Parameter``, ``@Action``, and ``@ActionParameter``. More compact for apps with many parameters and
   actions; relies on reflection at registration time to discover annotated members.
 
-Both APIs ultimately register the same MO objects with the Supervisor's Directory Service, and the resulting
+Both APIs ultimately register the same definitions in the app's own M&C services, and the resulting
 app is indistinguishable from the consumer side. The :doc:`worked-example` page implements the same app twice
 — once with each API — so you can compare them side by side.
 
 The MC services
 ---------------
 
-The MC service category provides five services. An app's adapter exposes whichever of these are relevant to
+The MC service category provides four services. An app's adapter exposes whichever of these are relevant to
 its behaviour:
 
 - **Parameter** — read, set, and subscribe to telemetry values.
@@ -49,6 +49,7 @@ Adapter skeleton
    import esa.mo.nmf.MCRegistration;
    import esa.mo.nmf.MCRegistration.RegistrationMode;
    import esa.mo.nmf.SimpleMonitorAndControlAdapter;
+   import org.ccsds.moims.mo.mal.structures.*;
    import org.ccsds.moims.mo.mc.structures.*;
 
    public class MyAppAdapter extends SimpleMonitorAndControlAdapter {
@@ -152,17 +153,18 @@ Handling action invocations
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 When a consumer invokes an action, ``actionArrivedSimple(String name, Serializable[] values, Long
-executionId)`` is called. Return ``true`` on success, ``false`` on failure. To report a descriptive error
-message to the ground operator, throw an ``ExecutionFailedException`` instead of returning ``false``:
+executionId)`` is called. Return ``true`` on success, ``false`` on failure.
+Each entry of ``values`` is an ``AttributeValue``, which holds the argument as a MAL attribute:
 
 .. code-block:: java
 
    @Override
    public boolean actionArrivedSimple(String name, Serializable[] values, Long executionId) {
        if ("reset".equals(name)) {
-           double setpoint = ((Number) values[0]).doubleValue();
+           Attribute argument = ((AttributeValue) values[0]).getValue();
+           double setpoint = (Double) Attribute.attribute2JavaType(argument);
            if (setpoint < 0) {
-               throw new ExecutionFailedException("Setpoint must be non-negative");
+               return false;
            }
            applyReset(setpoint);
            return true;
@@ -170,8 +172,11 @@ message to the ground operator, throw an ``ExecutionFailedException`` instead of
        return false;
    }
 
+``actionArrivedSimple`` cannot throw a checked exception, so a failure has only a generic message.
+To report a descriptive one, override ``actionArrived`` instead, which may throw an ``ExecutionFailedException``.
+
 When an ``ExecutionFailedException`` is thrown (from either API), its message is automatically captured in
-the ``comment`` field of the ``ExecutionProgress`` update sent to the ground in real time and in the
+the ``comment`` field of the ``monitorExecution`` update sent to the ground and in the
 ``ExecutionStatus`` record stored in the archive for historical tracking.
 
 Multi-stage actions
@@ -190,7 +195,7 @@ stores it in the COM Archive as an ExecutionStatus object.
 Reference example
 ^^^^^^^^^^^^^^^^^
 
-The ``sdk/examples-space/hello-world-simple`` example uses this API end to end and is a good starting point
+The ``sdk/examples-apps/hello-world-simple`` example uses this API end to end and is a good starting point
 for adaptation.
 
 Annotation API
@@ -198,14 +203,14 @@ Annotation API
 
 The annotation API exposes parameters and actions by annotating fields and methods on a subclass of
 ``MonitorAndControlNMFAdapter``. At registration time, the framework uses reflection to discover annotated
-members and registers the corresponding MO objects with the Supervisor.
+members and registers the corresponding definitions in the app's own M&C services.
 
 The annotation classes live in ``esa.mo.nmf.annotations``:
 
 - ``@Parameter`` — declares a parameter from a field.
 - ``@Action`` — declares an action from a method.
 - ``@ActionParameter`` — declares an argument of an action.
-- ``@Aggregation`` — declares a parameter aggregation.
+- ``@Aggregation`` — declares a parameter aggregation, on the adapter class.
 
 Adapter skeleton
 ^^^^^^^^^^^^^^^^
@@ -216,7 +221,7 @@ Adapter skeleton
    import esa.mo.nmf.annotations.Action;
    import esa.mo.nmf.annotations.ActionParameter;
    import esa.mo.nmf.annotations.Parameter;
-   import org.ccsds.moims.mo.mal.MALInteraction;
+   import org.ccsds.moims.mo.mal.provider.MALInteraction;
    import org.ccsds.moims.mo.mc.ExecutionFailedException;
 
    public class MyAppAdapter extends MonitorAndControlNMFAdapter {
@@ -274,7 +279,7 @@ The method signature must be:
 
 The method returns nothing on success. To signal a failure, throw an ``ExecutionFailedException`` with a
 descriptive message. The message is automatically captured in the ``comment`` field of both the
-``ExecutionProgress`` update sent to the ground and the ``ExecutionStatus`` record stored in the archive.
+``monitorExecution`` update sent to the ground and the ``ExecutionStatus`` record stored in the archive.
 
 ``@ActionParameter``
 ~~~~~~~~~~~~~~~~~~~~
@@ -322,7 +327,7 @@ Caveats
 Reference example
 ^^^^^^^^^^^^^^^^^
 
-The ``sdk/examples-space/all-mc-services`` and ``sdk/examples-space/camera-acquisitor-system`` examples use
+The ``sdk/examples-apps/all-mc-services`` and ``sdk/examples-apps/camera-acquisitor-system`` examples use
 this API end to end.
 
 Archiving parameter and aggregation values

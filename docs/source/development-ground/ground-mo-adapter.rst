@@ -40,10 +40,13 @@ Accessing service consumer stubs
 The adapter exposes typed accessors for each service category:
 
 - ``gma.getMCServices()`` — Monitor & Control (Parameter, Action, Alert, Aggregation).
-- ``gma.getCOMServices()`` — Common Object Model (Archive, Event, Directory, etc.).
+- ``gma.getCOMServices()`` — Common Object Model (Archive, ArchiveSync, Directory, Login).
 - ``gma.getSMServices()`` — Software Management (AppsLauncher, PackageManagement, Heartbeat, CommandExecutor).
+- ``gma.getPlatformServices()`` — Platform (Camera, GPS, AutonomousADCS, etc.).
 
-Each accessor returns the relevant service stub on which operations can be invoked.
+For MC, COM and SM, each service has a consumer object that holds the stub on which operations are invoked, for example
+``gma.getMCServices().getParameterService().getParameterStub()``.
+The Platform accessors return the stub directly.
 
 Releasing resources
 -------------------

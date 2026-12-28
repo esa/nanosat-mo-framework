@@ -26,8 +26,8 @@ Camera
 ------
 
 Captures images from the spacecraft's imaging payload. Supports configurable resolution, pixel format,
-exposure time, and RGB channel gains. Supported pixel formats include ``BMP``, ``PNG``, and ``RAW``; the
-exact set depends on the loaded adapter.
+exposure time, and RGB channel gains. The picture formats include ``RAW``, ``BMP``, ``PNG`` and ``JPG``; the
+``getProperties`` operation returns the ones that the camera supports.
 
 The primary operation is ``takePicture``, which accepts a ``CameraSettings`` request and delivers the
 captured ``Picture`` to a caller-supplied ``CameraAdapter`` subclass:
@@ -46,7 +46,7 @@ The ``MyCameraAdapter`` subclass overrides ``takePictureResponseReceived(...)`` 
 image. The image data is wrapped in the CCSDS ``Picture`` structure, exposing the bytes via a ``Blob`` and
 the settings actually used during capture.
 
-Reference example: ``sdk/examples-space/camera``.
+Reference example: ``sdk/examples-apps/camera``.
 
 GPS
 ---
@@ -57,23 +57,33 @@ position / velocity / time data.
 .. code-block:: java
 
    GPSStub gps = connector.getPlatformServices().getGPSService();
-   String gga = gps.getNMEASentence("GGA");
-   // ... parse or use the result
+   // the last known position is returned immediately
+   Position position = gps.getLastKnownPosition().getPosition();
 
-Reference example: ``sdk/examples-space/gps``.
+   // an NMEA sentence is requested from the receiver, and arrives through the adapter
+   gps.getNMEASentence("GPGGA", new GPSAdapter() {
+       @Override
+       public void getNMEASentenceResponseReceived(MALMessageHeader msgHeader,
+               String sentence, Map qosProperties) {
+           // ... parse or use the sentence
+       }
+   });
+
+Reference example: ``sdk/examples-apps/gps``.
 
 AutonomousADCS
 --------------
 
-Attitude determination and control. Supports querying current attitude and commanding the spacecraft to a
-target orientation or pointing mode.
+Attitude determination and control. Supports monitoring the attitude, engaging an attitude mode,
+and commanding the reaction wheels and the magnetorquers directly.
 
 .. code-block:: java
 
    AutonomousADCSStub adcs = connector.getPlatformServices().getAutonomousADCSService();
-   // command a target, query status, etc.
+   GetStatusResponse status = adcs.getStatus();
+   adcs.setDesiredAttitude(new Duration(60), new AttitudeModeNadirPointing());   // for 60 seconds
 
-Reference example: ``sdk/examples-space/camera-acquisitor-system`` uses ADCS together with the Camera service
+Reference example: ``sdk/examples-apps/camera-acquisitor-system`` uses ADCS together with the Camera service
 to point at targets before capture.
 
 SoftwareDefinedRadio
@@ -84,40 +94,43 @@ Configuration of the software-defined radio payload (frequency, bandwidth, gain)
 .. code-block:: java
 
    SoftwareDefinedRadioStub sdr = connector.getPlatformServices().getSoftwareDefinedRadioService();
-   // configure and stream
+   sdr.enableSDR(true, configuration, new Duration(1));   // the samples arrive through streamRadio
 
 OpticalDataReceiver
 -------------------
 
-Receiver configuration and data stream access for the optical communication receiver.
+Records samples from the optical communication receiver, for a given duration.
 
 .. code-block:: java
 
    OpticalDataReceiverStub optrx = connector.getPlatformServices().getOpticalDataReceiverService();
+   optrx.recordSamples(new Duration(10), new MyOpticalDataReceiverAdapter());
 
 PowerControl
 ------------
 
-Power-subsystem telemetry and load switching. Operations include reading bus and battery state, listing
-controllable devices, and switching loads on or off.
+Lists the devices whose power can be controlled, with their power state, and switches them on or off.
+It does not provide power telemetry, such as voltages or the battery state.
 
 .. code-block:: java
 
    PowerControlStub power = connector.getPlatformServices().getPowerControlService();
-   // read bus voltages, switch loads, etc.
+   IdentifierList names = new IdentifierList();
+   names.add(new Identifier("*"));
+   DeviceList devices = power.listDevices(names);
 
 ArtificialIntelligence
 ----------------------
 
-On-board AI inference: submit input data to a deployed model and retrieve predictions. Operations include
-model selection, inference invocation, and result retrieval.
+On-board AI inference: select a deployed model, then run it on input files on board.
 
 .. code-block:: java
 
-   ArtificialIntelligenceStub ai = connector.getPlatformServices().getArtificialIntelligenceService();
-   // submit input, retrieve predictions
+   ArtificialIntelligenceStub ai = connector.getPlatformServices().getAIService();
+   Long modelId = ai.setModel(modelPath);
+   String result = ai.doInference(modelId, inputTilesPath);
 
-Reference example: ``sdk/examples-space/edge-ai`` demonstrates on-board inference. The ɸ-Sat-2 mission used
+Reference example: ``sdk/examples-apps/edge-ai`` demonstrates on-board inference. The ɸ-Sat-2 mission used
 this service for image classification — see :doc:`app-chaining` for the cloud-tile filtering chain.
 
 FPGA

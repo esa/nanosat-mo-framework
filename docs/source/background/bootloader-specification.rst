@@ -17,8 +17,8 @@ mapping, compliance matrix and deviations — is documented separately in :doc:`
    Implementation status: fully implemented. The Nominal Sequence including the Confirmation step and the
    fallback ladder (Phases 1–2) is complete, as is the ASW-side integration (Phase 3): the baseline files
    are exposed as read-only Parameters with the *primary* baseline commanded through a validated
-   ``setPrimaryBaseline`` Action, the Package Management service rotates primary→secondary on a confirmed
-   baseline upgrade, rejects operations targeting the factory baseline, and regenerates the ``SHA256SUMS``
+   ``bootloader.set-primary-baseline`` Action, the bootloader promotes the running baseline to *secondary* after a
+   confirmed boot, and the Package Management service rejects operations targeting the factory baseline and regenerates the ``SHA256SUMS``
    manifests of any baseline component it installs.
 
 Design overview
@@ -36,7 +36,7 @@ restores the mission version and the Java runtime it was validated with. Three b
 roles:
 
 - **primary** — the baseline designated to run;
-- **secondary** — the last confirmed-good baseline, rotated automatically when an upgrade is confirmed;
+- **secondary** — the last confirmed-good baseline, promoted automatically after a confirmed boot;
 - **factory** — the baseline the mission was deployed with at integration time, immutable in flight.
 
 Each role is declared by its own *baseline file* in the ``bootloader/`` directory —
@@ -51,11 +51,10 @@ unit.
 Besides the boot parameters, ``config.properties`` also carries the Supervisor's security settings — the apps isolation mode, the access control mode, the credentials mode and whether a package checksum is required — which the bootloader reads, passes to the Supervisor and records in the Boot Report.
 The directory holds two further access-control files: ``supervisor-secret.credential``, the operator credential the Supervisor accepts as a full-access caller, and ``security-baseline.properties``, which records the security posture the filesystem was generated with (see *Security configuration* below).
 
-The baseline files are the single source of boot configuration. They are written by three actors: the
-Package Management service rotates primary/secondary automatically on a confirmed upgrade; ground can set
-the *primary* and *secondary* baselines directly through the Parameter service (validated before
-acceptance); the *factory* file is written once at integration time. The bootloader itself only reads
-them.
+The baseline files are the single source of boot configuration. Each has one
+writer: ground sets the *primary* through the ``bootloader.set-primary-baseline`` Action (validated before acceptance);
+the bootloader promotes the running baseline into the *secondary* after a confirmed boot (NMF.BOOT.REC.04);
+the *factory* file is written once at integration time.
 
 The Java runtime is itself upgradeable in flight: the NMF Package format defines the ``java`` package type
 for delivering JREs, installed under ``java/<jre-version>/``.
@@ -165,7 +164,7 @@ falls back to the secondary — the last known-good baseline that the confirmed 
 
 Applying a core update is therefore a sequence of independent, individually safe steps: **install** the new
 baseline (its files are staged in a new versioned directory beside the current one), **activate** it
-(``setPrimaryBaseline`` validates it and writes the primary), and **restart** (``restart`` exits with the
+(``bootloader.set-primary-baseline`` validates it and writes the primary), and **restart** (``restart`` exits with the
 restart code). The exit code is the only channel the Supervisor needs to tell the bootloader that an exit is
 an intentional restart rather than a shutdown or a crash.
 
@@ -390,7 +389,7 @@ rotation of the previous primary — so re-pointing the primary any number of ti
 guards against a baseline that confirms and then crashes: confirmation proves the services started, not
 that the baseline is stable, so the previous known-good is kept as the secondary until the new one has
 proven it stays up. Activating a baseline (writing the primary) and tracking the fallback (the secondary)
-are thus decoupled: the ``setPrimaryBaseline`` Action writes only the primary, and the bootloader maintains
+are thus decoupled: the ``bootloader.set-primary-baseline`` Action writes only the primary, and the bootloader maintains
 the secondary.
 
 **NMF.BOOT.REC.05 — Reconfiguration traceability.** Every reconfiguration decision (failed attempt count,
@@ -403,7 +402,7 @@ code), which the bootloader shall recognise and act on by re-executing the Nomin
 booting the current primary baseline again. Because a commanded restart follows a confirmed boot, it is not
 a failed boot attempt (REC.02) and does not advance the fallback ladder. In the NMF the restart is
 commanded through a generic ``restart`` Action, and applying a newly activated baseline is one use of it
-(``setPrimaryBaseline`` then ``restart``); the restart itself carries no update-specific logic.
+(``bootloader.set-primary-baseline`` then ``restart``); the restart itself carries no update-specific logic.
 
 Storage (BMM)
 ~~~~~~~~~~~~~
@@ -418,19 +417,18 @@ modify the bootloader.
 
 **NMF.BOOT.BMM.02 — Baseline files control.** The *primary* baseline shall be commandable from ground, and
 a set shall be validated before acceptance: the requested framework and mission versions must be installed
-on disk and pass their integrity tests, and the Java runtime must execute. The bootloader shall only read
-the baseline files.
+on disk and pass their integrity tests, and the Java runtime must execute. The bootloader shall not write
+the *primary* and *factory* baseline files.
 
   :Traces to: SAVOIR.BOOTSW.BEF.27
   :Note: in the NMF the baseline fields are exposed as read-only Parameters, and the primary baseline is
-     commanded through a validated ``setPrimaryBaseline`` Action (rather than a settable Parameter) so that
+     commanded through a validated ``bootloader.set-primary-baseline`` Action (rather than a settable Parameter) so that
      an invalid request is rejected with an explicit error and the validation runs as reported stages
      (REC.05). This is the NMF analogue of the SAVOIR direct-TC/HPC-1 override path: ground must always be
      able to choose the baseline to be loaded, independently of the package operations.
-  :Note: the *secondary* baseline is not operator-settable — it is written only by the Package Management
-     service, which rotates the previously running primary into the secondary on a confirmed upgrade
-     (REC.04). This preserves the invariant that the secondary baseline has booted successfully on the
-     system at least once. A rollback to the secondary is performed by commanding ``setPrimaryBaseline``
+  :Note: the *secondary* baseline is not operator-settable — it is written only by the bootloader,
+     which promotes the running baseline into it after a confirmed boot (REC.04). This preserves the invariant that the secondary baseline has booted successfully on the
+     system at least once. A rollback to the secondary is performed by commanding ``bootloader.set-primary-baseline``
      with the secondary baseline's field values. The read-only factory baseline file is covered by
      NMF.BOOT.BMM.03.
 
