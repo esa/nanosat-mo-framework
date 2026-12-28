@@ -99,9 +99,9 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
     private String maxHeap;
 
     /**
-     * The App maximum heap size to be set on the JVM
+     * The App minimum heap size to be set on the JVM
      */
-    @Parameter(property = "generate-nmf-package.maxHeap", defaultValue = "16m")
+    @Parameter(property = "generate-nmf-package.minHeap", defaultValue = "16m")
     private String minHeap;
 
     /**

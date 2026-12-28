@@ -47,6 +47,13 @@ Configuration
   ``main(String[])``).
 - ``<libs>`` — paths to additional files or directories to bundle with the JAR. Use this for models, lookup
   tables, calibration data, or any resource the app needs at runtime that is not on the classpath.
+- ``<maxHeap>`` — the app's maximum heap size, ``128m`` by default.
+  Set it if the app needs more memory, for example to process images; otherwise the app fails with an
+  ``OutOfMemoryError``.
+- ``<minHeap>`` — the app's initial heap size, ``16m`` by default.
+
+The generated start script applies both limits, whether the Supervisor starts the app or the script is run directly.
+To try another limit without rebuilding the package, run the script with ``JAVA_OPTS="-Xmx256m"``.
 
 Building a package
 ------------------

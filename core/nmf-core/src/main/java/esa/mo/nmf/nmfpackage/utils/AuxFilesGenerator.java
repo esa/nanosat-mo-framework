@@ -93,9 +93,10 @@ public class AuxFilesGenerator {
         str.append("\n\nJARS_ALL=$JAR_APP:$JARS_NMF").append(shared);
         str.append("\n\n");
 
-        str.append("if [ -z \"$JAVA_OPTS\" ] ; then\n");
-        str.append("    JAVA_OPTS=\"-Xms$MIN_HEAP -Xmx$MAX_HEAP $JAVA_OPTS\"\n");
-        str.append("fi\n\n");
+        // The heap limits always apply: the Supervisor passes its own options in
+        // JAVA_OPTS, and it is not set when the script is run directly. They go
+        // first, so that a limit given in JAVA_OPTS replaces them.
+        str.append("JAVA_OPTS=\"-Xms$MIN_HEAP -Xmx$MAX_HEAP $JAVA_OPTS\"\n");
 
         str.append("export JAVA_OPTS\n\n");
 
@@ -173,7 +174,7 @@ public class AuxFilesGenerator {
         str.append("\n\nset JARS_ALL=\"%JAR_APP%;%JARS_NMF%\"");
         str.append("\n\n");
 
-        str.append("%JAVA_CMD% %JAVA_OPTS% -classpath %JARS_ALL%");
+        str.append("%JAVA_CMD% -Xms%MIN_HEAP% -Xmx%MAX_HEAP% %JAVA_OPTS% -classpath %JARS_ALL%");
         str.append(" -Dapp.name=\"").append(meta.getPackageName());
         str.append("\" ").append(meta.getAppMainclass());
         return str.toString();

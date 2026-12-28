@@ -222,11 +222,72 @@ public class StartAppScriptTest {
                 runAppWhoseJavaDoes("rm -rf '" + logDir + "'; exit 0"));
     }
 
+    @Test
+    public void theHeapLimitsApplyWhenTheSupervisorStartsTheApp() throws Exception {
+        Assume.assumeTrue("A POSIX shell is needed", new File("/bin/sh").canExecute());
+
+        // The Supervisor always passes options to the App in JAVA_OPTS
+        String option = "-Desa.mo.nmf.centralDirectoryURI=maltcp://127.0.0.1:1024/nanosat-mo-supervisor-Directory";
+        List<String> args = javaArgumentsWhenStartedWith(option);
+        Assert.assertTrue("the maximum heap must be passed: " + args, args.contains("-Xmx64m"));
+        Assert.assertTrue("the initial heap must be passed: " + args, args.contains("-Xms16m"));
+        Assert.assertTrue("the options of the Supervisor must be kept: " + args, args.contains(option));
+    }
+
+    @Test
+    public void theAppStartsStandaloneFromTheScriptWithoutParameters() throws Exception {
+        Assume.assumeTrue("A POSIX shell is needed", new File("/bin/sh").canExecute());
+
+        List<String> args = javaArgumentsWhenStartedWith(null);
+        Assert.assertTrue("the maximum heap must be passed: " + args, args.contains("-Xmx64m"));
+        Assert.assertTrue("the initial heap must be passed: " + args, args.contains("-Xms16m"));
+        Assert.assertEquals("the main class must be the last argument: " + args,
+                "esa.mo.nmf.apps.Probe", args.get(args.size() - 1));
+        Assert.assertFalse("no empty argument may be passed: " + args, args.contains(""));
+    }
+
+    @Test
+    public void aHeapLimitInJavaOptsReplacesTheOneOfThePackage() throws Exception {
+        Assume.assumeTrue("A POSIX shell is needed", new File("/bin/sh").canExecute());
+
+        // The JVM uses the last one that it is given
+        List<String> args = javaArgumentsWhenStartedWith("-Xmx256m");
+        Assert.assertTrue("both limits must be passed: " + args,
+                args.contains("-Xmx64m") && args.contains("-Xmx256m"));
+        Assert.assertTrue("the limit in JAVA_OPTS must come last: " + args,
+                args.indexOf("-Xmx256m") > args.indexOf("-Xmx64m"));
+    }
+
+    @Test
+    public void theWindowsStartScriptAppliesTheHeapLimits() throws Exception {
+        MetadataApp meta = new MetadataApp("probe", "1.0", "esa.mo.nmf.apps.Probe", "probe.jar",
+                "64m", "16m", new ArrayList<>(), "6.0");
+        String script = AuxFilesGenerator.generateWindowsStartAppScript("java", "probe.jar", meta);
+        Assert.assertTrue(script, script.contains("%JAVA_CMD% -Xms%MIN_HEAP% -Xmx%MAX_HEAP% %JAVA_OPTS% "));
+    }
+
+    /**
+     * Runs the start script of an App with a stand-in for java, and answers the
+     * arguments that java was given.
+     *
+     * @param javaOpts the value of JAVA_OPTS, or null to leave it unset
+     */
+    private List<String> javaArgumentsWhenStartedWith(String javaOpts) throws Exception {
+        File args = new File(tmp.getRoot(), "java-args");
+        Assert.assertEquals(0, runAppWhoseJavaDoes("for a in \"$@\"; do printf '%s\\n' \"$a\"; done > '"
+                + args.getAbsolutePath() + "'", javaOpts));
+        return Files.readAllLines(args.toPath(), StandardCharsets.UTF_8);
+    }
+
     /**
      * Generates the start script of an App whose stand-in for java runs the given
      * shell commands, runs the script, and answers its exit code.
      */
     private int runAppWhoseJavaDoes(String commands) throws Exception {
+        return runAppWhoseJavaDoes(commands, null);
+    }
+
+    private int runAppWhoseJavaDoes(String commands, String javaOpts) throws Exception {
         File java = new File(tmp.getRoot(), "java-" + Integer.toHexString(commands.hashCode()));
         Files.write(java.toPath(), ("#!/bin/sh\n" + commands + "\n").getBytes(StandardCharsets.UTF_8));
         Assert.assertTrue(java.setExecutable(true));
@@ -241,6 +302,9 @@ public class StartAppScriptTest {
 
         ProcessBuilder pb = new ProcessBuilder("/bin/sh", script.getAbsolutePath());
         pb.environment().remove("JAVA_OPTS");
+        if (javaOpts != null) {
+            pb.environment().put("JAVA_OPTS", javaOpts);
+        }
         pb.redirectErrorStream(true);
         pb.redirectOutput(new File(tmp.getRoot(), "script-output"));
         Process p = pb.start();

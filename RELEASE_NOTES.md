@@ -5,6 +5,7 @@ These Release Notes include a short summary of the updates done for each version
 The different versions and respective updates are the following:
 
 ### Version 6.1 (in development)
+* Applies the heap limits of an App (128 MB by default) when the Supervisor starts it: Apps that need more memory must set maxHeap in their package
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException
