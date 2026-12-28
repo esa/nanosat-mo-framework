@@ -429,7 +429,7 @@ public class PackageManagementProviderServiceImpl extends PackageManagementInher
 
                 // Baseline components (nmf, mission, java) are rejected: they
                 // are shipped with install and activated with the
-                // setPrimaryBaseline action, never updated in place.
+                // bootloader.set-primary-baseline action, never updated in place.
                 if (backend.isBaselineComponent(availablePackages.get(index))) {
                     baselineIndexList.add(new UInteger(i));
                     continue;

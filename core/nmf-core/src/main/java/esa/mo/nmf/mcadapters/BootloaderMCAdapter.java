@@ -49,13 +49,14 @@ import org.ccsds.moims.mo.mc.structures.*;
  *
  * <p>
  * The <em>secondary</em> baseline is not operator-settable: it is written only
- * by the NMF itself, through the Package Management rotation on a confirmed
- * upgrade (NMF.BOOT.REC.04). The <em>factory</em> baseline is immutable in
+ * by the bootloader, which promotes the running baseline into it after a
+ * confirmed boot (NMF.BOOT.REC.04). The <em>factory</em> baseline is immutable in
  * flight (NMF.BOOT.BMM.03). A rollback to the secondary is therefore performed
- * by commanding {@code setPrimaryBaseline} with the secondary's field values.
+ * by commanding {@code bootloader.set-primary-baseline} with the secondary's
+ * field values.
  *
  * <p>
- * {@code setPrimaryBaseline} validates the request before accepting it
+ * {@code bootloader.set-primary-baseline} validates the request before accepting it
  * (NMF.BOOT.BMM.02): the requested framework and mission versions must be
  * installed on disk and pass their integrity tests, and the Java runtime must
  * execute. Each check is a reported stage (NMF.BOOT.REC.05); the first failure

@@ -45,7 +45,7 @@ import org.apache.maven.project.MavenProjectHelper;
  * that installing it stages a new mission baseline <b>beside</b> the existing
  * one, without activating it and without touching the version kept for
  * fallback. Activation is a separate, deliberate step performed on-board with
- * the {@code bootloader.setPrimaryBaseline} action.
+ * the {@code bootloader.set-primary-baseline} action.
  *
  * <p>
  * A mission baseline is versioned apart from the framework one. The bootloader

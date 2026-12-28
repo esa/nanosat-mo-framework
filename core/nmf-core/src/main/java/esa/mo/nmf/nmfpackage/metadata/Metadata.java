@@ -516,7 +516,7 @@ public class Metadata {
      * Whether this package delivers a component of an NMF Software Baseline
      * (framework JARs, mission JARs or a Java runtime), as opposed to an App or
      * a shared dependency. Such packages trigger the baseline checksum
-     * regeneration and the primary/secondary rotation in the Package Manager.
+     * regeneration in the Package Manager.
      *
      * @return {@code true} for {@code nmf}, {@code mission} and {@code java}
      * package types.

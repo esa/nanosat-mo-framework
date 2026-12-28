@@ -144,7 +144,7 @@ public class BootloaderMCTest {
         }
     }
 
-    // Test — A valid setPrimaryBaseline is accepted and committed to disk
+    // Test — A valid set-primary-baseline is accepted and committed to disk
 
     @Test
     public void testSetPrimaryBaselineValidCommits() throws Exception {
@@ -171,7 +171,7 @@ public class BootloaderMCTest {
         Assert.assertEquals(mission, readParam(P_MISSION));
     }
 
-    // Test — An invalid setPrimaryBaseline is rejected and leaves the file intact
+    // Test — An invalid set-primary-baseline is rejected and leaves the file intact
 
     @Test
     public void testSetPrimaryBaselineInvalidRejected() throws Exception {

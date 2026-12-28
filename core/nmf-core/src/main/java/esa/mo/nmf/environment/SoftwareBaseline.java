@@ -33,8 +33,8 @@ import java.util.Properties;
  * The Java-side read/write model of an NMF Software Baseline file
  * ({@code bootloader/baseline-<role>.properties}). It is the counterpart of the
  * {@code get_prop} reader in the bootloader shell script: the bootloader reads
- * these files, while the Supervisor (Parameter-service commanding and the
- * Package Management rotation) reads and writes them through this class.
+ * these files with it, while the Supervisor reads them, and writes the primary
+ * one, through this class.
  *
  * <p>
  * A baseline is the combination of a framework version, a mission software

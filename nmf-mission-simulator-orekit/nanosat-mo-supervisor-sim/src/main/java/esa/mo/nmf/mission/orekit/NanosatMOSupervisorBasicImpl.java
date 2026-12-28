@@ -38,10 +38,7 @@ import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
 
 /**
  * This is a specific implementation of the NMF supervisor integrated with the
- * Platform services attached to the CubeSat simulator. Using the property
- * "nmf.platform.impl" one can select the class of the platform services
- * implementation which shall be used by the supervisor. If no such property is
- * provided, it will use the simulated platform services by default.
+ * Platform services attached to the CubeSat simulator.
  *
  * @author yannick
  */

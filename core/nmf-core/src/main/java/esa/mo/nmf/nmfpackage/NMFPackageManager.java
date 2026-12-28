@@ -165,8 +165,8 @@ public class NMFPackageManager {
             makeJavaRuntimeExecutable(nmfPackage.placeFiles(nmfDir));
         }
 
-        // Refresh the baseline checksums and rotate the baseline if this
-        // package delivered a new baseline component (NMF Bootloader Spec)
+        // Refresh the baseline checksums if this package delivered a new
+        // baseline component (NMF Bootloader Spec)
         handleBaselineComponent(metadata, nmfDir);
 
         if (metadata.isApp()) {
@@ -336,11 +336,12 @@ public class NMFPackageManager {
         // Baseline components (nmf, mission, java) are never updated in place:
         // update removes the old files, which would destroy the version kept
         // for fallback. They are shipped with install (into a new versioned
-        // directory) and activated later with the setPrimaryBaseline action.
+        // directory) and activated later with the
+        // bootloader.set-primary-baseline action.
         if (newPackMetadata.isBaselineComponent()) {
             throw new IOException("Baseline components cannot be updated! "
                     + "Install the new version and switch to it with the "
-                    + "setPrimaryBaseline action. Package type: "
+                    + "bootloader.set-primary-baseline action. Package type: "
                     + newPackMetadata.getPackageType());
         }
 
@@ -405,8 +406,8 @@ public class NMFPackageManager {
         // App that the update can be run again on
         receiptWithGrants(newPackMetadata, acknowledged).store(oldReceiptFile);
 
-        // Refresh the baseline checksums and rotate the baseline if this
-        // package delivered a new baseline component (NMF Bootloader Spec)
+        // Refresh the baseline checksums if this package delivered a new
+        // baseline component (NMF Bootloader Spec)
         handleBaselineComponent(newPackMetadata, nmfDir);
 
         if (isApp) {
@@ -814,9 +815,10 @@ public class NMFPackageManager {
      * Installing a baseline component only stages its files in a new versioned
      * directory; it does <b>not</b> activate it. The switch to the new baseline
      * is a deliberate, separate step performed through the validated
-     * {@code bootloader.setPrimaryBaseline} action, which rotates the primary to
-     * secondary and writes the new primary. This keeps shipping a version and
-     * activating it decoupled, and preserves the previous version for fallback.
+     * {@code bootloader.set-primary-baseline} action, which writes only the
+     * primary. The bootloader maintains the secondary. This keeps shipping a
+     * version and activating it decoupled, and preserves the previous version
+     * for fallback.
      *
      * @param metadata The metadata of the installed package.
      * @param nmfDir The NMF root directory.

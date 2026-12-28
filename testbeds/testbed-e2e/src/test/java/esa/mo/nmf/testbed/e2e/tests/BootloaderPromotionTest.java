@@ -46,7 +46,7 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SETUP_CLASS_MSG;
  *
  * <p>
  * This is a promotion of the running baseline, not a rotation of the previous
- * primary: it is what lets the {@code setPrimaryBaseline} action re-point the
+ * primary: it is what lets the {@code bootloader.set-primary-baseline} action re-point the
  * primary any number of times before the next reboot without ever pushing an
  * un-booted version into the secondary.
  */

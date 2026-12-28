@@ -50,7 +50,7 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SETUP_CLASS_MSG;
  * its Jars in jars-mission under a directory named after its own version,
  * beside the version that is running rather than over it: the running one has
  * to stay bootable, because a baseline is activated later and deliberately,
- * with the bootloader.setPrimaryBaseline action, and has to be fallen back to
+ * with the bootloader.set-primary-baseline action, and has to be fallen back to
  * if it does not come up.
  *
  * The package is built here rather than taken from a mission. Nothing is

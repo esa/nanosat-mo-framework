@@ -68,8 +68,8 @@ public class MissionPackageTest {
     @Test
     public void aMissionPackageIsABaselineComponent() {
         Assert.assertTrue("A mission baseline is a component of the software baseline, as the "
-                + "framework and the runtime are, so installing one refreshes the checksums and "
-                + "rotates the baseline", new MetadataMission("a-mission", VERSION).isBaselineComponent());
+                + "framework and the runtime are, so installing one refreshes the checksums",
+                new MetadataMission("a-mission", VERSION).isBaselineComponent());
     }
 
     @Test

@@ -159,7 +159,7 @@ public interface PMBackend {
     /**
      * Returns whether a package delivers a software baseline component (the NMF
      * core, the mission JARs or a Java runtime). Such packages are shipped with
-     * install and activated with the setPrimaryBaseline action; they cannot be
+     * install and activated with the bootloader.set-primary-baseline action; they cannot be
      * updated in place.
      *
      * @param packageName The name of the package.

@@ -45,7 +45,7 @@ import org.apache.maven.project.MavenProjectHelper;
  * that installing it stages a new core baseline <b>beside</b> the existing one,
  * without activating it and without touching the version kept for fallback.
  * Activation is a separate, deliberate step performed on-board with the
- * {@code bootloader.setPrimaryBaseline} action. Run this after
+ * {@code bootloader.set-primary-baseline} action. Run this after
  * the {@code generate-filesystem} goal of the {@code nmf-linux-maven-plugin},
  * which assembles the {@code jars-nmf/<version>/} directory this goal packages.
  *
