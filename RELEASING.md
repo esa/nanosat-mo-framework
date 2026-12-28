@@ -46,6 +46,7 @@ Release to Maven Central
 1. Do the following tasks sequentially:
     * Make sure that the parent in the root pom.xml is a released version of mo-services-java, not a SNAPSHOT
     * Update the RELEASE_NOTES.md for the impending release
+    * Cross-check the documentation in `docs/` against the code, and update what is out of date: the service names and operations, the class names, the file paths, the configuration properties, the version numbers and the code samples
     * Make sure the javadocs generation does not have any errors:  `mvn javadoc:javadoc`
     * Make sure the NMF testbeds are passing
     * Update the versions of ALL the pom files, the `esa.nmf.version` property in the root pom.xml, and the version in CLAUDE.md. Example, from: 6.0-SNAPSHOT to: 6.0
