@@ -133,15 +133,12 @@ public class SpaceMOAdapterImpl extends MOAdapterImpl {
             DirectoryConsumerServiceImpl centralDirectory = new DirectoryConsumerServiceImpl(centralDirectoryServiceURI);
             ProviderList supervisorConnections = centralDirectory.getDirectoryStub().lookup(sf2);
             if (supervisorConnections.size() == 1) {
-                LOGGER.log(Level.INFO, String.format("Found %s provider",
-                        Const.NANOSAT_MO_SUPERVISOR_NAME));
+                LOGGER.log(Level.INFO, String.format("Found %s provider", providerName));
                 return HelperCommon.selectBestIPCTransport(supervisorConnections.get(0));
             } else if (supervisorConnections.size() > 1) {
-                LOGGER.log(Level.SEVERE, String.format("Found multiple %s providers",
-                        Const.NANOSAT_MO_SUPERVISOR_NAME));
+                LOGGER.log(Level.SEVERE, String.format("Found multiple %s providers", providerName));
             } else {
-                LOGGER.log(Level.SEVERE, String.format("Couldn't find %s provider",
-                        Const.NANOSAT_MO_SUPERVISOR_NAME));
+                LOGGER.log(Level.SEVERE, String.format("Couldn't find %s provider", providerName));
             }
         } catch (MOErrorException | MALException | MalformedURLException e) {
             LOGGER.log(Level.SEVERE, "Error while looking up the central directory", e);
