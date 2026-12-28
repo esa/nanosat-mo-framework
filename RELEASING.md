@@ -82,6 +82,8 @@ git checkout -b vA.B
 
 8. Bump the versions to the next development version (example, from: 6.0 to: 6.1-SNAPSHOT), in the same places as in step 1, then commit and push. Make sure every pom is updated, including the modules that are detached from the main reactor (`testbeds` and `security-toolkit`), which a single reactor-wide command may miss.
 
+9. Set `nmf.e2e.baseline.version` in `testbeds/testbed-e2e/pom.xml` to the version that was just released (example: 6.0), once it is available on Maven Central. The testbed tests the upgrades from that version and the rollbacks to it. After a major release this is required: the App rollback tests are skipped until it is done.
+
 Extra
 -------------
 Complete Maven Central publishing guide available [here][sonatype_guide]!
