@@ -10,6 +10,7 @@ This section documents the tools that ship with the NMF SDK. They are used by bo
 
    supervisor
    simulator
+   celestia
    ctt
    cli
    constellation

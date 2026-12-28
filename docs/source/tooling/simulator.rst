@@ -39,7 +39,7 @@ General configuration (``_SIMULATOR-header.txt``)
 - Keplerian orbital elements
 - Use of the Orekit library
 - Updating GPS constellation TLEs from the Internet
-- Celestia visualisation port
+- Connection to the :doc:`celestia` visualisation
 - Simulation start and end dates
 - Logging verbosity
 
