@@ -38,7 +38,7 @@ import java.util.logging.Logger;
 public class Space2SupervisorAdapter extends MonitorAndControlNMFAdapter {
 
     private static final Logger LOGGER = Logger.getLogger(Space2SupervisorAdapter.class.getName());
-    private static final String PARAMETER_NAMES = "CADC0887,ORX9889w,CAM2980s,SEP9117h";
+    private static final String PARAMETER_NAMES = "gps.latitude,gps.longitude";
 
     // The application's NMF provider.
     private NanoSatMOConnectorImpl connector;
@@ -84,7 +84,7 @@ public class Space2SupervisorAdapter extends MonitorAndControlNMFAdapter {
      * Fetch parameters.
      */
     public void fetchParameters() {
-        LOGGER.log(Level.SEVERE, "Registering for the following parameters: " + PARAMETER_NAMES);
+        LOGGER.log(Level.INFO, "Registering for the following parameters: " + PARAMETER_NAMES);
         parametersNames.clear();
         for (String paramName : PARAMETER_NAMES.split(",")) {
             parametersNames.add(paramName);

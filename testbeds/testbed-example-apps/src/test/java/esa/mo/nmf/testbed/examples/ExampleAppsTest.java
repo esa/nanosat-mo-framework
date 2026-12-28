@@ -30,6 +30,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -41,8 +43,11 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 
 /**
- * Every example App of the SDK must start, keep running without a crash in any
- * of its threads, and stop, under the Supervisor with the spacecraft simulator.
+ * Every example App of the SDK must start, keep running without logging an
+ * error, and stop, under the Supervisor with the spacecraft simulator.
+ * <p>
+ * Each one is started twice, as only the second start loads the configuration
+ * that the first one saved.
  * <p>
  * The Apps are the ones installed in the filesystem that the build generates;
  * {@link ExampleAppsInstalledTest} checks that none is missing there.
@@ -51,14 +56,14 @@ import org.junit.runners.Parameterized;
 public class ExampleAppsTest {
 
     private static final int SUPERVISOR_TIMEOUT_S = 60;
-    private static final long KEEPS_RUNNING_MS = 3_000;
+    private static final long KEEPS_RUNNING_MS = 2_000;
     private static final long STOP_TIMEOUT_MS = 20_000;
 
     /** The Apps that consume another App, which has to run first, and that App. */
     private static final Map<String, String> CONSUMED_APPS = Map.of("space-to-space", "gps");
 
-    /** What the JVM prints when an exception ends a thread. */
-    private static final String THREAD_CRASHED = "Exception in thread";
+    /** What the JVM prints when an exception ends a thread, and what the logger prints for an error. */
+    private static final Pattern ERROR = Pattern.compile("(?m)^(Exception in thread|SEVERE:).*$");
 
     private static final SupervisorHarness SUPERVISOR = new SupervisorHarness();
 
@@ -118,24 +123,31 @@ public class ExampleAppsTest {
     }
 
     @Test
-    public void theAppStartsKeepsRunningAndStops() throws Exception {
+    public void theAppStartsKeepsRunningAndStopsTwice() throws Exception {
         if (consumedApp != null) {
             consumedApp.start();
         }
+        startKeepRunningAndStop();
+        startKeepRunningAndStop();
+    }
 
+    private void startKeepRunningAndStop() throws Exception {
         // Fails unless the App registers itself in the Directory
         app.start();
 
         Thread.sleep(KEEPS_RUNNING_MS);
         Assert.assertTrue("The App must keep running" + app.getDiagnostics(), app.isRunning());
-        for (File log : logFiles()) {
-            Assert.assertFalse("No thread of the App may crash" + app.getDiagnostics(),
-                    Files.readString(log.toPath()).contains(THREAD_CRASHED));
-        }
 
         Assert.assertTrue("The App must stop when it is asked to" + app.getDiagnostics(),
                 app.stop(STOP_TIMEOUT_MS));
         Assert.assertTrue("The process of the App must be gone", app.waitProcessGone(STOP_TIMEOUT_MS));
+
+        for (File log : logFiles()) {
+            Matcher error = ERROR.matcher(Files.readString(log.toPath()));
+            if (error.find()) {
+                Assert.fail("The App must log no error, but it logged: " + error.group() + app.getDiagnostics());
+            }
+        }
     }
 
     private File[] logFiles() {

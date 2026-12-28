@@ -32,7 +32,6 @@ import esa.mo.nmf.composites.SimpleCommandingInterface;
 import esa.mo.sm.impl.provider.AppsLauncherManager;
 import java.io.IOException;
 import java.net.MalformedURLException;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Semaphore;
@@ -72,26 +71,21 @@ import org.ccsds.moims.mo.platform.structures.*;
         description = "Aggregates: GPS Latitude, GPS Longitude, GPS Altitude.",
         reportInterval = 10, sendUnchanged = true, sampleInterval = 3)
 @Aggregation(
-        id = PayloadsTestMCAdapter.AGGREGATION_ECLIPSED,
-        description = "Aggregates: CADC0884, CADC0886, CADC0888, CADC0890, CADC0892, CADC0894",
-        reportInterval = 10, sendUnchanged = true, sampleInterval = 3,
-        reportingEnabled = true)
-@Aggregation(
         id = PayloadsTestMCAdapter.AGGREGATION_IADCS_TELEMETRY,
         description = "iADCS telemetry data",
         reportInterval = 5, sendUnchanged = true, sampleInterval = 3,
         reportingEnabled = true)
 public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
 
-    // comma separated list of supervisor parameters to proxy
-    /** The supervisor parameter proxy prop. */
+    /**
+     * System property with the names of the Supervisor's parameters to receive,
+     * separated by commas. None is received if it is not set.
+     */
     public static final String SUPERVISOR_PARAMETER_PROXY_PROP = "esa.mo.nanosatmoframework.proxy.supervisor.parameters";
     /** The aggregation mag. */
     public static final String AGGREGATION_MAG = "Magnetometer_Aggregation";
     /** The aggregation gps. */
     public static final String AGGREGATION_GPS = "GPS_Aggregation";
-    /** The aggregation eclipsed. */
-    public static final String AGGREGATION_ECLIPSED = "Eclipsed_Aggregation";
     /** The aggregation iadcs telemetry. */
     public static final String AGGREGATION_IADCS_TELEMETRY = "iADCS_Telemetry_Aggregation";
     private static final String PARAMETER_ADCS_MODE = "adcs.mode-operation";
@@ -253,58 +247,8 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
 
     //------------ Supervisor Parameters ------------
     @Parameter(
-            name = "CADC0884", description = "I_PD1_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD1Theta = 0.0f;
-
-    @Parameter(
-            name = "CADC0886", description = "I_PD2_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD2Theta = 0.0f;
-
-    @Parameter(
-            name = "CADC0888", description = "I_PD3_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD3Theta = 0.0f;
-
-    @Parameter(
-            name = "CADC0890", description = "I_PD4_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD4Theta = 0.0f;
-
-    @Parameter(
-            name = "CADC0892", description = "I_PD5_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD5Theta = 0.0f;
-
-    @Parameter(
-            name = "CADC0894", description = "I_PD6_THETA",
-            reportingEnabled = false,
-            reportIntervalSeconds = 5,
-            aggregations = {AGGREGATION_ECLIPSED})
-    Float IPD6Theta = 0.0f;
-
-    @Parameter(
-            reportingEnabled = false,
-            readOnly = true,
-            reportIntervalSeconds = 5,
-            onGetFunction = "onGetEclipsed")
-    Boolean eclipsed = false;
-    final static Float ECLIPSED_EPSILON = 0.001f;
-
-    @Parameter(
             name = "supervisor.tm-polling-enabled",
-            description = "Enables pooling telemetry data from the supervisor",
+            description = "Prints the parameter values received from the Supervisor",
             reportingEnabled = false)
     Boolean supervisorTMPollingEnabled = false;
 
@@ -519,11 +463,22 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     }
 
     /**
-     * Subscribe to supervisor parameters.
+     * Subscribes to the parameters of the Supervisor that are named in the
+     * system property {@value #SUPERVISOR_PARAMETER_PROXY_PROP}, if any.
      *
      * @param supervisorURI the supervisor uri
      */
     public void subscribeToSupervisorParameters(URI supervisorURI) {
+        final IdentifierList parameterNames = new IdentifierList();
+        for (String name : System.getProperty(SUPERVISOR_PARAMETER_PROXY_PROP, "").replace("\"", "").split(",")) {
+            if (!name.trim().isEmpty()) {
+                parameterNames.add(new Identifier(name.trim()));
+            }
+        }
+        if (parameterNames.isEmpty()) {
+            return;
+        }
+
         if (supervisorURI != null && supervisorURI.getValue().startsWith("malspp")) {
             LOGGER.log(Level.INFO,
                     "The Central Directory service URI read is selecting"
@@ -561,47 +516,6 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
                 ParameterConsumerServiceImpl supervisorParameterService = new ParameterConsumerServiceImpl(
                         connectionDetails, null);
 
-                IdentifierList eclipsedParameters = new IdentifierList();
-                eclipsedParameters.add(new Identifier("CADC0884"));
-                eclipsedParameters.add(new Identifier("CADC0886"));
-                eclipsedParameters.add(new Identifier("CADC0888"));
-                eclipsedParameters.add(new Identifier("CADC0890"));
-                eclipsedParameters.add(new Identifier("CADC0892"));
-                eclipsedParameters.add(new Identifier("CADC0894"));
-                LongList payloadsTestIds = this.parameterService.listDefinition(eclipsedParameters, null);
-
-                Map<String, Long> nameToId = new HashMap<>();
-                for (int i = 0; i < eclipsedParameters.size(); ++i) {
-                    nameToId.put(eclipsedParameters.get(i).getValue(), payloadsTestIds.get(i));
-                }
-
-                String parametersProp = System.getProperty(SUPERVISOR_PARAMETER_PROXY_PROP, null);
-
-                IdentifierList supervisorParameters = new IdentifierList();
-                if (parametersProp == null) {
-                    supervisorParameters.add(new Identifier("SBD6682p"));
-                    supervisorParameters.add(new Identifier("SBD6692p"));
-                    supervisorParameters.add(new Identifier("SBD6702p"));
-                    supervisorParameters.add(new Identifier("SBD6712p"));
-                    supervisorParameters.add(new Identifier("SBD6722p"));
-                    supervisorParameters.add(new Identifier("SBD6732p"));
-                    supervisorParameters.add(new Identifier("SBD6742p"));
-                    supervisorParameters.add(new Identifier("SBD6752p"));
-                    supervisorParameters.add(new Identifier("SBD6762p"));
-                    supervisorParameters.add(new Identifier("SBD6772p"));
-                    supervisorParameters.add(new Identifier("SBD6862p"));
-                    supervisorParameters.add(new Identifier("SBD6872p"));
-                } else {
-                    parametersProp = parametersProp.replace("\"", "");
-                    String[] parameters = parametersProp.split(",");
-                    for (String parameter : parameters) {
-                        supervisorParameters.add(new Identifier(parameter.trim()));
-                    }
-                }
-
-                IdentifierList parameterNames = new IdentifierList();
-                parameterNames.addAll(supervisorParameters);
-                parameterNames.addAll(eclipsedParameters);
                 LongList supervisorIds = new LongList();
                 try {
                     supervisorIds = supervisorParameterService.getParameterStub().listDefinition(parameterNames);
@@ -612,6 +526,8 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
                             parameterNames.set((int) index.getValue(), null);
                         }
                         parameterNames.removeIf(Objects::isNull);
+                        LOGGER.log(Level.WARNING, "The Supervisor does not have all the parameters named in {0},"
+                                + " only: {1}", new Object[]{SUPERVISOR_PARAMETER_PROXY_PROP, parameterNames});
 
                         if (!parameterNames.isEmpty()) {
                             supervisorIds = supervisorParameterService
@@ -638,16 +554,8 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
 
                         String parameterName = keys.getName().toString();
                         Attribute value = parameterValue.getRawValue();
-                        Long id = nameToId.get(parameterName);
-                        if (id != null) {
-                            // The parameter of this App has the name of the one of the Supervisor
-                            IdentifierList names = new IdentifierList();
-                            names.add(new Identifier(parameterName));
-                            ParameterRawValueList values = new ParameterRawValueList();
-                            values.add(new ParameterRawValue(id, value));
-                            PayloadsTestMCAdapter.this.onSetValue(names, values);
-                        } else if (supervisorTMPollingEnabled) {
-                            System.out.println(parameterName + " - " + value.toString());
+                        if (supervisorTMPollingEnabled) {
+                            System.out.println(parameterName + " - " + value);
                         }
                     }
                 };
@@ -668,18 +576,6 @@ public class PayloadsTestMCAdapter extends MonitorAndControlNMFAdapter {
     }
 
     //-------------------------------------- onGet Functions----------------------------------------
-    /**
-     * Supplies the eclipsed parameter value.
-     */
-    public void onGetEclipsed() {
-        eclipsed = IPD1Theta < ECLIPSED_EPSILON
-                && IPD2Theta < ECLIPSED_EPSILON
-                && IPD3Theta < ECLIPSED_EPSILON
-                && IPD4Theta < ECLIPSED_EPSILON
-                && IPD5Theta < ECLIPSED_EPSILON
-                && IPD6Theta < ECLIPSED_EPSILON;
-    }
-
     /**
      * Logs that a device gave no value. An MO error is an answer of the
      * service, such as a GPS without a fix, so it is a warning without a stack

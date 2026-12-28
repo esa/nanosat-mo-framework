@@ -84,7 +84,7 @@ public class Space2SpaceAdapter extends MonitorAndControlNMFAdapter {
      * Fetch gps parameters.
      */
     public void fetchGPSParameters() {
-        LOGGER.log(Level.SEVERE, "Registering for the following parameters: " + PARAMETER_NAMES);
+        LOGGER.log(Level.INFO, "Registering for the following parameters: " + PARAMETER_NAMES);
         parametersNames.clear();
         for (String paramName : PARAMETER_NAMES.split(",")) {
             parametersNames.add(paramName);
