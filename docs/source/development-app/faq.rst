@@ -76,7 +76,7 @@ publish updates at that interval.
 How to gracefully shut down my App?
 ------------------------------------
 
-Register a :java:ref:`CloseAppListener` via ``connector.setCloseAppListener(...)`` before the connector
+Register a ``CloseAppListener`` via ``connector.setCloseAppListener(...)`` before the connector
 finishes initialising. The listener's ``onClose()`` callback is invoked when the Supervisor sends a graceful
 stop request, giving the app a chance to flush state, release resources, or persist data before the process is
 terminated.
@@ -85,6 +85,7 @@ terminated.
 
    connector.setCloseAppListener(() -> {
        // flush state, close files, etc.
+       return true;  // everything was closed successfully
    });
    connector.init(mcAdapter);
 
