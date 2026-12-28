@@ -50,6 +50,8 @@ public class FilesystemHarness {
 
     private static final Pattern ACCESS_CONTROL = Pattern.compile("(?m)^access-control=.*$");
 
+    private static final Pattern APPS_ISOLATION = Pattern.compile("(?m)^apps-isolation=.*$");
+
     /** The root of the copy. */
     protected final File nmfDir;
 
@@ -91,13 +93,28 @@ public class FilesystemHarness {
      * mode.
      */
     public void setAccessControl(final String mode) throws IOException {
+        setInConfig(ACCESS_CONTROL, "access-control=" + mode);
+    }
+
+    /**
+     * Sets the isolation mode that the Supervisor runs its Apps with, in the
+     * bootloader configuration of the copy.
+     *
+     * @param mode The mode, such as none or docker-containers.
+     * @throws IOException if the configuration cannot be changed, or sets no
+     * mode.
+     */
+    public void setAppsIsolation(final String mode) throws IOException {
+        setInConfig(APPS_ISOLATION, "apps-isolation=" + mode);
+    }
+
+    private void setInConfig(final Pattern setting, final String line) throws IOException {
         Path config = new File(new File(nmfDir, "bootloader"), "config.properties").toPath();
         String text = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
-        if (!ACCESS_CONTROL.matcher(text).find()) {
-            throw new IOException("The bootloader configuration must set the access control mode: " + text);
+        if (!setting.matcher(text).find()) {
+            throw new IOException("The bootloader configuration has no " + setting + " setting: " + text);
         }
-        Files.write(config, ACCESS_CONTROL.matcher(text).replaceAll("access-control=" + mode)
-                .getBytes(StandardCharsets.UTF_8));
+        Files.write(config, setting.matcher(text).replaceAll(line).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void copyRecursively(final Path source, final Path destination) throws IOException {

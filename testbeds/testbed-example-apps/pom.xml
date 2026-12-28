@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+    Licensed under European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4
+    You may not use this file except in compliance with the License.
+
+    Except as expressly set forth in this License, the Software is provided to
+    You on an "as is" basis and without warranties of any kind, including without
+    limitation merchantability, fitness for a particular purpose, absence of
+    defects or errors, accuracy or non-infringement of intellectual property rights.
+
+    See the License for the specific language governing permissions and limitations under the License.
+-->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>int.esa.nmf</groupId>
+        <artifactId>nanosat-mo-framework</artifactId>
+        <version>6.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <groupId>int.esa.nmf.testbeds</groupId>
+    <artifactId>testbed-example-apps</artifactId>
+    <packaging>jar</packaging>
+    <name>ESA NMF Testbed - Example Apps</name>
+
+    <organization>
+        <name>ESA</name>
+        <url>http://www.esa.int</url>
+    </organization>
+
+    <licenses>
+        <license>
+            <name>European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4</name>
+            <url>https://raw.github.com/esa/nanosat-mo-framework/master/LICENCE.md</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <scm>
+        <connection>scm:git:https://github.com/esa/nanosat-mo-framework.git</connection>
+        <url>https://github.com/esa/nanosat-mo-framework</url>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub</system>
+        <url>https://github.com/esa/nanosat-mo-framework/issues</url>
+    </issueManagement>
+
+    <properties>
+        <esa.nmf.version>6.1-SNAPSHOT</esa.nmf.version>
+        <nmf.e2e.filesystem>${project.build.directory}/space-filesystem/nanosat-mo-framework</nmf.e2e.filesystem>
+        <nmf.examples.dir>${project.basedir}/../../sdk/examples-apps</nmf.examples.dir>
+    </properties>
+
+    <dependencies>
+        <!-- The Supervisor with the spacecraft simulator: many of the example
+             Apps use the Platform services, which the barebone one does not have -->
+        <dependency>
+            <groupId>int.esa.nmf</groupId>
+            <artifactId>nanosat-mo-supervisor-sim</artifactId>
+            <version>${esa.nmf.version}</version>
+        </dependency>
+
+        <!-- The Apps under test: every example App of the SDK that is packaged.
+             A test fails if one of them is missing here. -->
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>all-mc-services</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>benchmark</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>blank</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>camera-acquisitor-system</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>camera</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>edge-ai</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>gps</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>hello-world-full</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>hello-world</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>payloads-test</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>periodic-alert</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>picture-processor</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>publish-clock</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>python-script</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>space-to-space-supervisor</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>space-to-space</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>waveform</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+
+        <!-- The harnesses that start the Supervisor and the Apps -->
+        <dependency>
+            <groupId>int.esa.nmf.testbeds</groupId>
+            <artifactId>testbed-e2e</artifactId>
+            <version>${esa.nmf.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <testResources>
+            <testResource>
+                <directory>${basedir}</directory>
+                <includes>
+                    <include>provider.properties</include>
+                    <include>consumer.properties</include>
+                    <include>transport.properties</include>
+                </includes>
+            </testResource>
+        </testResources>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>int.esa.nmf.core</groupId>
+                <artifactId>nmf-linux-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>generate-example-apps-filesystem</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>generate-filesystem</goal>
+                        </goals>
+                        <configuration>
+                            <!-- As for development: nothing is refused, but what an App
+                                 does without permission is logged and recorded -->
+                            <accessControl>audit</accessControl>
+                            <requirePackageChecksum>false</requirePackageChecksum>
+                            <supervisorMainClass>esa.mo.nmf.mission.orekit.NanosatMOSupervisorBasicImpl</supervisorMainClass>
+                            <mission>
+                                <missionName>Testbed</missionName>
+                                <spacecraftName>Machine</spacecraftName>
+                                <organizationAbbreviation>esa</organizationAbbreviation>
+                                <organizationName>European Space Agency</organizationName>
+                            </mission>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>install-example-apps</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>install-packages</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <nmf.e2e.filesystem>${nmf.e2e.filesystem}</nmf.e2e.filesystem>
+                        <nmf.examples.dir>${nmf.examples.dir}</nmf.examples.dir>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

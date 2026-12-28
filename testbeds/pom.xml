@@ -35,6 +35,7 @@
         <module>broken-app-for-testbeds</module>
         <module>chaining-app-for-testbeds</module>
         <module>testbed-e2e</module>
+        <module>testbed-example-apps</module>
         <module>testbed-performance</module>
         <module>testbed-simulator</module>
     </modules>

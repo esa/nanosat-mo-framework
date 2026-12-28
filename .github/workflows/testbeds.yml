@@ -220,8 +220,13 @@ jobs:
         run: mvn --batch-mode -DskipTests install
       - name: Run E2E testbed
         run: |
+          docker pull eclipse-temurin:21-jre
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl broken-app-for-testbeds,chaining-app-for-testbeds
           mvn --batch-mode test -f testbeds/testbed-e2e/pom.xml
+      - name: Run example Apps testbed
+        run: |
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
+          mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
 
   testbed-e2e-jdk25:
     runs-on: ubuntu-latest
@@ -248,8 +253,13 @@ jobs:
         run: mvn --batch-mode -DskipTests install
       - name: Run E2E testbed
         run: |
+          docker pull eclipse-temurin:21-jre
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl broken-app-for-testbeds,chaining-app-for-testbeds
           mvn --batch-mode test -f testbeds/testbed-e2e/pom.xml
+      - name: Run example Apps testbed
+        run: |
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
+          mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
   testbed-performance-jdk21:
     runs-on: ubuntu-latest
     timeout-minutes: 15
