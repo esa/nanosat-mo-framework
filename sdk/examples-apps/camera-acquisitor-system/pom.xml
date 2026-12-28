@@ -49,7 +49,7 @@
         </developer>
     </developers>
     <properties>
-        <assembly.mainClass>esa.mo.nmf.apps.BlankApp</assembly.mainClass>
+        <assembly.mainClass>esa.mo.nmf.apps.CameraAcquisitorSystemApp</assembly.mainClass>
         <maven.deploy.skip>true</maven.deploy.skip>
         <skipNexusStagingDeployMojo>true</skipNexusStagingDeployMojo>
     </properties>

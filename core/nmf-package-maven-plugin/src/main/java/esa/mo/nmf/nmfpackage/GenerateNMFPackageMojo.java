@@ -66,6 +66,9 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project.build.outputTimestamp}")
     private String outputTimestamp;
 
+    /** The group of the SDK, whose libraries are packaged with the App. */
+    private static final String GROUP_ID_SDK = "int.esa.nmf.sdk";
+
     private final MavenProjectHelper projectHelper;
 
     /**
@@ -214,9 +217,11 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
 
         for (Object unresolvedArtifact : this.project.getArtifacts()) {
             Artifact artifact = (Artifact) unresolvedArtifact;
-            String artifactId = artifact.getGroupId();
+            String groupId = artifact.getGroupId();
 
-            boolean isKnown = artifactId.contains("int.esa.nmf");
+            // The NMF that runs the App provides its own Jars, but not the
+            // libraries of the SDK, such as orekit-resources
+            boolean isKnown = groupId.contains("int.esa.nmf") && !groupId.equals(GROUP_ID_SDK);
             boolean fromConnector = false;
             List<String> trail = artifact.getDependencyTrail();
             if (trail != null && trail.size() > 2) {
