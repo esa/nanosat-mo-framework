@@ -19,6 +19,12 @@ themselves are PDFs in the repository; this page is the index.
    bootloader-specification
    savoir-gs-002-mapping
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Notes
+
+   real-time
+
 ESA standards
 -------------
 
