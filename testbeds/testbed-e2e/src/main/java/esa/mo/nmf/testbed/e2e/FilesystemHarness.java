@@ -22,12 +22,14 @@ package esa.mo.nmf.testbed.e2e;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.regex.Pattern;
 
 /**
  * A copy of the generated NMF filesystem, for the tests that change it.
@@ -45,6 +47,8 @@ import java.nio.file.attribute.BasicFileAttributes;
  * @author Cesar Coelho
  */
 public class FilesystemHarness {
+
+    private static final Pattern ACCESS_CONTROL = Pattern.compile("(?m)^access-control=.*$");
 
     /** The root of the copy. */
     protected final File nmfDir;
@@ -76,6 +80,24 @@ public class FilesystemHarness {
      */
     public File getNmfDir() {
         return nmfDir;
+    }
+
+    /**
+     * Sets the access control mode that the Supervisor starts with, in the
+     * bootloader configuration of the copy.
+     *
+     * @param mode The mode: off, audit or enforce.
+     * @throws IOException if the configuration cannot be changed, or sets no
+     * mode.
+     */
+    public void setAccessControl(final String mode) throws IOException {
+        Path config = new File(new File(nmfDir, "bootloader"), "config.properties").toPath();
+        String text = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+        if (!ACCESS_CONTROL.matcher(text).find()) {
+            throw new IOException("The bootloader configuration must set the access control mode: " + text);
+        }
+        Files.write(config, ACCESS_CONTROL.matcher(text).replaceAll("access-control=" + mode)
+                .getBytes(StandardCharsets.UTF_8));
     }
 
     private static void copyRecursively(final Path source, final Path destination) throws IOException {

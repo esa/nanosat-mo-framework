@@ -24,6 +24,13 @@ The returned ``SpaceMOAdapterImpl`` exposes typed accessors for the peer's MC se
 alerts). To consume services from the Supervisor itself rather than a peer app, use
 ``SpaceMOAdapterImpl.forNMFSupervisor(...)``.
 
+Permissions
+-----------
+
+App chaining works in every access control mode of the Supervisor, ``enforce`` included.
+Declare the ``App.<peer-app-name>.*`` permission in the package, so that ground acknowledges at installation that the app uses its peer.
+The peer does not check this permission when it is called: see :doc:`permissions`.
+
 App chaining example
 --------------------
 

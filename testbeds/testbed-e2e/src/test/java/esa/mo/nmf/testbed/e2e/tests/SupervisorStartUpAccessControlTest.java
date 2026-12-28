@@ -30,7 +30,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +82,9 @@ public class SupervisorStartUpAccessControlTest {
     @Test
     public void noCallWithoutCredentialIsAnsweredWhileTheSupervisorStarts() throws Exception {
         LOGGER.info(SEP + "\nRunning: noCallWithoutCredentialIsAnsweredWhileTheSupervisorStarts()\n" + SEP);
-        File nmfDir = new FilesystemHarness(FILESYSTEM_COPY).getNmfDir();
-        setAccessControl(nmfDir, "enforce");
+        FilesystemHarness filesystem = new FilesystemHarness(FILESYSTEM_COPY);
+        filesystem.setAccessControl("enforce");
+        File nmfDir = filesystem.getNmfDir();
 
         String java = ProcessHandle.current().info().command().orElse("java");
         caller = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
@@ -128,16 +128,6 @@ public class SupervisorStartUpAccessControlTest {
         Assert.assertTrue("NMF-2026-017: while it started, the Supervisor answered calls that carry no "
                 + "credential, in enforce mode: " + summary(whileStarting),
                 whileStarting.stream().noneMatch(a -> a.startsWith("ACCEPTED")));
-    }
-
-    /** Sets the access control mode of the bootloader configuration of a filesystem. */
-    private static void setAccessControl(final File nmfDir, final String mode) throws IOException {
-        File config = new File(new File(nmfDir, "bootloader"), "config.properties");
-        String text = new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8);
-        String changed = text.replaceAll("(?m)^access-control=.*$", "access-control=" + mode);
-        Assert.assertNotEquals("The bootloader configuration must set the access control mode: " + text,
-                text, changed);
-        Files.write(config.toPath(), changed.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Waits for the Supervisor to open its port, then writes its Apps Launcher's URI to the caller. */

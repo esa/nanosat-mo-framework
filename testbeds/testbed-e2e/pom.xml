@@ -125,6 +125,13 @@
             <version>${esa.nmf.version}</version>
             <type>nmfpack</type>
         </dependency>
+        <!-- App that consumes the services of the app above: app chaining -->
+        <dependency>
+            <groupId>int.esa.nmf.testbeds</groupId>
+            <artifactId>chaining-app-for-testbeds</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
         <!-- The spacecraft simulator, for the attitude test below. It moved
              here from the simulator's own module because it propagates an
              orbit for several hundred steps, which is an integration test and

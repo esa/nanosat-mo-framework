@@ -2,7 +2,7 @@
 App Permissions
 ===============
 
-An App may use only the services it declares, and only once ground has acknowledged them at installation.
+An App may use only the services of the Supervisor that it declares, and only once ground has acknowledged them at installation.
 The model is that of Android: a permission is declared in the package and granted at install time.
 
 Permission names
@@ -14,6 +14,9 @@ A permission names whose service it is, then the area and service exactly as in 
   ``Supervisor.SM.PackageManagement`` or ``Supervisor.MC.Action``.
 - ``App.<name>.*`` for all the services of another App, for example ``App.cloud-filter.*``.
 - ``App.*`` for all the services of every App.
+
+The Supervisor enforces the ``Supervisor.*`` permissions.
+The ``App.*`` permissions are not enforced: see `Services of other Apps`_.
 
 Declaring permissions
 ---------------------
@@ -46,6 +49,21 @@ Service                         Operations
 
 Any other service, including the rest of ``Supervisor.SM.AppsLauncher`` (running, stopping and killing other Apps), must be declared.
 ``Supervisor.SM.CommandExecutor`` gives the App the privileges of the Supervisor itself.
+
+Services of other Apps
+----------------------
+
+An App consumes the services of another App directly, without passing through the Supervisor (see :doc:`app-chaining`).
+Only the Supervisor checks permissions, so these calls are not checked, in any mode:
+
+- App chaining works in ``enforce`` mode as it does without access control.
+- An App can call another App without having declared the ``App.<name>.*`` permission.
+- An App accepts the calls of any caller that reaches it over the network, with or without a credential.
+
+Declare the permission all the same:
+ground must acknowledge it when the package is installed, so it tells ground which Apps are used together.
+
+Running, stopping or killing another App goes through the Supervisor, so it needs the ``Supervisor.SM.AppsLauncher`` permission.
 
 Entries of the Directory
 ------------------------
@@ -103,7 +121,8 @@ In ``enforce`` mode, ground tools present the supervisor secret,
 which is generated with the filesystem in ``bootloader/supervisor-secret.credential``.
 With the CLI: ``--credential-file <path to supervisor-secret.credential>``.
 The credential is not exchanged: the mission keeps a copy of that file on ground and gives it to its tools.
-It travels in clear in every request, so the link must be encrypted.
+By default (``accessControlCredentials`` set to ``signed``), a tool signs each request with it and never sends it.
+Under ``plain``, it travels in clear in every request, so the Supervisor must be reachable only through the loopback.
 
 In the playground, ``run_CTT.sh`` and ``run_CLI.sh`` point the tools at the playground's own
 ``bootloader/supervisor-secret.credential``, which they read from the same filesystem as the Supervisor.
