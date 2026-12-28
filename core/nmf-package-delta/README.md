@@ -22,7 +22,8 @@ A package of any type can be generated, and is then installed as any other packa
 Three levels:
 
 1. Files: a file of the new package that is in the old package is copied from it.
-2. JAR entries: for any other JAR, its entries that are in the old package are copied from it, and only the others are carried.
+2. JAR entries: for any other JAR, its entries that are in the old package are copied from it.
+   An entry that changed in part is rebuilt from the old one (B, below), so only the differences are carried.
 3. Blocks: for any other large file, such as the weights of a partly retrained AI model, its blocks that are in the old package are copied from it, and only the others are carried.
 
 A fully retrained AI model is carried almost whole, since nearly all its weights change.
