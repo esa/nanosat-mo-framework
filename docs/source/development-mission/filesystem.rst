@@ -27,7 +27,7 @@ After generation the output tree looks like::
         ├── jars-shared-libraries/   ← dependency-type NMF Packages shared by apps
         ├── java/                    ← bundled JRE installations
         ├── logs/                    ← Logs of the Bootloader, the Supervisor and all NMF Apps
-        ├── packages/                ← Stored NMF Packages, one .nmfpack per package
+        ├── packages/                ← NMF Packages (.nmfpack), with the factory packages (see below)
         └── public/                  ← arbitrary shared resources
 
 The constants for each directory name live in ``esa.mo.nmf.environment.Deployment``; helper getters such as
@@ -65,6 +65,21 @@ An app never has ``jars-mission`` on its classpath, so a library that an app dep
 A library used by both the Supervisor and an app therefore appears in both ``jars-mission`` and ``jars-shared-libraries``.
 This is expected, not a misconfiguration: the Supervisor does not read ``jars-shared-libraries`` and apps do not read ``jars-mission``, which keeps the mission baseline self-contained and the apps independent of the mission's internals.
 
+The factory packages
+--------------------
+
+``generate-filesystem`` installs the two versioned directories above from two NMF Packages, which it also keeps in the ``packages`` folder:
+
+- The NMF, as a package of type ``nmf``.
+  This is the official package of the version, ``int.esa.nmf.core:nmf-core-package``, taken from the Maven repository.
+  If the project has other jars, for example because it overrides the version of a library, the package is made from the jars of the project, and the goal logs a warning.
+- The mission software, as a package of type ``mission``.
+  Its name is set with ``missionPackageName``, and is the ``artifactId`` of the project by default.
+
+They are the factory version: ``findPackage`` lists them as installed, and they cannot be replaced or uninstalled on-board.
+A later version of them can be generated on-board from a delta, because the package that the delta was made from is there (see :doc:`supervisor`).
+A mission that needs the space can delete the two files from ``packages``; a delta then uses the files that were installed from them.
+
 Delivering a new baseline
 -------------------------
 
@@ -79,22 +94,26 @@ assembled by hand on the spacecraft:
 
    * - Type
      - Goal
-     - What it packages
+     - What it publishes
    * - ``nmf``
      - ``generate-nmf-core-package``
-     - the framework jars, from ``jars-nmf/<version>``
+     - the package with the framework jars of ``jars-nmf/<version>``
    * - ``mission``
      - ``generate-mission-package``
-     - the mission jars, from ``jars-mission/<version>``
+     - the package with the mission jars of ``jars-mission/<version>``
 
 Both goals belong to the ``nmf-package-maven-plugin``.
-They read a directory that the ``generate-filesystem`` goal of the ``nmf-linux-maven-plugin`` has already produced, which is where the Supervisor's dependencies are sorted into the two sets.
+They publish the same files that the ``generate-filesystem`` goal of the ``nmf-linux-maven-plugin`` put in the ``packages`` folder, so ground and the spacecraft have identical packages.
 Declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, in the same profile, so that they run after it.
 
 Installing such a package stages the new baseline **beside** the one in use, under its own version
 directory, and does not activate it: the version that is running stays where it is and remains
 bootable. Activation is a separate and deliberate step on-board, the ``bootloader.set-primary-baseline``
 action.
+
+A version stays on board until ground uninstalls it, which frees its space.
+A version that is in use cannot be uninstalled (see :doc:`../concepts/packages`).
+After an upgrade, the old version is the one of the secondary baseline until the bootloader has confirmed the new one, and can only be uninstalled after that.
 
 The two versions move independently. The bootloader reads ``nmf-version`` and ``mission-version`` from
 the baseline and builds the classpath from both, mission first, so a mission can be upgraded without

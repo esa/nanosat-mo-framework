@@ -95,6 +95,7 @@
                             </goals>
                             <configuration>
                                 <supervisorMainClass>esa.mo.nmf.mission.barebone.BareboneSupervisorImpl</supervisorMainClass>
+                                <missionPackageName>barebone</missionPackageName>
                                 <mission>
                                     <missionName>barebone</missionName>
                                     <spacecraftName>barebone</spacecraftName>

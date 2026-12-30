@@ -98,6 +98,7 @@
                         <configuration>
                             <supervisorMainClass>esa.mo.nmf.provider.NanoSatMOSupervisorRaspberryPiImpl</supervisorMainClass>
                             <appsIsolation>linux-userspace</appsIsolation>
+                            <missionPackageName>raspberry-pi</missionPackageName>
                             <mission>
                                 <missionName>Raspberry Pi</missionName>
                                 <spacecraftName>Raspberry Pi</spacecraftName>
@@ -139,12 +140,11 @@
     </build>
     <profiles>
         <profile>
-            <!-- Packages the mission baseline that the build lays down in
-                 jars-mission/<version>, so that a mission upgrade can be
+            <!-- Publishes the mission package that the generated filesystem has
+                 in its packages folder, so that a mission upgrade can be
                  installed on-board with the Package Management service:
                    mvn install -Pgenerate-mission-package
-                 It runs after the filesystem generation, in the same phase,
-                 as it reads the jars-mission/<version> directory of it. -->
+                 It runs after the filesystem generation, in the same phase. -->
             <id>generate-mission-package</id>
             <build>
                 <plugins>
@@ -158,9 +158,6 @@
                                 <goals>
                                     <goal>generate-mission-package</goal>
                                 </goals>
-                                <configuration>
-                                    <name>raspberry-pi</name>
-                                </configuration>
                             </execution>
                         </executions>
                     </plugin>

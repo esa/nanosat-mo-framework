@@ -81,6 +81,9 @@ Replace ``NMF_VERSION`` with the NMF release that the mission builds against:
    * - ``missionVersion``
      - ``${project.version}``
      - The mission software version of the generated baseline.
+   * - ``missionPackageName``
+     - ``${project.artifactId}``
+     - The name of the NMF Package with the mission software, which is installed in the filesystem (see :doc:`filesystem`, *The factory packages*).
    * - ``appsIsolation``
      - ``none``
      - How each App is isolated: ``none``, ``linux-userspace``, ``bubblewrap`` or ``docker-containers`` (see :doc:`app-isolation`).
@@ -121,8 +124,8 @@ Baseline package goals
 
 The ``nmf-package-maven-plugin`` builds the two baseline components as NMF Packages, so that a framework or mission upgrade is delivered through the Package Management service rather than assembled by hand on the spacecraft:
 
-- ``generate-nmf-core-package`` packages the framework jars from ``jars-nmf/<version>``.
-- ``generate-mission-package`` packages the mission jars from ``jars-mission/<version>``.
+- ``generate-nmf-core-package`` publishes the package with the framework jars of ``jars-nmf/<version>``.
+- ``generate-mission-package`` publishes the package with the mission jars of ``jars-mission/<version>``.
 
-Both read a directory that ``generate-filesystem`` has already produced, so they run after it: declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, in the same profile.
+Both publish a package that ``generate-filesystem`` has already put in the ``packages`` folder, so they run after it: declare the ``nmf-package-maven-plugin`` after the ``nmf-linux-maven-plugin``, in the same profile.
 See :doc:`filesystem` (*Delivering a new baseline*) for how these baselines are installed and activated on-board.

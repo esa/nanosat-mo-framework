@@ -53,6 +53,7 @@ core/
                             #   (see below), all service implementations (COM, MC, SM, Platform),
                             #   helper utilities (clock, misc, environment) and the NMF Package
                             #   implementation (esa.mo.nmf.nmfpackage)
+  nmf-package-delta/        # Deltas of NMF Packages (beta) and the compression of the NMF; see its README
   nmf-package-maven-plugin/ # Maven plugin: builds .nmfpackage files
   nmf-linux-maven-plugin/   # Maven plugin: generates Linux filesystem layout + bootloader files
   nmf-core-package/         # Packages the NMF core baseline as an NMF Package
@@ -178,8 +179,9 @@ The Supervisor's `PackageManagement` service installs/uninstalls them and verifi
 Six package types are supported (`app`, `dependency`, `java`, `mission`, `nmf`, `delta`);
 most code deals with `app`.
 The two baseline types are also produced by the `nmf-package-maven-plugin`:
-`generate-nmf-core-package` packages `jars-nmf/<version>` and `generate-mission-package` packages `jars-mission/<version>`,
-both reading what the `generate-filesystem` goal of the `nmf-linux-maven-plugin` sorted.
+`generate-nmf-core-package` packages `jars-nmf/<version>` and `generate-mission-package` packages `jars-mission/<version>`.
+The `generate-filesystem` goal of the `nmf-linux-maven-plugin` sorts the JARs of a project into the two,
+keeps both packages in `packages/` as the factory version and installs them from there; the NMF one is the official `nmf-core-package`.
 Installing one stages the baseline beside the running version without activating it.
 The `nmf-linux-maven-plugin` generates the Linux filesystem layout, the bootloader baseline files,
 and `setup_linux_userspace.sh` (linux-userspace isolation only) for initial hardware deployment.

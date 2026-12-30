@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.apache.maven.artifact.Artifact;
 
 /**
  * The FilesystemGenerator class.
@@ -134,43 +133,4 @@ public class FilesystemGenerator {
         Files.write(destinationFile.toPath(), content.getBytes(StandardCharsets.UTF_8));
         System.out.println("File generated: " + destinationFile.getAbsolutePath());
     }
-
-    /**
-     * Adds an artifact to the NMF JARs directory of the generated filesystem.
-     *
-     * @param artifact the artifact to add
-     * @param nmfVersion the NMF version the artifact belongs to
-     */
-    public void addArtifactNMF(Artifact artifact, String nmfVersion) {
-        this.addArtifact(Deployment.DIR_JARS_NMF, artifact, nmfVersion);
-    }
-
-    /**
-     * Adds an artifact to the mission JARs directory of the generated filesystem.
-     *
-     * @param artifact the artifact to add
-     * @param missionVersion the mission version the artifact belongs to
-     */
-    public void addArtifactMission(Artifact artifact, String missionVersion) {
-        this.addArtifact(Deployment.DIR_JARS_MISSION, artifact, missionVersion);
-    }
-
-    private void addArtifact(String directory, Artifact artifact, String version) {
-        File from = artifact.getFile();
-        File destinationDirectory = new File(dir_nmf, directory);
-
-        if (version != null) {
-            destinationDirectory = new File(destinationDirectory, version);
-        }
-
-        destinationDirectory.mkdirs();
-        File destinationFile = new File(destinationDirectory, from.getName());
-
-        try {
-            Files.copy(from.toPath(), destinationFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException ex) {
-            Logger.getLogger(FilesystemGenerator.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
-
 }

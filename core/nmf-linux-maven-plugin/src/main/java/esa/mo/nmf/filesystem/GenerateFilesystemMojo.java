@@ -20,14 +20,25 @@
  */
 package esa.mo.nmf.filesystem;
 
+import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.accesscontrol.AccessControlMode;
 import esa.mo.nmf.accesscontrol.CredentialsMode;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.AppsIsolationMode;
+import esa.mo.nmf.nmfpackage.NMFPackageBuilder;
+import esa.mo.nmf.nmfpackage.metadata.Metadata;
+import esa.mo.nmf.nmfpackage.metadata.MetadataMission;
+import esa.mo.nmf.nmfpackage.metadata.MetadataNMF;
 import java.io.File;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import javax.inject.Inject;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -36,9 +47,19 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.artifact.DefaultArtifact;
+import org.eclipse.aether.resolution.ArtifactRequest;
+import org.eclipse.aether.resolution.ArtifactResolutionException;
 
 /**
  * Generates the NanoSat MO Framework filesystem structure for a Linux system.
+ *
+ * <p>
+ * The software baseline gets into the filesystem as two NMF Packages, one with
+ * the NMF and one with the software of the mission, which are kept in the
+ * packages folder and installed from there. The one with the NMF is the official
+ * package of its version, unless the project has other JARs than that package.
  *
  * @author Cesar Coelho
  */
@@ -46,6 +67,13 @@ import org.apache.maven.project.MavenProject;
         requiresDependencyCollection = ResolutionScope.COMPILE_PLUS_RUNTIME,
         requiresDependencyResolution = ResolutionScope.COMPILE_PLUS_RUNTIME)
 public class GenerateFilesystemMojo extends AbstractMojo {
+
+    /** The Maven coordinates of the official package with the NMF, without its version. */
+    private static final String GROUP_ID_CORE = "int.esa.nmf.core";
+    private static final String ARTIFACT_ID_CORE_PACKAGE = "nmf-core-package";
+
+    /** The name of the package with the NMF. */
+    private static final String PACKAGE_NAME_NMF = "nmf";
 
     /**
      * The project that the NMF Package is referring to.
@@ -58,6 +86,12 @@ public class GenerateFilesystemMojo extends AbstractMojo {
      */
     @Parameter(property = "generate-filesystem.missionVersion", defaultValue = "${project.version}")
     private String missionVersion;
+
+    /**
+     * The name of the NMF Package with the software of the mission.
+     */
+    @Parameter(property = "generate-filesystem.missionPackageName", defaultValue = "${project.artifactId}")
+    private String missionPackageName;
 
     /**
      * The main class for the Supervisor.
@@ -141,9 +175,26 @@ public class GenerateFilesystemMojo extends AbstractMojo {
     private Mission mission;
 
     /**
-     * Default constructor.
+     * The time that a reproducible build stamps its output with, from the
+     * Maven property {@code project.build.outputTimestamp}. When it is set, the
+     * packages are stamped with it, so that every build gives the same files.
      */
-    public GenerateFilesystemMojo() {
+    @Parameter(defaultValue = "${project.build.outputTimestamp}")
+    private String outputTimestamp;
+
+    @Parameter(defaultValue = "${session}", readonly = true, required = true)
+    private MavenSession session;
+
+    private final RepositorySystem repositorySystem;
+
+    /**
+     * Constructor, with which Maven injects the components that the mojo uses.
+     *
+     * @param repositorySystem finds the official package with the NMF
+     */
+    @Inject
+    public GenerateFilesystemMojo(RepositorySystem repositorySystem) {
+        this.repositorySystem = repositorySystem;
     }
 
     @Override
@@ -155,6 +206,7 @@ public class GenerateFilesystemMojo extends AbstractMojo {
         getLog().info(">> mainClass = " + supervisorMainClass);
         getLog().info(">> nmfVersion = " + nmfVersion);
         getLog().info(">> version = " + missionVersion);
+        getLog().info(">> missionPackageName = " + missionPackageName);
         getLog().info(">> appsIsolation = " + appsIsolation);
         getLog().info(">> requirePackageChecksum = " + requirePackageChecksum);
         getLog().info(">> accessControl = " + accessControl);
@@ -187,6 +239,12 @@ public class GenerateFilesystemMojo extends AbstractMojo {
             throw new MojoExecutionException("The nmfVersion property needs to "
                     + "be defined!\nPlease use the <nmfVersion> tag inside the "
                     + "<configuration> tag!\n");
+        }
+
+        if (!Metadata.isValidPackageName(missionPackageName) || PACKAGE_NAME_NMF.equals(missionPackageName)) {
+            throw new MojoExecutionException("The missionPackageName '" + missionPackageName + "' is not valid. "
+                    + "It may only contain letters, digits, '.', '_', '+' and '-', must start with a letter "
+                    + "or a digit, and cannot be '" + PACKAGE_NAME_NMF + "'.");
         }
 
         File outputDir = new File(project.getBuild().getDirectory(), "space-filesystem");
@@ -231,6 +289,10 @@ public class GenerateFilesystemMojo extends AbstractMojo {
             // Go inside each dependency and check if it is default!
         }
 
+        // The JARs of the software baseline, by file name
+        SortedMap<String, File> nmfJars = new TreeMap<>();
+        SortedMap<String, File> missionJars = new TreeMap<>();
+
         for (Object unresolvedArtifact : this.project.getArtifacts()) {
             Artifact artifact = (Artifact) unresolvedArtifact;
             String artifactId = artifact.getGroupId();
@@ -264,23 +326,25 @@ public class GenerateFilesystemMojo extends AbstractMojo {
                 str.append(artifact.getArtifactId()).append(":");
                 str.append(artifact.getVersion());
                 getLog().info("  >> Adding DIR_JARS_NMF: " + artifact.toString());
-                filesystem.addArtifactNMF(artifact, nmfVersion);
+                nmfJars.put(artifactFile.getName(), artifactFile);
             } else {
                 getLog().info("---\nFor dependency:");
                 getLog().info("  >> GroupId = " + artifact.getGroupId());
                 getLog().info("  >> ArtifactId = " + artifact.getArtifactId());
                 getLog().info("  >> Version = " + artifact.getVersion());
                 getLog().info("  >> Adding DIR_JARS_MISSION: " + artifact.toString());
-                filesystem.addArtifactMission(artifact, missionVersion);
+                missionJars.put(artifactFile.getName(), artifactFile);
             }
         }
+
+        File nmfRootDir = new File(outputDir, Deployment.DIR_NMF);
+        addBaselinePackages(nmfRootDir, nmfJars, missionJars);
 
         // Generate the bootloader script and its domain (baseline files,
         // config, checksum manifests). Must run after the jars are in place,
         // because the checksum manifests cover the final directory contents.
         getLog().info("  >> Generating the bootloader: script, baselines, checksums");
         try {
-            File nmfRootDir = new File(outputDir, Deployment.DIR_NMF);
             BootloaderGenerator bootloader = new BootloaderGenerator(nmfRootDir);
             bootloader.generate(nmfVersion, missionVersion, supervisorMainClass, appsIsolation,
                     requirePackageChecksum, AccessControlMode.parse(accessControl).configName(),
@@ -298,5 +362,62 @@ public class GenerateFilesystemMojo extends AbstractMojo {
                 filesystem.addFileOrDirectory(file);
             }
         }
+    }
+
+    /** Puts the NMF and the software of the mission in the filesystem, each from its package. */
+    private void addBaselinePackages(File nmfRootDir, SortedMap<String, File> nmfJars,
+            SortedMap<String, File> missionJars) throws MojoExecutionException {
+        if (nmfJars.isEmpty() || missionJars.isEmpty()) {
+            throw new MojoExecutionException("The project must have the Supervisor of the mission as a dependency: "
+                    + nmfJars.size() + " JARs of the NMF and " + missionJars.size() + " JARs of the mission were found");
+        }
+        File buildDir = new File(project.getBuild().getDirectory());
+        Instant timestamp = NMFPackageBuilder.parseOutputTimestamp(outputTimestamp);
+        BaselinePackagesGenerator generator = new BaselinePackagesGenerator(nmfRootDir);
+        try {
+            File nmfPackage = findOfficialPackage(nmfJars);
+            if (nmfPackage == null) {
+                nmfPackage = BaselinePackagesGenerator.createPackage(
+                        new MetadataNMF(PACKAGE_NAME_NMF, nmfVersion), nmfJars, timestamp, buildDir);
+            }
+            getLog().info("  >> Adding and installing the package with the NMF: " + nmfPackage);
+            generator.add(nmfPackage);
+
+            File missionPackage = BaselinePackagesGenerator.createPackage(
+                    new MetadataMission(missionPackageName, missionVersion), missionJars, timestamp, buildDir);
+            getLog().info("  >> Adding and installing the package with the mission: " + missionPackage);
+            generator.add(missionPackage);
+        } catch (IOException ex) {
+            throw new MojoExecutionException("The software baseline could not be packaged and installed: "
+                    + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Finds the official package with the NMF in the Maven repositories. Without
+     * it, or if the project has other JARs, for example because it overrides the
+     * version of a library, the caller has to make the package itself.
+     */
+    private File findOfficialPackage(SortedMap<String, File> nmfJars) throws IOException {
+        DefaultArtifact coordinates = new DefaultArtifact(GROUP_ID_CORE, ARTIFACT_ID_CORE_PACKAGE,
+                Const.NMF_PACKAGE_SUFFIX, nmfVersion);
+        String reason;
+        try {
+            File official = repositorySystem.resolveArtifact(session.getRepositorySession(),
+                    new ArtifactRequest(coordinates, project.getRemoteProjectRepositories(), null))
+                    .getArtifact().getFile();
+            SortedSet<String> different = BaselinePackagesGenerator.compareJars(official, nmfJars);
+            if (different.isEmpty()) {
+                return official;
+            }
+            reason = "the project does not have the same JARs as the official package " + coordinates + ": " + different;
+        } catch (ArtifactResolutionException ex) {
+            getLog().debug(ex);
+            reason = "the official package was not found: " + coordinates;
+        }
+        getLog().warn("The package with the NMF is made from the JARs of this project, because " + reason
+                + ". A delta for this spacecraft has to be made from this package, which is also in the packages"
+                + " folder of the filesystem, and not from the official one.");
+        return null;
     }
 }

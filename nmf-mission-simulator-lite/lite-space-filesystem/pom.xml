@@ -95,6 +95,7 @@
                             </goals>
                             <configuration>
                                 <supervisorMainClass>esa.mo.nmf.mission.lite.LiteSupervisorImpl</supervisorMainClass>
+                                <missionPackageName>simulator-lite</missionPackageName>
                                 <mission>
                                     <missionName>simulator-lite</missionName>
                                     <spacecraftName>simulator-lite</spacecraftName>

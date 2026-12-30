@@ -22,6 +22,7 @@ package esa.mo.nmf.nmfpackage;
 
 import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.environment.Deployment;
+import esa.mo.nmf.nmfpackage.metadata.Metadata;
 import esa.mo.nmf.nmfpackage.metadata.MetadataNMF;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import java.io.File;
@@ -38,7 +39,10 @@ import org.apache.maven.project.MavenProjectHelper;
 
 /**
  * Generates an NMF core software-baseline package (type {@code nmf}) from an
- * already-generated {@code jars-nmf/<version>/} directory.
+ * already-generated {@code jars-nmf/<version>/} directory. When the package of
+ * a generated filesystem was made or found already by the
+ * {@code generate-filesystem} goal, it is the very file that the filesystem has
+ * in its packages folder.
  *
  * <p>
  * The package places the framework JARs under {@code jars-nmf/<version>/} so
@@ -110,6 +114,15 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
                     + "<configuration> tag!\n");
         }
 
+        if (jarsNmfDirectory == null) {
+            File inFilesystem = FilesystemPackages.find(project, Metadata.TYPE_UPDATE_NMF, nmfVersion);
+            String expected = name + "-" + nmfVersion + "." + Const.NMF_PACKAGE_SUFFIX;
+            if (inFilesystem != null && expected.equals(inFilesystem.getName())) {
+                attach(FilesystemPackages.copyToBuildDirectory(project, inFilesystem));
+                return;
+            }
+        }
+
         File jarsNmfDir = (jarsNmfDirectory != null) ? jarsNmfDirectory
                 : new File(project.getBuild().getDirectory(), "space-filesystem"
                         + File.separator + Deployment.DIR_NMF
@@ -152,8 +165,12 @@ public class GenerateNMFCorePackageMojo extends AbstractMojo {
         File packageFile = builder.createPackage(targetFolder);
 
         if (packageFile != null && packageFile.exists()) {
-            projectHelper.attachArtifact(project, Const.NMF_PACKAGE_SUFFIX, packageFile);
-            getLog().info("Attached artifact: " + packageFile.getName());
+            attach(packageFile);
         }
+    }
+
+    private void attach(File packageFile) {
+        projectHelper.attachArtifact(project, Const.NMF_PACKAGE_SUFFIX, packageFile);
+        getLog().info("Attached artifact: " + packageFile.getName());
     }
 }
