@@ -29,6 +29,8 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Generates the SHA256SUMS checksum manifest of a directory, in the format
@@ -80,6 +82,26 @@ public class ChecksumGenerator {
 
         File checksumsFile = new File(directory, CHECKSUMS_FILENAME);
         Files.write(checksumsFile.toPath(), content.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Reads the {@code SHA256SUMS} manifest of a directory. The files are not
+     * checked: see {@link #verifyChecksums}.
+     *
+     * @param directory The directory holding the {@code SHA256SUMS} manifest.
+     * @return The checksum of each listed file, by file name.
+     * @throws IOException if the manifest cannot be read.
+     */
+    public static Map<String, String> readChecksumsFile(File directory) throws IOException {
+        Map<String, String> checksums = new TreeMap<>();
+        for (String line : Files.readAllLines(new File(directory, CHECKSUMS_FILENAME).toPath(),
+                StandardCharsets.UTF_8)) {
+            int separator = line.indexOf("  ");
+            if (separator > 0) {
+                checksums.put(line.substring(separator + 2), line.substring(0, separator));
+            }
+        }
+        return checksums;
     }
 
     /**

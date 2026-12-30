@@ -225,7 +225,9 @@ public class NMFPackageManager {
      *
      * @param packageMetadata The metadata
      * @param keepUserData A flag that sets if the user data is kept
-     * @throws IOException if there was a problem during the uninstallation
+     * @throws IOException if there was a problem during the uninstallation, or
+     * if it is a version of a baseline component (nmf, mission, java) that is in
+     * use
      */
     public void uninstall(final Metadata packageMetadata,
             final boolean keepUserData) throws IOException {
@@ -235,6 +237,7 @@ public class NMFPackageManager {
 
         // The factory baseline is immutable in flight (NMF.BOOT.BMM.03)
         rejectIfTargetsFactory(packageMetadata);
+        refuseIfInUse(packageMetadata);
 
         // A package only removes files from its own area: refused here, before
         // the App is stopped or anything is deleted
@@ -248,7 +251,11 @@ public class NMFPackageManager {
         Logger.getLogger(NMFPackageManager.class.getName()).log(
                 Level.INFO, "Removing the files...");
 
-        removeFiles(packageMetadata);
+        if (packageMetadata.isBaselineComponent()) {
+            removeBaselineVersion(packageMetadata);
+        } else {
+            removeFiles(packageMetadata);
+        }
 
         if (packageMetadata.isApp()) {
             // This directory should be passed in the method signature:
@@ -273,7 +280,10 @@ public class NMFPackageManager {
         File receiptsFolder = Deployment.getInstallationsTrackerDir();
         File receiptFile = new File(receiptsFolder, packageName + RECEIPT_ENDING);
 
-        if (!receiptFile.delete()) {
+        if (packageMetadata.isBaselineComponent() && !isReceiptOf(receiptFile, packageMetadata)) {
+            Logger.getLogger(NMFPackageManager.class.getName()).log(Level.FINE,
+                    "There is no receipt of this version to delete: " + receiptFile);
+        } else if (!receiptFile.delete()) {
             Logger.getLogger(NMFPackageManager.class.getName()).log(Level.WARNING,
                     "The receipt file could not be deleted from: " + receiptsFolder);
         }
@@ -446,8 +456,13 @@ public class NMFPackageManager {
     }
 
     /**
-     * Checks if a certain NMF package is installed. Based on the name, goes to
-     * the receipts folder and checks.
+     * Checks if a certain NMF package is installed.
+     *
+     * <p>
+     * A baseline component (nmf, mission, java) is installed if its files are on
+     * board, since several versions of it can be installed next to each other. Any
+     * other package is installed if there is a receipt of it, which is found by
+     * the name of the package.
      *
      * @param packageLocation The package location.
      * @return If it is installed or not.
@@ -465,6 +480,10 @@ public class NMFPackageManager {
             Logger.getLogger(NMFPackageManager.class.getName()).log(Level.SEVERE,
                     "There was a problem while reading the NMF Package!", ex);
             return false;
+        }
+
+        if (metadata.isBaselineComponent()) {
+            return isBaselineInstalled(metadata);
         }
 
         File temp = Deployment.getInstallationsTrackerDir();
@@ -526,9 +545,10 @@ public class NMFPackageManager {
      * (release) version is immutable: once its name and version are installed,
      * re-installing the same version is rejected. A {@code -SNAPSHOT} version
      * is not final and may always be overridden. For a baseline component (nmf,
-     * mission, java) "installed" means its versioned directory (e.g.
-     * {@code jars-nmf/<v>}) already exists on disk; for other packages it means
-     * an installation receipt with the same name and version exists.
+     * mission, java) "installed" means that its versioned directory (e.g.
+     * {@code jars-nmf/<v>}) has an installed version, whatever its files are; for
+     * other packages it means an installation receipt with the same name and
+     * version exists.
      *
      * @param packageLocation The package location.
      * @return {@code true} if installing the package would replace an installed one.
@@ -560,12 +580,11 @@ public class NMFPackageManager {
             return false;
         }
 
-        // A baseline component is installed if its versioned directory exists.
         if (metadata.isBaselineComponent()) {
             try {
                 File root = Deployment.getNMFRootDir();
                 for (String dir : touchedBaselineDirs(metadata)) {
-                    if (new File(root, dir).isDirectory()) {
+                    if (hasInstalledVersion(new File(root, dir))) {
                         return true;
                     }
                 }
@@ -638,13 +657,15 @@ public class NMFPackageManager {
      * @param version The version string.
      * @return {@code true} if the version ends with {@code -SNAPSHOT}.
      */
-    private static boolean isSnapshotVersion(final String version) {
+    static boolean isSnapshotVersion(final String version) {
         return version != null && version.endsWith("-SNAPSHOT");
     }
 
     /**
      * Returns the currently installed version of a package, read from its
-     * installation receipt.
+     * installation receipt. Several versions of a baseline component (nmf,
+     * mission, java) can be installed: if the version of the package file is one
+     * of them, then it is returned.
      *
      * @param packageLocation The location of the package file.
      * @return The installed version, or null if the package is not installed
@@ -661,6 +682,10 @@ public class NMFPackageManager {
             Logger.getLogger(NMFPackageManager.class.getName()).log(Level.SEVERE,
                     "There was a problem while reading the NMF Package!", ex);
             return null;
+        }
+
+        if (metadata.isBaselineComponent() && isBaselineInstalled(metadata)) {
+            return metadata.getPackageVersion();
         }
 
         File temp = Deployment.getInstallationsTrackerDir();
@@ -839,6 +864,120 @@ public class NMFPackageManager {
     }
 
     /**
+     * Returns whether a version directory, such as {@code jars-nmf/<v>}, has an
+     * installed version. An installation writes the checksums of the files after
+     * the files, so a directory without them has a part of a version at most, for
+     * example because the power was lost, and can be installed again.
+     *
+     * @param versionDir The version directory.
+     * @return true if it has files and their checksums.
+     */
+    private static boolean hasInstalledVersion(File versionDir) {
+        String[] names = versionDir.list();
+        return names != null && names.length > 1
+                && new File(versionDir, ChecksumGenerator.CHECKSUMS_FILENAME).isFile();
+    }
+
+    /**
+     * Returns whether a baseline component (nmf, mission, java) is installed: the
+     * checksums of its version directory have to list its files, with the same
+     * content. They cover the files directly in the directory, which are all the
+     * files of an NMF or mission version, but not all of a Java runtime.
+     *
+     * <p>
+     * A version that lost a file or has a damaged one is still installed, so that
+     * it can be uninstalled and installed again.
+     */
+    private static boolean isBaselineInstalled(Metadata metadata) {
+        try {
+            File root = Deployment.getNMFRootDir().getCanonicalFile();
+            Map<File, Map<String, String>> checksums = new HashMap<>();
+            for (String dir : touchedBaselineDirs(metadata)) {
+                File versionDir = new File(root, dir);
+                if (!hasInstalledVersion(versionDir)) {
+                    return false;
+                }
+                checksums.put(versionDir, ChecksumGenerator.readChecksumsFile(versionDir));
+            }
+
+            for (NMFPackageFile entry : metadata.getFiles()) {
+                File file = HelperNMFPackage.resolveInside(root.toPath(), entry.getPath()).toFile();
+                Map<String, String> listed = checksums.get(file.getParentFile());
+                if (listed == null) {
+                    continue; // In a folder of a Java runtime
+                }
+                String installed = listed.get(file.getName());
+                // A package from before metadata version 6 has no SHA-256
+                if (installed == null
+                        || (entry.getSHA256() != null && !entry.getSHA256().equalsIgnoreCase(installed))) {
+                    return false;
+                }
+            }
+            return !checksums.isEmpty();
+        } catch (IOException ex) {
+            Logger.getLogger(NMFPackageManager.class.getName()).log(Level.SEVERE,
+                    "The installed version could not be read!", ex);
+            return false;
+        }
+    }
+
+    /**
+     * Returns whether a receipt is the one of the version of a package. A damaged
+     * receipt is of no use for any version, and counts as well.
+     */
+    private static boolean isReceiptOf(File receiptFile, Metadata metadata) {
+        if (!receiptFile.isFile()) {
+            return false;
+        }
+        try {
+            String version = Metadata.load(receiptFile).getPackageVersion();
+            return version == null || version.equals(metadata.getPackageVersion());
+        } catch (IOException ex) {
+            Logger.getLogger(NMFPackageManager.class.getName()).log(Level.WARNING,
+                    "The receipt could not be read: " + receiptFile, ex);
+            return true;
+        }
+    }
+
+    /**
+     * Removes the files of a version of a baseline component (nmf, mission,
+     * java), and its directory if nothing else is in it.
+     */
+    private static void removeBaselineVersion(Metadata metadata) throws IOException {
+        File root = Deployment.getNMFRootDir();
+        Set<String> dirs = touchedBaselineDirs(metadata);
+
+        // First the checksums: without them, a version of which only a part is
+        // left is neither started nor taken for an installed one
+        for (String dir : dirs) {
+            File checksums = new File(new File(root, dir), ChecksumGenerator.CHECKSUMS_FILENAME);
+            if (checksums.exists()) {
+                removeFile(checksums);
+            }
+        }
+
+        removeFiles(metadata);
+
+        for (String dir : dirs) {
+            removeEmptyFolders(new File(root, dir));
+        }
+    }
+
+    /** Removes a folder and the folders in it, as far as they have no files. */
+    private static void removeEmptyFolders(File folder) throws IOException {
+        File[] children = folder.listFiles();
+        if (children == null || Files.isSymbolicLink(folder.toPath())) {
+            return;
+        }
+        for (File child : children) {
+            removeEmptyFolders(child);
+        }
+        if (folder.list().length == 0) {
+            removeFile(folder);
+        }
+    }
+
+    /**
      * Rejects an operation that would modify a component of the factory
      * baseline (NMF.BOOT.BMM.03). No-op for deployments without a factory
      * baseline file (e.g. IDE or test runs outside an NMF filesystem).
@@ -847,29 +986,91 @@ public class NMFPackageManager {
      * @throws IOException if the operation targets a factory baseline component.
      */
     private static void rejectIfTargetsFactory(Metadata metadata) throws IOException {
-        File factoryFile = new File(Deployment.getBootloaderDir(), Deployment.FILE_BASELINE_FACTORY);
-
-        if (!factoryFile.isFile()) {
-            return; // No factory baseline to protect
+        Set<String> used = findDirsUsedBy(Deployment.ROLE_FACTORY, metadata);
+        if (!used.isEmpty()) {
+            throw new IOException("The factory baseline is immutable in flight! "
+                    + "The operation targets a factory baseline component: " + String.join(", ", used));
         }
+    }
 
-        SoftwareBaseline factory = SoftwareBaseline.load(factoryFile);
-        Set<String> factoryDirs = new LinkedHashSet<>();
-        addBaselineDir(factoryDirs, Deployment.DIR_JARS_NMF, factory.getNmfVersion());
-        addBaselineDir(factoryDirs, Deployment.DIR_JARS_MISSION, factory.getMissionVersion());
-        if (factory.getJava() != null) {
-            String javaDir = baselineDirOf(factory.getJava().replace('\\', '/'));
-            if (javaDir != null) {
-                factoryDirs.add(javaDir);
-            }
+    /**
+     * Refuses to remove a version of a baseline component (nmf, mission, java)
+     * that is in use: by the primary baseline, which the bootloader starts, by the
+     * secondary one, which it falls back to, or by the Supervisor that runs. No-op
+     * for App and dependency packages.
+     *
+     * @param metadata The metadata of the package.
+     * @throws IOException if the version is in use.
+     */
+    private static void refuseIfInUse(Metadata metadata) throws IOException {
+        if (!metadata.isBaselineComponent()) {
+            return;
         }
-
+        Set<String> primary = findDirsUsedBy(Deployment.ROLE_PRIMARY, metadata);
+        if (!primary.isEmpty()) {
+            throw new IOException("The primary baseline uses this version: " + String.join(", ", primary)
+                    + ". Set another primary baseline first.");
+        }
+        Set<String> secondary = findDirsUsedBy(Deployment.ROLE_SECONDARY, metadata);
+        if (!secondary.isEmpty()) {
+            throw new IOException("The secondary baseline uses this version: " + String.join(", ", secondary)
+                    + ". The bootloader falls back to it until it has confirmed another baseline.");
+        }
         for (String dir : touchedBaselineDirs(metadata)) {
-            if (factoryDirs.contains(dir)) {
-                throw new IOException("The factory baseline is immutable in flight! "
-                        + "The operation targets a factory baseline component: " + dir);
+            if (isRunningFrom(new File(Deployment.getNMFRootDir(), dir))) {
+                throw new IOException("The Supervisor runs this version: " + dir
+                        + ". Start another primary baseline first.");
             }
         }
+    }
+
+    /**
+     * Returns the directories of a package that a software baseline uses. Empty
+     * if there is no file of this baseline.
+     */
+    private static Set<String> findDirsUsedBy(String role, Metadata metadata) throws IOException {
+        File file = Deployment.getBaselineFile(role);
+        if (!file.isFile()) {
+            return Set.of();
+        }
+        Set<String> dirs = touchedBaselineDirs(metadata);
+        dirs.retainAll(baselineDirsOf(SoftwareBaseline.load(file)));
+        return dirs;
+    }
+
+    /**
+     * The directories (relative to the NMF root) of the versions that a software
+     * baseline names. The Java of the system has none.
+     */
+    private static Set<String> baselineDirsOf(SoftwareBaseline baseline) throws IOException {
+        Set<String> dirs = new HashSet<>();
+        addBaselineDir(dirs, Deployment.DIR_JARS_NMF, baseline.getNmfVersion());
+        addBaselineDir(dirs, Deployment.DIR_JARS_MISSION, baseline.getMissionVersion());
+        if (baseline.getJava() != null) {
+            // Either relative to the NMF root, or an absolute path
+            Path root = Deployment.getNMFRootDir().getCanonicalFile().toPath();
+            Path java = root.resolve(baseline.getJava().replace('\\', '/')).normalize();
+            String dir = java.startsWith(root)
+                    ? baselineDirOf(root.relativize(java).toString().replace(File.separatorChar, '/')) : null;
+            if (dir != null) {
+                dirs.add(dir);
+            }
+        }
+        return dirs;
+    }
+
+    /** Returns whether the Java that runs, or a part of its classpath, is in a directory. */
+    private static boolean isRunningFrom(File dir) throws IOException {
+        List<String> used = new ArrayList<>(List.of(
+                System.getProperty("java.class.path", "").split(File.pathSeparator)));
+        used.add(System.getProperty("java.home", ""));
+        Path canonical = dir.getCanonicalFile().toPath();
+        for (String path : used) {
+            if (!path.isEmpty() && new File(path).getCanonicalFile().toPath().startsWith(canonical)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void addBaselineDir(Set<String> dirs, String top, String version) {
