@@ -101,6 +101,12 @@
                 <artifactId>api-nmf-platform</artifactId>
                 <version>${esa.nmf.version}</version>
             </dependency>
+            <!-- NMF Package Delta: the delta of NMF Packages, and their compression -->
+            <dependency>
+                <groupId>int.esa.nmf.core</groupId>
+                <artifactId>nmf-package-delta</artifactId>
+                <version>${esa.nmf.version}</version>
+            </dependency>
             <!-- NMF Core: the composites and the service implementations -->
             <dependency>
                 <groupId>int.esa.nmf.core</groupId>
