@@ -236,6 +236,18 @@ public class Metadata {
     }
 
     /**
+     * Returns this metadata as a {@link MetadataDelta} if the package is a delta.
+     *
+     * @return the delta metadata, or {@code null} if this package is not one
+     */
+    public MetadataDelta castToDelta() {
+        if (!isDelta()) {
+            return null;
+        }
+        return new MetadataDelta(this.properties);
+    }
+
+    /**
      * Returns the list of files declared in the package, parsing them from the properties on
      * first access.
      *
@@ -510,6 +522,16 @@ public class Metadata {
      */
     public boolean isDependency() {
         return TYPE_DEPENDENCY.equals(this.getPackageType());
+    }
+
+    /**
+     * Whether this package is a delta, which another package is generated from.
+     * A delta is never installed itself.
+     *
+     * @return {@code true} if the package type is {@code delta}
+     */
+    public boolean isDelta() {
+        return TYPE_DELTA.equals(this.getPackageType());
     }
 
     /**

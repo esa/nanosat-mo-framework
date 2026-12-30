@@ -117,6 +117,17 @@ public class NMFPackage implements AutoCloseable {
     }
 
     /**
+     * Opens a file of the package.
+     *
+     * @param entry The zip entry of the file.
+     * @return The content of the file.
+     * @throws IOException If the file cannot be read.
+     */
+    InputStream open(ZipEntry entry) throws IOException {
+        return zipFile.getInputStream(entry);
+    }
+
+    /**
      * Verifies the package integrity: each file listed in the metadata must be
      * in the package and match its SHA-256 (its CRC-32, in a package written
      * before metadata version 6).

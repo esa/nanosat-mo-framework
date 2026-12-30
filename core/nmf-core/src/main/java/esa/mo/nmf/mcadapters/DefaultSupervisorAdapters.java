@@ -57,6 +57,7 @@ public final class DefaultSupervisorAdapters {
         adapters.add(new ClockMCAdapter());
         adapters.add(new MemoryMCAdapter());
         adapters.add(new BootloaderMCAdapter(provider));
+        adapters.add(new PackageMCAdapter(provider));
         return adapters;
     }
 }

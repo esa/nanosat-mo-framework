@@ -22,6 +22,7 @@ package esa.mo.nmf.nmfpackage;
 
 import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.environment.Deployment;
+import esa.mo.nmf.nmfpackage.delta.NMFZipOutputStream;
 import esa.mo.nmf.nmfpackage.metadata.Metadata;
 import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import esa.mo.nmf.nmfpackage.utils.HelperNMFPackage;
@@ -42,6 +43,7 @@ import java.util.Comparator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.ccsds.moims.mo.mal.structures.Time;
@@ -57,6 +59,8 @@ public class NMFPackageBuilder {
 
     /** Suffix of a JAR file, which is stored in a package without compressing it again. */
     private static final String JAR_SUFFIX = ".jar";
+    /** The folder of a delta package that its files are in. */
+    static final String DIR_DELTA = "delta";
     private final ArrayList<String> inputFiles = new ArrayList<>();
     private final ArrayList<String> locations = new ArrayList<>();
     private final Metadata metadata;
@@ -92,6 +96,10 @@ public class NMFPackageBuilder {
             // reads a version for each and builds the classpath from both, so
             // one can move without the other.
             path = Deployment.DIR_JARS_MISSION + File.separator + metadata.getPackageVersion();
+        }
+        if (metadata.isDelta()) {
+            // Never installed, so this is only where its files are in the package
+            path = DIR_DELTA;
         }
 
         this.rootPath = path + File.separator;
@@ -258,7 +266,7 @@ public class NMFPackageBuilder {
                 + metadata.getPackageVersion() + "." + Const.NMF_PACKAGE_SUFFIX;
         String destinationPath = (destinationFolder == null) ? name
                 : destinationFolder + File.separator + name;
-        zipFiles(destinationPath, files, newLocations, time);
+        zipFiles(destinationPath, files, newLocations, time, metadata.isDelta());
 
         // Delete temporary files:
         metadataFile.delete();
@@ -267,12 +275,17 @@ public class NMFPackageBuilder {
     }
 
     private static void zipFiles(String outputPath, ArrayList<String> from,
-            ArrayList<String> newLocations, Instant time) {
+            ArrayList<String> newLocations, Instant time, boolean isDelta) {
         // The time of a file is kept as a date and time without a time zone,
         // taken in UTC, so that it does not depend on the time zone of the build
         LocalDateTime fileTime = LocalDateTime.ofInstant(time, ZoneOffset.UTC);
-        try (ZipOutputStream out = new ZipOutputStream(
+        // Compressed with the implementation of the NMF, which gives the same
+        // bytes on every machine, so that the board can generate the package
+        try (ZipOutputStream out = new NMFZipOutputStream(
                 new BufferedOutputStream(new FileOutputStream(outputPath)))) {
+            if (isDelta) {
+                out.setLevel(Deflater.BEST_COMPRESSION); // It is there to be small
+            }
             byte[] data = new byte[BUFFER];
 
             for (int i = 0; i < from.size(); i++) {

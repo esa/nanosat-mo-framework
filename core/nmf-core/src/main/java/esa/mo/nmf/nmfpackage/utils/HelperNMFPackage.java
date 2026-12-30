@@ -274,7 +274,7 @@ public class HelperNMFPackage {
             return top + "/" + metadata.getPackageVersion();
         }
 
-        // A delta package, for example: delta updates are not designed yet
+        // A delta package, for example: the package that is generated from it is installed instead
         throw new IOException("Packages of type '" + metadata.getPackageType()
                 + "' cannot be installed, updated or removed: they have no area of their own.");
     }

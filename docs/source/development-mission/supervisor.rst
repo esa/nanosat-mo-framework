@@ -145,6 +145,17 @@ The Supervisor offers it only when the mission provides the executable ``drivers
 which does the work, so that no Supervisor offers an action it cannot perform.
 See :ref:`setting-the-clock` for what ``set-clock`` must do.
 
+The ``package.generate-from-delta(delta)`` action (beta) generates a new NMF Package from an old one that is on board, so that only the differences are uploaded.
+Its argument is the file name of the delta in the ``packages`` folder, and the new package is written to the same folder.
+If the new package is there already, the action fails, unless it has a ``-SNAPSHOT`` version, which is replaced.
+It does not install the package: that is done with the Package Management service, as for any other package.
+The action comes from the ``PackageMCAdapter``.
+The delta is generated on ground with the goal ``generate-delta-package`` of the ``nmf-package-maven-plugin``.
+Its option ``effort`` is ``normal`` by default.
+With ``high``, the delta is smaller, but the Supervisor needs several times longer and more memory to generate the package.
+If there is not enough memory, the action fails or takes far too long.
+The packages on board stay as they are.
+
 Bootloader baseline commanding
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

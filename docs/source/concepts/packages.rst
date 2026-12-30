@@ -20,7 +20,9 @@ Six package types are supported, distinguished by the ``info.type`` field in the
 - ``java`` — a Java runtime update.
 - ``mission`` — an update to the mission-specific NMF layer.
 - ``nmf`` — an update to the NMF Core itself.
-- ``delta`` — reserved for partial updates relative to an existing package. It cannot be installed yet.
+- ``delta`` — what changed between two versions of a package (beta).
+  The Supervisor generates the new package from it and from the old one, with the action ``package.generate-from-delta``.
+  The new package is then installed as any other package; the delta itself is never installed.
 
 Most users will only create ``app`` packages. The other types are used for system maintenance.
 
@@ -118,6 +120,9 @@ in its ``contents`` field: for a package of type ``app``, that name is the App n
 **Uninstall.** ``PackageManagement.uninstall`` removes the installed files and the package registration.
 ``update`` performs uninstall + install of another version of an App or a dependency in one step, newer, older or the same.
 The baseline types (``nmf``, ``mission`` and ``java``) cannot be updated: a new version is installed beside the current one.
+So several versions of them can be installed at the same time, and ``findPackage`` lists each one that is on board as installed.
+Any of them can be uninstalled, unless it is in use: the factory version, the versions of the primary and of the secondary baseline, and the version that runs.
+The request then fails with the ``Internal`` error, which says what uses the version.
 Before any file is removed, the Supervisor stops the App of each requested package and checks that no process still runs it,
 including one that the Apps Launcher did not start, such as a start script run by hand.
 If one does, the request fails with the ``App Running`` error, which names the packages whose App is still running,

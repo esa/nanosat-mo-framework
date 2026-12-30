@@ -63,6 +63,11 @@ under the License. -->
             <groupId>int.esa.nmf.core</groupId>
             <artifactId>api-nmf-platform</artifactId>
         </dependency>
+        <!-- NMF Package Delta -->
+        <dependency>
+            <groupId>int.esa.nmf.core</groupId>
+            <artifactId>nmf-package-delta</artifactId>
+        </dependency>
         <!-- MAL -->
         <dependency>
             <groupId>int.esa.ccsds.mo</groupId>
