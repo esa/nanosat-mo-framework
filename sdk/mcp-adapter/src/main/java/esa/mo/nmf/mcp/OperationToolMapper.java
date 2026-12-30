@@ -20,8 +20,6 @@
  */
 package esa.mo.nmf.mcp;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +37,6 @@ import org.ccsds.moims.mo.mal.MALPubSubOperation;
 import org.ccsds.moims.mo.mal.MALRequestOperation;
 import org.ccsds.moims.mo.mal.MALSendOperation;
 import org.ccsds.moims.mo.mal.MALSubmitOperation;
-import org.ccsds.moims.mo.mal.MOErrorException;
 import org.ccsds.moims.mo.mal.OperationField;
 import org.ccsds.moims.mo.mal.ServiceInfo;
 import org.ccsds.moims.mo.mal.consumer.MALConsumer;
@@ -61,8 +58,8 @@ import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
  * The SEND, SUBMIT, REQUEST, INVOKE and PROGRESS interaction patterns are
  * mapped; an INVOKE or PROGRESS call waits for its final response, so it reads
  * as one call. A PUB-SUB operation becomes a subscribe, a read and an
- * unsubscribe tool, through the {@link PubSubTools}. Operations using
- * unsupported argument types are skipped.
+ * unsubscribe tool, through the {@link PubSubTools}. An operation with an
+ * argument of an abstract type is skipped.
  */
 public final class OperationToolMapper {
 
@@ -108,7 +105,7 @@ public final class OperationToolMapper {
 
         String schema;
         try {
-            schema = buildInputSchema(fields);
+            schema = MoJsonConverter.schemaOf(fields).toString();
         } catch (MoJsonConverter.UnsupportedTypeException ex) {
             LOGGER.log(Level.INFO, "Skipping operation ''{0}'': {1}",
                     new Object[]{name, ex.getMessage()});
@@ -119,7 +116,11 @@ public final class OperationToolMapper {
                 args -> invoke(consumer, op, fields, args));
     }
 
-    private static UOctet inputStageFor(MALOperation op) {
+    /**
+     * Returns the stage of the message that starts an operation, or null if the
+     * interaction pattern of the operation is not known.
+     */
+    static UOctet inputStageFor(MALOperation op) {
         if (op instanceof MALRequestOperation) {
             return MALRequestOperation.REQUEST_STAGE;
         }
@@ -138,36 +139,16 @@ public final class OperationToolMapper {
         return null;
     }
 
-    private static String buildInputSchema(OperationField[] fields) {
-        JsonObject schema = new JsonObject();
-        schema.addProperty("type", "object");
-        JsonObject properties = new JsonObject();
-        JsonArray required = new JsonArray();
-        for (OperationField field : fields) {
-            JsonObject property = MoJsonConverter.schemaType(field.getTypeId());
-            if (field.getComment() != null && !field.getComment().isEmpty()) {
-                property.addProperty("description", field.getComment());
-            }
-            properties.add(field.getFieldName(), property);
-            if (!field.isNullable()) {
-                required.add(field.getFieldName());
-            }
-        }
-        schema.add("properties", properties);
-        schema.add("required", required);
-        return schema.toString();
-    }
-
     private static McpTool.Result invoke(MALConsumer consumer, MALOperation op,
             OperationField[] fields, Map<String, Object> args) {
-        Object[] body = new Object[fields.length];
-        for (int i = 0; i < fields.length; i++) {
-            OperationField field = fields[i];
-            body[i] = MoJsonConverter.toMalElement(field.getTypeId(),
-                    args.get(field.getFieldName()));
+        String name = op.getName().getValue();
+        Object[] body;
+        try {
+            body = MoJsonConverter.toBody(fields, args);
+        } catch (IllegalArgumentException ex) {
+            return new McpTool.Result("Error invoking '" + name + "': " + ex.getMessage(), true);
         }
 
-        String name = op.getName().getValue();
         try {
             if (op instanceof MALSubmitOperation) {
                 consumer.submit((MALSubmitOperation) op, body);
@@ -198,7 +179,12 @@ public final class OperationToolMapper {
                                 MALProgressOperation.PROGRESS_RESPONSE_STAGE, response), false);
             }
             return new McpTool.Result("Operation '" + name + "' uses an unsupported interaction pattern.", true);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MALInteractionException ex) {
+            // The provider refused the call, and its error says why
+            LOGGER.log(Level.WARNING, "The provider refused ''{0}'': {1}",
+                    new Object[]{name, ex.getStandardError()});
+            return new McpTool.Result("Error invoking '" + name + "': " + ex.getStandardError(), true);
+        } catch (MALException ex) {
             LOGGER.log(Level.WARNING, "Invocation of '" + name + "' failed", ex);
             return new McpTool.Result("Error invoking '" + name + "': " + ex.getMessage(), true);
         }
@@ -216,10 +202,9 @@ public final class OperationToolMapper {
         OperationField[] fields = op.getFieldsOnStage(stage);
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < fields.length; i++) {
-            OperationField field = fields[i];
-            Object element = body.getBodyElement(i,
-                    MoJsonConverter.emptyElement(field.getTypeId()));
-            text.append(field.getFieldName()).append(": ").append(element).append("\n");
+            // The MAL knows the type of the field, so no element is given to decode into
+            Object element = body.getBodyElement(i, null);
+            text.append(fields[i].getFieldName()).append(": ").append(element).append("\n");
         }
         return text.toString();
     }
@@ -235,7 +220,8 @@ public final class OperationToolMapper {
 
         private final CountDownLatch done = new CountDownLatch(1);
         private final AtomicReference<MALMessageBody> response = new AtomicReference<>();
-        private final AtomicReference<MOErrorException> error = new AtomicReference<>();
+        private final AtomicReference<MALInteractionException> refusal = new AtomicReference<>();
+        private final AtomicReference<MALException> failure = new AtomicReference<>();
         private final List<MALMessageBody> updates = new ArrayList<>();
 
         /**
@@ -251,8 +237,11 @@ public final class OperationToolMapper {
                 Thread.currentThread().interrupt();
                 throw new MALException("Interrupted while waiting for the response", ex);
             }
-            if (error.get() != null) {
-                throw new MALInteractionException(error.get());
+            if (refusal.get() != null) {
+                throw refusal.get();
+            }
+            if (failure.get() != null) {
+                throw failure.get();
             }
             return response.get();
         }
@@ -268,9 +257,9 @@ public final class OperationToolMapper {
 
         private void fail(MALErrorBody body) {
             try {
-                error.set(body.getError());
+                refusal.set(new MALInteractionException(body.getError()));
             } catch (MALException ex) {
-                error.set(null);
+                failure.set(ex);
             }
             done.countDown();
         }

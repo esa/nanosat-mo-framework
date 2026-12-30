@@ -223,7 +223,11 @@ public final class PubSubTools {
         Subscription subscription = new Subscription(new Identifier(id), null, null, filters);
         try {
             consumer.register(op, subscription, updates);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MALInteractionException ex) {
+            LOGGER.log(Level.WARNING, "The provider refused the subscription ''{0}'' to {1}: {2}",
+                    new Object[]{id, op.getName(), ex.getStandardError()});
+            return new McpTool.Result("Error subscribing to '" + op.getName() + "': " + ex.getStandardError(), true);
+        } catch (MALException ex) {
             LOGGER.log(Level.WARNING, "The subscription '" + id + "' to " + op.getName() + " failed", ex);
             return new McpTool.Result("Error subscribing to '" + op.getName() + "': " + ex.getMessage(), true);
         }
@@ -279,7 +283,11 @@ public final class PubSubTools {
         ids.add(new Identifier(id));
         try {
             consumer.deregister(op, ids);
-        } catch (MALInteractionException | MALException ex) {
+        } catch (MALInteractionException ex) {
+            LOGGER.log(Level.WARNING, "The provider refused the deregistration of ''{0}'' from {1}: {2}",
+                    new Object[]{id, op.getName(), ex.getStandardError()});
+            return new McpTool.Result("Error unsubscribing '" + id + "': " + ex.getStandardError(), true);
+        } catch (MALException ex) {
             LOGGER.log(Level.WARNING, "The deregistration of '" + id + "' from " + op.getName() + " failed", ex);
             return new McpTool.Result("Error unsubscribing '" + id + "': " + ex.getMessage(), true);
         }

@@ -269,8 +269,6 @@ PackageDetails (abstract)
 - The CTT and the CLI tool get the new operation, and can show the details of a package.
 - The MCP adapter gets the new operation without a change.
   It makes its tools from the operations of a service, and this one only takes a file name.
-- The MCP adapter only supports MAL attributes and lists of them so far.
-  It needs support for composites and enumerations, so that `findPackage`, `install` and `update` work with it.
 
 ### Official deltas
 

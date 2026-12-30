@@ -30,8 +30,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.ccsds.moims.mo.mal.MALException;
+import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.ServiceInfo;
 import org.ccsds.moims.mo.mal.consumer.MALConsumer;
+import org.ccsds.moims.mo.mal.structures.UInteger;
+import org.ccsds.moims.mo.mal.structures.UIntegerList;
+import org.ccsds.moims.mo.sm.PackageNotInstalledException;
 import org.ccsds.moims.mo.sm.appslauncher.AppsLauncherServiceInfo;
 import org.ccsds.moims.mo.sm.heartbeat.HeartbeatServiceInfo;
 import org.ccsds.moims.mo.sm.packagemanagement.PackageManagementServiceInfo;
@@ -99,8 +103,33 @@ public class OperationToolMapperTest {
     }
 
     @Test
+    public void aRefusedCallNamesTheErrorOfTheProvider() {
+        UIntegerList indexes = new UIntegerList();
+        indexes.add(new UInteger(0));
+        MALConsumer consumer = consumerFailingOnRequest(
+                new MALInteractionException(new PackageNotInstalledException(indexes)));
+        McpTool check = tool(new PackageManagementServiceInfo(), consumer, "PackageManagement_checkPackageIntegrity");
+
+        McpTool.Result result = check.getHandler().apply(Map.of("names", List.of("a.nmfpack")));
+
+        Assert.assertTrue("A refused call is an error", result.isError());
+        Assert.assertTrue(result.text(), result.text().contains("errorName=\"Package Not Installed\""));
+        Assert.assertTrue("The extra information is there too", result.text().contains("[0]"));
+    }
+
+    @Test
+    public void anArgumentThatIsNotValidIsReportedAsAnError() {
+        McpTool find = tool(new PackageManagementServiceInfo(), null, "PackageManagement_findPackage");
+
+        McpTool.Result result = find.getHandler().apply(Map.of("names", "*"));
+
+        Assert.assertTrue("The call is not sent", result.isError());
+        Assert.assertTrue(result.text(), result.text().contains("'names' must be an array"));
+    }
+
+    @Test
     public void aCallThatFailsIsReportedAsAnError() {
-        MALConsumer consumer = consumerFailingOnRequest();
+        MALConsumer consumer = consumerFailingOnRequest(new MALException("the provider is not reachable"));
         McpTool getTime = tool(new HeartbeatServiceInfo(), consumer, "Heartbeat_getTime");
 
         McpTool.Result result = getTime.getHandler().apply(new HashMap<>());
@@ -141,16 +170,17 @@ public class OperationToolMapperTest {
     }
 
     /**
-     * A MAL consumer whose {@code request} fails, and that does nothing for the
-     * other calls. It is enough to drive the error path of a tool call.
+     * A MAL consumer whose {@code request} fails with the given exception, and
+     * that does nothing for the other calls. It is enough to drive the error
+     * path of a tool call.
      */
-    private static MALConsumer consumerFailingOnRequest() {
+    private static MALConsumer consumerFailingOnRequest(Exception failure) {
         return (MALConsumer) Proxy.newProxyInstance(
                 MALConsumer.class.getClassLoader(),
                 new Class<?>[]{MALConsumer.class},
                 (proxy, method, args) -> {
                     if ("request".equals(method.getName())) {
-                        throw new MALException("the provider is not reachable");
+                        throw failure;
                     }
                     Class<?> returnType = method.getReturnType();
                     if (returnType == boolean.class) {

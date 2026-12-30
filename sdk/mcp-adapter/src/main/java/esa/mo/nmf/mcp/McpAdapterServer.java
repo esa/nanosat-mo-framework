@@ -22,6 +22,7 @@ package esa.mo.nmf.mcp;
 
 import esa.mo.com.impl.util.HelperCommon;
 import esa.mo.nmf.NMFConsumer;
+import esa.mo.nmf.NMFProvider;
 import esa.mo.nmf.accesscontrol.NMFAccessControl;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapperSupplier;
@@ -66,9 +67,23 @@ public final class McpAdapterServer {
 
     private static final Logger LOGGER = Logger.getLogger(McpAdapterServer.class.getName());
 
+    /** What a client has to know to use the tools and is not in the schema of each of them. */
+    private static final String INSTRUCTIONS = "Each tool is an operation of a service of an NMF provider, "
+            + "with the name <service>_<operation>. An argument or a field is NULL when it is left out. "
+            + "A time in an answer is the number of milliseconds since 1970, and can be given as an argument "
+            + "with this number in a string.";
+
     private McpAdapterServer() {
     }
 
+    /**
+     * Reads the services of a provider from the Directory, and serves them as
+     * tools over stdio until the process is ended.
+     *
+     * @param args the URI of the Directory service, then optionally the name of
+     * the provider, and {@code --credential-file} with the file of a credential
+     * @throws Exception if the provider could not be read
+     */
     public static void main(String[] args) throws Exception {
         String credentialFile = null;
         List<String> positionals = new ArrayList<>();
@@ -223,8 +238,10 @@ public final class McpAdapterServer {
             specs.add(toSpecification(jsonMapper, tool));
         }
 
+        String version = NMFProvider.getVersionNMF();
         McpServer.sync(transport)
-                .serverInfo("nmf-mcp-adapter", "0.1.0")
+                .serverInfo("nmf-mcp-adapter", (version != null) ? version : "unknown")
+                .instructions(INSTRUCTIONS)
                 .tools(specs)
                 .build();
 

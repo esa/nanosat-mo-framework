@@ -26,7 +26,10 @@ import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -35,10 +38,10 @@ import org.junit.Test;
 
 /**
  * Drives the MCP adapter against a live Supervisor: it reads the provider from
- * the Directory, turns every service the provider offers into tools, a
- * read-only tool call returns the provider's answer, and a subscription
- * receives what the provider publishes. The calls are read-only,
- * so the test leaves the shared filesystem as it found it.
+ * the Directory, turns every service the provider offers into tools, a tool
+ * call returns the provider's answer or its error, and a subscription receives
+ * what the provider publishes. No call installs or starts anything, so that the
+ * shared filesystem stays as the other tests expect it.
  */
 public class McpAdapterE2ETest {
 
@@ -94,6 +97,54 @@ public class McpAdapterE2ETest {
     }
 
     @Test
+    public void anEnumerationSelectsWhatIsReturned() {
+        McpTool findPackage = tool("PackageManagement_findPackage");
+
+        McpTool.Result result = findPackage.getHandler().apply(
+                Map.of("names", List.of("*"), "types", List.of("NMF")));
+
+        Assert.assertFalse("findPackage succeeds: " + result.text(), result.isError());
+        Assert.assertTrue("The NMF of the filesystem is found: " + result.text(),
+                result.text().contains("type=NMF"));
+        Assert.assertFalse("The packages of the Apps are not returned: " + result.text(),
+                result.text().contains("type=APP"));
+    }
+
+    @Test
+    public void anActionReceivesTheArgumentsWithTheirTypes() {
+        McpTool.Result found = tool("Action_listDefinition").getHandler().apply(
+                Map.of("actionNames", List.of("package.generate-from-delta")));
+        Matcher ids = Pattern.compile("\\[(\\d+)\\]").matcher(found.text());
+        Assert.assertTrue("The action is found: " + found.text(), ids.find());
+        int definitionId = Integer.parseInt(ids.group(1));
+
+        // The action takes the file name of a delta. There is no such file, so nothing is generated
+        String fileName = "does-not-exist.nmfpack";
+        McpTool.Result accepted = executeAction(definitionId, "STRING", fileName);
+        Assert.assertFalse("The action is accepted: " + accepted.text(), accepted.isError());
+
+        McpTool.Result executions = tool("Action_listExecutions").getHandler().apply(
+                Map.of("definitionIds", List.of(definitionId), "maxCount", 1));
+        Assert.assertTrue("The action received the file name: " + executions.text(),
+                executions.text().contains("(AttributeValue: value=" + fileName + ")"));
+
+        McpTool.Result refused = executeAction(definitionId, "UINTEGER", 1);
+        Assert.assertTrue("The type is not the one of the argument: " + refused.text(), refused.isError());
+        Assert.assertTrue(refused.text(), refused.text().contains("Invalid Argument"));
+    }
+
+    @Test
+    public void theErrorOfTheProviderIsReturned() {
+        McpTool install = tool("PackageManagement_install");
+
+        McpTool.Result result = install.getHandler().apply(
+                Map.of("packages", List.of(Map.of("name", "does-not-exist.nmfpack"))));
+
+        Assert.assertTrue("There is no such package: " + result.text(), result.isError());
+        Assert.assertTrue(result.text(), result.text().contains("errorName=\"Unknown\""));
+    }
+
+    @Test
     public void aSubscriptionReceivesTheUpdatesThatTheProviderPublishes() {
         McpTool subscribe = tool("Heartbeat_beat_subscribe");
         McpTool read = tool("Heartbeat_beat_read");
@@ -115,6 +166,12 @@ public class McpAdapterE2ETest {
             McpTool.Result ended = unsubscribe.getHandler().apply(id);
             Assert.assertFalse("The subscription ends: " + ended.text(), ended.isError());
         }
+    }
+
+    private static McpTool.Result executeAction(int definitionId, String type, Object value) {
+        return tool("Action_executeAction").getHandler().apply(Map.of("executionRequest", Map.of(
+                "definitionId", definitionId,
+                "argumentValues", List.of(Map.of("value", Map.of("type", type, "value", value))))));
     }
 
     private static McpTool tool(String name) {

@@ -20,202 +20,470 @@
  */
 package esa.mo.nmf.mcp;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import esa.mo.nmf.mcp.MoDataTypes.DataType;
+import esa.mo.nmf.mcp.MoDataTypes.Field;
+import esa.mo.nmf.mcp.MoDataTypes.TypeReference;
+import java.lang.reflect.Constructor;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.ccsds.moims.mo.mal.MALContextFactory;
+import org.ccsds.moims.mo.mal.OperationField;
 import org.ccsds.moims.mo.mal.TypeId;
 import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.structures.Attribute;
-import org.ccsds.moims.mo.mal.structures.BooleanList;
+import org.ccsds.moims.mo.mal.structures.Blob;
+import org.ccsds.moims.mo.mal.structures.Duration;
+import org.ccsds.moims.mo.mal.structures.Element;
 import org.ccsds.moims.mo.mal.structures.ElementList;
+import org.ccsds.moims.mo.mal.structures.Enumeration;
+import org.ccsds.moims.mo.mal.structures.FineTime;
 import org.ccsds.moims.mo.mal.structures.Identifier;
-import org.ccsds.moims.mo.mal.structures.IdentifierList;
-import org.ccsds.moims.mo.mal.structures.IntegerList;
-import org.ccsds.moims.mo.mal.structures.LongList;
-import org.ccsds.moims.mo.mal.structures.StringList;
+import org.ccsds.moims.mo.mal.structures.Time;
+import org.ccsds.moims.mo.mal.structures.UInteger;
+import org.ccsds.moims.mo.mal.structures.ULong;
+import org.ccsds.moims.mo.mal.structures.UOctet;
+import org.ccsds.moims.mo.mal.structures.UShort;
+import org.ccsds.moims.mo.mal.structures.URI;
 
 /**
- * Converts between JSON (as exchanged with MCP clients) and MAL data types,
- * driven by the {@link TypeId} taken from each operation field. Reuses the
- * existing {@link HelperAttributes} / {@link Attribute} machinery rather than
- * duplicating type tables.
- *
- * <p>
- * The v0 scope covers MAL attribute scalars and lists of them. Abstract,
- * Composite and Enumeration types are rejected so the caller can skip the tool.
+ * Converts the arguments of a tool from JSON, as an MCP client gives them, to
+ * the data types of the MAL, and describes them in the JSON Schema of the tool:
+ * <ul>
+ * <li>An attribute is a JSON string, number or boolean. A time is a string in
+ * the ISO 8601 format, or with the number that the answers show for it.</li>
+ * <li>An enumeration is the name of its value.</li>
+ * <li>A composite is an object with its fields. A field that may be NULL can be
+ * left out.</li>
+ * <li>A value that can be any attribute is an object with its {@code type}, as
+ * the {@code AttributeType} enumeration names it, and its {@code value}.</li>
+ * <li>A list is an array.</li>
+ * </ul>
+ * An abstract type is refused, so that the operation does not become a tool.
  */
 public final class MoJsonConverter {
+
+    private static final MoDataTypes TYPES = MoDataTypes.load();
+
+    /** The attribute types that can be given as JSON, by their name in the AttributeType enumeration. */
+    private static final Map<String, Integer> ATTRIBUTE_TYPES = attributeTypes();
+
+    private static final String PROPERTY_TYPE = "type";
+    private static final String PROPERTY_VALUE = "value";
+    private static final String PROPERTY_DESCRIPTION = "description";
+
+    private static final long NANOSECONDS_PER_SECOND = 1_000_000_000L;
 
     private MoJsonConverter() {
     }
 
     /**
-     * Thrown when a field type is not (yet) supported by the converter.
+     * Thrown when a type cannot be given as JSON.
      */
     public static final class UnsupportedTypeException extends RuntimeException {
 
+        /**
+         * Constructor.
+         *
+         * @param message The reason, naming the type.
+         */
         public UnsupportedTypeException(String message) {
             super(message);
         }
     }
 
     /**
-     * Builds the JSON Schema type fragment for a field, e.g. {@code {"type":"integer"}}
-     * or {@code {"type":"array","items":{"type":"string"}}}.
+     * Builds the JSON Schema of the arguments of an operation.
      *
-     * @param typeId The absolute type short form of the field. Must not be null.
-     * @return The JSON Schema fragment describing the field type.
-     * @throws UnsupportedTypeException If the type is not a MAL attribute or a
-     * list of MAL attributes.
+     * @param fields The fields of the message that starts the operation.
+     * @return The JSON Schema, of an object with a property per field.
+     * @throws UnsupportedTypeException If a type cannot be given as JSON.
      */
-    public static JsonObject schemaType(Long typeId) {
-        if (typeId == null) {
-            throw new UnsupportedTypeException("Abstract field type is not supported");
-        }
-        TypeId id = new TypeId(typeId);
-        if (id.isList()) {
-            int elementSfp = id.generateTypeIdPositive().getSFP();
-            JsonObject schema = new JsonObject();
-            schema.addProperty("type", "array");
-            schema.add("items", scalarSchema(elementSfp));
-            return schema;
-        }
-        return scalarSchema(id.getSFP());
+    public static JsonObject schemaOf(OperationField[] fields) {
+        return objectSchema(toFields(fields));
     }
 
-    private static JsonObject scalarSchema(int sfp) {
+    /**
+     * Converts the arguments of a tool call to the body of the message that
+     * starts the operation.
+     *
+     * @param fields The fields of the message.
+     * @param arguments The arguments by name, as parsed from the JSON.
+     * @return The body, with NULL for each argument that was not given.
+     * @throws IllegalArgumentException If an argument is missing, is not known,
+     * or does not have the right type. The message says which one, and why.
+     */
+    public static Object[] toBody(OperationField[] fields, Map<String, Object> arguments) {
+        Object[] body = toValues(toFields(fields), (arguments == null) ? Map.of() : arguments, "");
+        for (int i = 0; i < body.length; i++) {
+            body[i] = Attribute.javaType2Attribute(body[i]);
+        }
+        return body;
+    }
+
+    private static List<Field> toFields(OperationField[] fields) {
+        List<Field> converted = new ArrayList<>();
+        for (OperationField field : fields) {
+            TypeReference type = TYPES.referenceTo(field.getTypeId());
+            if (type == null) {
+                throw new UnsupportedTypeException("The type of " + field.getFieldName() + " is abstract or not known");
+            }
+            converted.add(new Field(field.getFieldName(), type, field.isNullable(), field.getComment()));
+        }
+        return converted;
+    }
+
+    // -------------------------------------------------------------------------
+    // JSON Schema
+    // -------------------------------------------------------------------------
+    private static JsonObject objectSchema(List<Field> fields) {
+        JsonObject properties = new JsonObject();
+        JsonArray required = new JsonArray();
+        for (Field field : fields) {
+            JsonObject schema = schemaOf(field.type());
+            if (field.comment() != null && !field.comment().isBlank()) {
+                String unit = (schema.has(PROPERTY_DESCRIPTION))
+                        ? " " + schema.get(PROPERTY_DESCRIPTION).getAsString() : "";
+                schema.addProperty(PROPERTY_DESCRIPTION, field.comment() + unit);
+            }
+            properties.add(field.name(), schema);
+            if (!field.isNullable()) {
+                required.add(field.name());
+            }
+        }
+        JsonObject object = schemaOfType("object");
+        object.add("properties", properties);
+        object.add("required", required);
+        object.addProperty("additionalProperties", false);
+        return object;
+    }
+
+    private static JsonObject schemaOf(TypeReference type) {
+        if (type.isAnyAttribute()) {
+            return anyAttributeSchema();
+        }
+        DataType dataType = TYPES.find(type);
+        if (dataType == null) {
+            throw new UnsupportedTypeException("The type " + type + " is abstract or not known");
+        }
+        if (type.isList()) {
+            JsonObject list = schemaOfType("array");
+            list.add("items", schemaOf(type.entry()));
+            return list;
+        }
+        switch (dataType.kind()) {
+            case ATTRIBUTE:
+                return attributeSchema(type.name());
+            case ENUMERATION:
+                return enumerationSchema(dataType.values().keySet());
+            default:
+                return objectSchema(dataType.fields());
+        }
+    }
+
+    private static JsonObject attributeSchema(String name) {
+        switch (name) {
+            case "Boolean":
+                return schemaOfType("boolean");
+            case "Float":
+            case "Double":
+                return schemaOfType("number");
+            case "Duration":
+                JsonObject duration = schemaOfType("number");
+                duration.addProperty(PROPERTY_DESCRIPTION, "In seconds.");
+                return duration;
+            case "Octet":
+            case "UOctet":
+            case "Short":
+            case "UShort":
+            case "Integer":
+            case "UInteger":
+            case "Long":
+            case "ULong":
+                return schemaOfType("integer");
+            case "Identifier":
+            case "String":
+            case "URI":
+                return schemaOfType("string");
+            case "Time":
+            case "FineTime":
+                JsonObject time = schemaOfType("string");
+                time.addProperty("format", "date-time");
+                return time;
+            case "Blob":
+                JsonObject blob = schemaOfType("string");
+                blob.addProperty("contentEncoding", "base64");
+                return blob;
+            default:
+                throw new UnsupportedTypeException("The attribute " + name + " cannot be given as JSON");
+        }
+    }
+
+    private static JsonObject enumerationSchema(Iterable<String> names) {
+        JsonArray values = new JsonArray();
+        for (String name : names) {
+            values.add(name);
+        }
+        JsonObject enumeration = schemaOfType("string");
+        enumeration.add("enum", values);
+        return enumeration;
+    }
+
+    private static JsonObject anyAttributeSchema() {
+        JsonObject type = enumerationSchema(ATTRIBUTE_TYPES.keySet());
+        type.addProperty(PROPERTY_DESCRIPTION,
+                "The type of the value, such as the rawType in the definition of the parameter or argument.");
+
+        JsonArray anyScalar = new JsonArray();
+        anyScalar.add("string");
+        anyScalar.add("number");
+        anyScalar.add("boolean");
+        JsonObject value = new JsonObject();
+        value.add("type", anyScalar);
+
+        JsonObject properties = new JsonObject();
+        properties.add(PROPERTY_TYPE, type);
+        properties.add(PROPERTY_VALUE, value);
+        JsonArray required = new JsonArray();
+        required.add(PROPERTY_TYPE);
+        required.add(PROPERTY_VALUE);
+        JsonObject object = schemaOfType("object");
+        object.add("properties", properties);
+        object.add("required", required);
+        object.addProperty("additionalProperties", false);
+        return object;
+    }
+
+    private static JsonObject schemaOfType(String type) {
         JsonObject schema = new JsonObject();
-        schema.addProperty("type", jsonScalarType(sfp));
+        schema.addProperty("type", type);
         return schema;
     }
 
-    private static String jsonScalarType(int sfp) {
-        switch (sfp) {
-            case Attribute._BOOLEAN_TYPE_SHORT_FORM:
-                return "boolean";
-            case Attribute._FLOAT_TYPE_SHORT_FORM:
-            case Attribute._DOUBLE_TYPE_SHORT_FORM:
-                return "number";
-            case Attribute._OCTET_TYPE_SHORT_FORM:
-            case Attribute._SHORT_TYPE_SHORT_FORM:
-            case Attribute._USHORT_TYPE_SHORT_FORM:
-            case Attribute._INTEGER_TYPE_SHORT_FORM:
-            case Attribute._UINTEGER_TYPE_SHORT_FORM:
-            case Attribute._LONG_TYPE_SHORT_FORM:
-            case Attribute._ULONG_TYPE_SHORT_FORM:
-                return "integer";
-            case Attribute._BLOB_TYPE_SHORT_FORM:
-            case Attribute._DURATION_TYPE_SHORT_FORM:
-            case Attribute._IDENTIFIER_TYPE_SHORT_FORM:
-            case Attribute._STRING_TYPE_SHORT_FORM:
-            case Attribute._TIME_TYPE_SHORT_FORM:
-            case Attribute._FINETIME_TYPE_SHORT_FORM:
-            case Attribute._URI_TYPE_SHORT_FORM:
-                return "string";
-            default:
-                throw new UnsupportedTypeException("Unsupported attribute short form: " + sfp);
-        }
-    }
-
+    // -------------------------------------------------------------------------
+    // Values
+    // -------------------------------------------------------------------------
     /**
-     * Converts a JSON argument value into the MAL element expected for the
-     * field, ready to be passed in a MAL message body.
-     *
-     * @param typeId The absolute type short form of the field. Must not be null.
-     * @param value The JSON value (scalar, or a list for array types).
-     * @return The MAL element (a MAL attribute, or a typed {@link ElementList}).
-     * @throws UnsupportedTypeException If the type is not supported.
+     * Converts the properties of a JSON object to the values of the fields, in
+     * the order of the fields. A property that is no field is refused: if it
+     * were ignored, a typing mistake in the name of an optional field, such as
+     * the checksum of a package, would not be noticed.
      */
-    public static Object toMalElement(Long typeId, Object value) {
-        if (typeId == null) {
-            throw new UnsupportedTypeException("Abstract field type is not supported");
+    private static Object[] toValues(List<Field> fields, Map<?, ?> properties, String path) {
+        List<String> names = new ArrayList<>();
+        for (Field field : fields) {
+            names.add(field.name());
         }
-        TypeId id = new TypeId(typeId);
-        if (id.isList()) {
-            int elementSfp = id.generateTypeIdPositive().getSFP();
-            return toMalList(elementSfp, (List<?>) value);
+        for (Object property : properties.keySet()) {
+            if (!names.contains(String.valueOf(property))) {
+                throw new IllegalArgumentException("'" + path + property + "' is not known. "
+                        + ((names.isEmpty()) ? "There are no fields." : "The fields are: " + String.join(", ", names)));
+            }
         }
-        return toMalScalar(id.getSFP(), value);
+        Object[] values = new Object[fields.size()];
+        for (int i = 0; i < values.length; i++) {
+            Field field = fields.get(i);
+            values[i] = toValue(field.type(), properties.get(field.name()), path + field.name());
+            if (values[i] == null && !field.isNullable()) {
+                throw new IllegalArgumentException("'" + path + field.name() + "' is missing");
+            }
+        }
+        return values;
     }
 
-    /**
-     * Builds an empty MAL element to be used as a decoding template when reading
-     * a response body. Supported for lists of MAL attributes (v0 scope).
-     *
-     * @param typeId The absolute type short form of the field. Must not be null.
-     * @return An empty MAL element template.
-     * @throws UnsupportedTypeException If the type is not supported.
-     */
-    public static Object emptyElement(Long typeId) {
-        if (typeId == null) {
-            throw new UnsupportedTypeException("Abstract field type is not supported");
-        }
-        TypeId id = new TypeId(typeId);
-        if (id.isList()) {
-            return toMalList(id.generateTypeIdPositive().getSFP(), null);
-        }
-        String name = HelperAttributes.typeShortForm2attributeName(id.getSFP());
-        return HelperAttributes.attributeName2object(name);
-    }
-
-    private static Object toMalScalar(int sfp, Object value) {
-        if (value == null) {
+    /** Converts a JSON value to the object that the generated classes use for the type. */
+    private static Object toValue(TypeReference type, Object json, String path) {
+        if (json == null) {
             return null;
         }
-        String name = HelperAttributes.typeShortForm2attributeName(sfp);
-        Object instance = HelperAttributes.attributeName2object(name);
-        return HelperAttributes.string2attribute(instance, String.valueOf(value));
+        if (type.isAnyAttribute()) {
+            return toAnyAttribute(json, path);
+        }
+        DataType dataType = TYPES.find(type);
+        if (type.isList()) {
+            return toList(type, dataType, json, path);
+        }
+        switch (dataType.kind()) {
+            case ATTRIBUTE:
+                return toAttribute(type.name(), json, path);
+            case ENUMERATION:
+                Integer value = dataType.values().get(String.valueOf(json));
+                if (value == null) {
+                    throw new IllegalArgumentException("'" + path + "' must be one of: "
+                            + String.join(", ", dataType.values().keySet()));
+                }
+                return ((Enumeration) newElement(dataType.typeId())).fromValue(value);
+            default:
+                return toComposite(dataType, json, path);
+        }
     }
 
-    private static ElementList<?> toMalList(int elementSfp, List<?> values) {
-        switch (elementSfp) {
-            case Attribute._LONG_TYPE_SHORT_FORM: {
-                LongList list = new LongList();
-                if (values != null) {
-                    for (Object v : values) {
-                        list.add(((Number) v).longValue());
-                    }
-                }
-                return list;
+    @SuppressWarnings("unchecked")
+    private static Object toList(TypeReference type, DataType entryType, Object json, String path) {
+        if (!(json instanceof List)) {
+            throw new IllegalArgumentException("'" + path + "' must be an array");
+        }
+        ElementList<Object> list = (ElementList<Object>) newElement(MoDataTypes.listOf(entryType));
+        for (Object entry : (List<?>) json) {
+            String entryPath = path + "[" + list.size() + "]";
+            if (entry == null) {
+                throw new IllegalArgumentException("'" + entryPath + "' must not be null");
             }
-            case Attribute._INTEGER_TYPE_SHORT_FORM: {
-                IntegerList list = new IntegerList();
-                if (values != null) {
-                    for (Object v : values) {
-                        list.add(((Number) v).intValue());
-                    }
+            list.add(toValue(type.entry(), entry, entryPath));
+        }
+        return list;
+    }
+
+    private static Object toComposite(DataType type, Object json, String path) {
+        Object[] values = toValues(type.fields(), objectAt(json, path), path + ".");
+        for (Constructor<?> constructor : newElement(type.typeId()).getClass().getConstructors()) {
+            // One constructor takes all fields, in the order of the XML
+            if (constructor.getParameterCount() == values.length) {
+                try {
+                    return constructor.newInstance(values);
+                } catch (ReflectiveOperationException ex) {
+                    throw new IllegalStateException("The type " + type.reference() + " could not be created", ex);
                 }
-                return list;
             }
-            case Attribute._BOOLEAN_TYPE_SHORT_FORM: {
-                BooleanList list = new BooleanList();
-                if (values != null) {
-                    for (Object v : values) {
-                        list.add((Boolean) v);
-                    }
-                }
-                return list;
+        }
+        throw new IllegalStateException("The class of " + type.reference() + " does not have the fields of its XML");
+    }
+
+    private static Object toAnyAttribute(Object json, String path) {
+        Map<?, ?> properties = objectAt(json, path);
+        Integer number = ATTRIBUTE_TYPES.get(String.valueOf(properties.get(PROPERTY_TYPE)));
+        if (number == null) {
+            throw new IllegalArgumentException("'" + path + "." + PROPERTY_TYPE + "' must be one of: "
+                    + String.join(", ", ATTRIBUTE_TYPES.keySet()));
+        }
+        Object value = properties.get(PROPERTY_VALUE);
+        if (value == null) {
+            throw new IllegalArgumentException("'" + path + "." + PROPERTY_VALUE + "' is missing");
+        }
+        return Attribute.javaType2Attribute(toAttribute(HelperAttributes.typeShortForm2attributeName(number),
+                value, path + "." + PROPERTY_VALUE));
+    }
+
+    /** Converts a JSON value to an attribute, as the Java type that the generated classes use for it. */
+    private static Object toAttribute(String name, Object json, String path) {
+        if (json instanceof Map || json instanceof List) {
+            throw new IllegalArgumentException("'" + path + "' must be a single value");
+        }
+        String text = String.valueOf(json);
+        try {
+            switch (name) {
+                case "Boolean":
+                    return toBoolean(text);
+                case "Float":
+                    return (float) toNumber(text, Float.MAX_VALUE);
+                case "Double":
+                    return toNumber(text, Double.MAX_VALUE);
+                case "Duration":
+                    return new Duration(toNumber(text, Double.MAX_VALUE));
+                case "Octet":
+                    return new BigDecimal(text).byteValueExact();
+                case "UOctet":
+                    return new UOctet(new BigDecimal(text).intValueExact());
+                case "Short":
+                    return new BigDecimal(text).shortValueExact();
+                case "UShort":
+                    return new UShort(new BigDecimal(text).intValueExact());
+                case "Integer":
+                    return new BigDecimal(text).intValueExact();
+                case "UInteger":
+                    return new UInteger(new BigDecimal(text).longValueExact());
+                case "Long":
+                    return new BigDecimal(text).longValueExact();
+                case "ULong":
+                    return new ULong(new BigDecimal(text).toBigIntegerExact());
+                case "Identifier":
+                    return new Identifier(text);
+                case "String":
+                    return text;
+                case "URI":
+                    return new URI(text);
+                case "Time":
+                    return toTime(text);
+                case "FineTime":
+                    return toFineTime(text);
+                case "Blob":
+                    return new Blob(Base64.getDecoder().decode(text));
+                default:
+                    throw new UnsupportedTypeException("The attribute " + name + " cannot be given as JSON");
             }
-            case Attribute._STRING_TYPE_SHORT_FORM: {
-                StringList list = new StringList();
-                if (values != null) {
-                    for (Object v : values) {
-                        list.add(String.valueOf(v));
-                    }
-                }
-                return list;
-            }
-            case Attribute._IDENTIFIER_TYPE_SHORT_FORM: {
-                IdentifierList list = new IdentifierList();
-                if (values != null) {
-                    for (Object v : values) {
-                        list.add(new Identifier(String.valueOf(v)));
-                    }
-                }
-                return list;
-            }
-            default:
-                throw new UnsupportedTypeException(
-                        "Unsupported list element short form: " + elementSfp);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("'" + path + "' must be a number: " + text, ex);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("'" + path + "' does not fit in the type " + name + ": " + text, ex);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("'" + path + "' must be a time such as 2026-12-31T12:00:00Z: "
+                    + text, ex);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("'" + path + "' is not valid: " + ex.getMessage(), ex);
+        }
+    }
+
+    private static Boolean toBoolean(String text) {
+        if (!"true".equals(text) && !"false".equals(text)) {
+            throw new IllegalArgumentException("it must be true or false");
+        }
+        return Boolean.valueOf(text);
+    }
+
+    /** Reads a number, and refuses one that is too large for its type, as it would become infinite. */
+    private static double toNumber(String text, double largest) {
+        double value = Double.parseDouble(text);
+        if (Math.abs(value) > largest) {
+            throw new ArithmeticException("The number is too large");
+        }
+        return value;
+    }
+
+    /** Reads a time as the schema describes it, or in milliseconds since 1970, as the answers have it. */
+    private static Time toTime(String text) {
+        return new Time((isWholeNumber(text)) ? Long.parseLong(text) : Instant.parse(text).toEpochMilli());
+    }
+
+    /** Reads a time as the schema describes it, or in nanoseconds since 1970, as the answers have it. */
+    private static FineTime toFineTime(String text) {
+        if (isWholeNumber(text)) {
+            return new FineTime(Long.parseLong(text));
+        }
+        Instant time = Instant.parse(text);
+        return new FineTime(Math.addExact(
+                Math.multiplyExact(time.getEpochSecond(), NANOSECONDS_PER_SECOND), time.getNano()));
+    }
+
+    private static Map<String, Integer> attributeTypes() {
+        DataType enumeration = TYPES.find(new TypeReference("MAL", "AttributeType", false));
+        Map<String, Integer> types = new LinkedHashMap<>(enumeration.values());
+        types.remove("OBJECTREF");
+        return types;
+    }
+
+    private static boolean isWholeNumber(String text) {
+        return text.matches("-?[0-9]+");
+    }
+
+    private static Map<?, ?> objectAt(Object json, String path) {
+        if (!(json instanceof Map)) {
+            throw new IllegalArgumentException("'" + path + "' must be an object");
+        }
+        return (Map<?, ?>) json;
+    }
+
+    private static Element newElement(TypeId typeId) {
+        try {
+            return MALContextFactory.getElementsRegistry().createElement(typeId.getTypeId());
+        } catch (Exception ex) {
+            throw new IllegalStateException("The type " + typeId + " is not registered", ex);
         }
     }
 }
