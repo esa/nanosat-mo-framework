@@ -20,12 +20,11 @@
  */
 package esa.mo.nmf.mcp;
 
+import esa.mo.nmf.mcp.MoDataTypes.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
@@ -55,11 +54,11 @@ import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
  * different services do not clash.
  *
  * <p>
- * The SEND, SUBMIT, REQUEST, INVOKE and PROGRESS interaction patterns are
- * mapped; an INVOKE or PROGRESS call waits for its final response, so it reads
- * as one call. A PUB-SUB operation becomes a subscribe, a read and an
- * unsubscribe tool, through the {@link PubSubTools}. An operation with an
- * argument of an abstract type is skipped.
+ * A SEND, SUBMIT, REQUEST, INVOKE or PROGRESS operation becomes one tool. An
+ * INVOKE or PROGRESS call waits for its final response, and returns the fields
+ * of every message that the provider sent, so it reads as one call. A PUB-SUB
+ * operation becomes a subscribe, a read and an unsubscribe tool, through the
+ * {@link PubSubTools}.
  */
 public final class OperationToolMapper {
 
@@ -69,78 +68,32 @@ public final class OperationToolMapper {
     }
 
     /**
-     * Builds the MCP tools for all supported operations of a service. The
-     * service name and its operations are both read from the service metadata.
+     * Builds the MCP tools for all operations of a service. The service name
+     * and its operations are both read from the service metadata.
      *
      * @param service The service metadata ({@code <Service>Info}).
      * @param consumer The MAL consumer used to dispatch the operations.
      * @return The list of generated tools.
      */
     public static List<McpTool> toolsFor(ServiceInfo service, MALConsumer consumer) {
-        String serviceName = service.getName().getValue();
         List<McpTool> tools = new ArrayList<>();
         for (MALOperation op : service.getOperations()) {
             if (op instanceof MALPubSubOperation) {
                 tools.addAll(PubSubTools.toolsFor(service, consumer, (MALPubSubOperation) op));
                 continue;
             }
-            McpTool tool = toToolOrNull(serviceName, consumer, op);
-            if (tool != null) {
-                tools.add(tool);
-            }
+            // The service name and the operation name, so that operations of the
+            // same name in different services do not clash as MCP tools
+            String name = service.getName().getValue() + "_" + op.getName().getValue();
+            List<Field> fields = MoDataTypes.INSTANCE.fieldsOf(op);
+            tools.add(new McpTool(name, op.getComment(), MoJsonConverter.schemaOf(fields).toString(),
+                    args -> invoke(consumer, op, fields, args)));
         }
         return tools;
     }
 
-    private static McpTool toToolOrNull(String serviceName, MALConsumer consumer, MALOperation op) {
-        UOctet inputStage = inputStageFor(op);
-        if (inputStage == null) {
-            return null; // An interaction pattern that is not known
-        }
-
-        // The service name and the operation name, so that operations of the
-        // same name in different services do not clash as MCP tools
-        String name = serviceName + "_" + op.getName().getValue();
-        OperationField[] fields = op.getFieldsOnStage(inputStage);
-
-        String schema;
-        try {
-            schema = MoJsonConverter.schemaOf(fields).toString();
-        } catch (MoJsonConverter.UnsupportedTypeException ex) {
-            LOGGER.log(Level.INFO, "Skipping operation ''{0}'': {1}",
-                    new Object[]{name, ex.getMessage()});
-            return null;
-        }
-
-        return new McpTool(name, op.getComment(), schema,
-                args -> invoke(consumer, op, fields, args));
-    }
-
-    /**
-     * Returns the stage of the message that starts an operation, or null if the
-     * interaction pattern of the operation is not known.
-     */
-    static UOctet inputStageFor(MALOperation op) {
-        if (op instanceof MALRequestOperation) {
-            return MALRequestOperation.REQUEST_STAGE;
-        }
-        if (op instanceof MALSubmitOperation) {
-            return MALSubmitOperation.SUBMIT_STAGE;
-        }
-        if (op instanceof MALSendOperation) {
-            return MALSendOperation.SEND_STAGE;
-        }
-        if (op instanceof MALInvokeOperation) {
-            return MALInvokeOperation.INVOKE_STAGE;
-        }
-        if (op instanceof MALProgressOperation) {
-            return MALProgressOperation.PROGRESS_STAGE;
-        }
-        return null;
-    }
-
     private static McpTool.Result invoke(MALConsumer consumer, MALOperation op,
-            OperationField[] fields, Map<String, Object> args) {
+            List<Field> fields, Map<String, Object> args) {
         String name = op.getName().getValue();
         Object[] body;
         try {
@@ -158,30 +111,34 @@ public final class OperationToolMapper {
                 consumer.send((MALSendOperation) op, body);
                 return new McpTool.Result("Operation '" + name + "' sent.", false);
             }
+            AnswerBuilder answer = new AnswerBuilder();
             if (op instanceof MALRequestOperation) {
                 MALMessageBody response = consumer.request((MALRequestOperation) op, body);
-                return new McpTool.Result(
-                        formatBody(op, MALRequestOperation.REQUEST_RESPONSE_STAGE, response), false);
+                addFields(answer, op, MALRequestOperation.REQUEST_RESPONSE_STAGE, response);
             }
             if (op instanceof MALInvokeOperation) {
-                ResponseCollector collector = new ResponseCollector();
-                consumer.invoke((MALInvokeOperation) op, collector, body);
-                MALMessageBody response = collector.awaitResponse();
-                return new McpTool.Result(
-                        formatBody(op, MALInvokeOperation.INVOKE_RESPONSE_STAGE, response), false);
+                MessageCollector messages = new MessageCollector();
+                consumer.asyncInvoke((MALInvokeOperation) op, messages, body);
+                messages.awaitResponse();
+                addFields(answer, op, MALInvokeOperation.INVOKE_ACK_STAGE, messages.acknowledgement);
+                addFields(answer, op, MALInvokeOperation.INVOKE_RESPONSE_STAGE, messages.response);
             }
             if (op instanceof MALProgressOperation) {
-                ResponseCollector collector = new ResponseCollector();
-                consumer.progress((MALProgressOperation) op, collector, body);
-                MALMessageBody response = collector.awaitResponse();
-                return new McpTool.Result(
-                        collector.updatesText(op) + formatBody(op,
-                                MALProgressOperation.PROGRESS_RESPONSE_STAGE, response), false);
+                MessageCollector messages = new MessageCollector();
+                consumer.asyncProgress((MALProgressOperation) op, messages, body);
+                messages.awaitResponse();
+                addFields(answer, op, MALProgressOperation.PROGRESS_ACK_STAGE, messages.acknowledgement);
+                for (MALMessageBody update : messages.updates) {
+                    addFields(answer, op, MALProgressOperation.PROGRESS_UPDATE_STAGE, update);
+                }
+                addFields(answer, op, MALProgressOperation.PROGRESS_RESPONSE_STAGE, messages.response);
             }
-            return new McpTool.Result("Operation '" + name + "' uses an unsupported interaction pattern.", true);
+            McpTool.Result result = answer.toResult(false);
+            return (result.text().isEmpty())
+                    ? new McpTool.Result("Operation '" + name + "' completed successfully.", false) : result;
         } catch (MALInteractionException ex) {
-            // The provider refused the call, and its error says why
-            LOGGER.log(Level.WARNING, "The provider refused ''{0}'': {1}",
+            // The provider refused the call, or did not answer in time, and the error says why
+            LOGGER.log(Level.WARNING, "The call of ''{0}'' ended with an error: {1}",
                     new Object[]{name, ex.getStandardError()});
             return new McpTool.Result("Error invoking '" + name + "': " + ex.getStandardError(), true);
         } catch (MALException ex) {
@@ -190,84 +147,61 @@ public final class OperationToolMapper {
         }
     }
 
-    /**
-     * Formats the fields of a message body at the given stage of an operation
-     * as a line of text per field.
-     */
-    private static String formatBody(MALOperation op, UOctet stage, MALMessageBody body)
+    /** Adds the fields of a message that the provider sent at the given stage of an operation. */
+    private static void addFields(AnswerBuilder answer, MALOperation op, UOctet stage, MALMessageBody body)
             throws MALException {
-        if (body == null) {
-            return "";
-        }
         OperationField[] fields = op.getFieldsOnStage(stage);
-        StringBuilder text = new StringBuilder();
         for (int i = 0; i < fields.length; i++) {
             // The MAL knows the type of the field, so no element is given to decode into
-            Object element = body.getBodyElement(i, null);
-            text.append(fields[i].getFieldName()).append(": ").append(element).append("\n");
+            answer.addField(fields[i].getFieldName(), body.getBodyElement(i, null));
         }
-        return text.toString();
     }
 
     /**
-     * Turns the two-way INVOKE and PROGRESS patterns into one blocking call: it
-     * collects the UPDATE messages, waits for the final RESPONSE, and throws
-     * the error of a failed stage, so that a tool call returns the outcome.
+     * Turns the INVOKE and PROGRESS patterns into one blocking call: it collects
+     * the messages of the provider until the final RESPONSE, or until an error.
+     * The time limit of the MAL ends the call with an error too. The MAL gives
+     * the messages one after the other, so they can be read after the last one.
      */
-    private static final class ResponseCollector extends MALInteractionAdapter {
-
-        private static final long TIMEOUT_MINUTES = 10;
+    private static final class MessageCollector extends MALInteractionAdapter {
 
         private final CountDownLatch done = new CountDownLatch(1);
-        private final AtomicReference<MALMessageBody> response = new AtomicReference<>();
-        private final AtomicReference<MALInteractionException> refusal = new AtomicReference<>();
-        private final AtomicReference<MALException> failure = new AtomicReference<>();
         private final List<MALMessageBody> updates = new ArrayList<>();
+        private MALMessageBody acknowledgement;
+        private MALMessageBody response;
+        private MALErrorBody error;
 
-        /**
-         * Waits for the final RESPONSE and returns its body, or throws the
-         * error of a stage that failed.
-         */
-        MALMessageBody awaitResponse() throws MALInteractionException, MALException {
+        /** Waits for the final RESPONSE, or throws the error of the stage that failed. */
+        void awaitResponse() throws MALInteractionException, MALException {
             try {
-                if (!done.await(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-                    throw new MALException("No response within " + TIMEOUT_MINUTES + " minutes");
-                }
+                done.await();
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new MALException("Interrupted while waiting for the response", ex);
             }
-            if (refusal.get() != null) {
-                throw refusal.get();
+            if (error != null) {
+                throw new MALInteractionException(error.getError());
             }
-            if (failure.get() != null) {
-                throw failure.get();
-            }
-            return response.get();
         }
 
-        /** Formats the UPDATE messages collected before the RESPONSE. */
-        String updatesText(MALOperation op) throws MALException {
-            StringBuilder text = new StringBuilder();
-            for (MALMessageBody update : updates) {
-                text.append(formatBody(op, MALProgressOperation.PROGRESS_UPDATE_STAGE, update));
-            }
-            return text.toString();
+        private void finish(MALMessageBody body) {
+            response = body;
+            done.countDown();
         }
 
         private void fail(MALErrorBody body) {
-            try {
-                refusal.set(new MALInteractionException(body.getError()));
-            } catch (MALException ex) {
-                failure.set(ex);
-            }
+            error = body;
             done.countDown();
         }
 
         @Override
+        public void invokeAckReceived(MALMessageHeader header, MALMessageBody body, Map qos) {
+            acknowledgement = body;
+        }
+
+        @Override
         public void invokeResponseReceived(MALMessageHeader header, MALMessageBody body, Map qos) {
-            response.set(body);
-            done.countDown();
+            finish(body);
         }
 
         @Override
@@ -281,14 +215,18 @@ public final class OperationToolMapper {
         }
 
         @Override
+        public void progressAckReceived(MALMessageHeader header, MALMessageBody body, Map qos) {
+            acknowledgement = body;
+        }
+
+        @Override
         public void progressUpdateReceived(MALMessageHeader header, MALMessageBody body, Map qos) {
             updates.add(body);
         }
 
         @Override
         public void progressResponseReceived(MALMessageHeader header, MALMessageBody body, Map qos) {
-            response.set(body);
-            done.countDown();
+            finish(body);
         }
 
         @Override

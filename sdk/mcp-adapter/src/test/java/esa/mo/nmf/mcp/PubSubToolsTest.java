@@ -20,14 +20,22 @@
  */
 package esa.mo.nmf.mcp;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import esa.mo.nmf.NMFConsumer;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.ccsds.moims.mo.mal.MALException;
+import org.ccsds.moims.mo.mal.MALPubSubOperation;
+import org.ccsds.moims.mo.mal.ServiceInfo;
 import org.ccsds.moims.mo.mal.consumer.MALConsumer;
 import org.ccsds.moims.mo.mal.consumer.MALInteractionListener;
+import org.ccsds.moims.mo.mal.structures.Attribute;
+import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.NullableAttribute;
@@ -35,12 +43,18 @@ import org.ccsds.moims.mo.mal.structures.NullableAttributeList;
 import org.ccsds.moims.mo.mal.structures.Subscription;
 import org.ccsds.moims.mo.mal.structures.SubscriptionFilter;
 import org.ccsds.moims.mo.mal.structures.SubscriptionFilterList;
+import org.ccsds.moims.mo.mal.structures.UShort;
 import org.ccsds.moims.mo.mal.structures.Union;
 import org.ccsds.moims.mo.mal.structures.UpdateHeader;
 import org.ccsds.moims.mo.mal.transport.MALNotifyBody;
+import org.ccsds.moims.mo.mc.action.ActionServiceInfo;
+import org.ccsds.moims.mo.platform.camera.CameraServiceInfo;
+import org.ccsds.moims.mo.platform.structures.CameraSettings;
+import org.ccsds.moims.mo.platform.structures.Picture;
 import org.ccsds.moims.mo.sm.appslauncher.AppsLauncherServiceInfo;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
@@ -55,19 +69,14 @@ public class PubSubToolsTest {
     private final List<String> deregistered = new ArrayList<>();
     private Map<String, McpTool> tools;
 
-    @Before
-    public void setUp() {
-        tools = new HashMap<>();
-        for (McpTool tool : PubSubTools.toolsFor(new AppsLauncherServiceInfo(), fakeConsumer(),
-                AppsLauncherServiceInfo.MONITOREXECUTION_OP)) {
-            tools.put(tool.getName(), tool);
-        }
+    @BeforeClass
+    public static void registerTheAreas() {
+        NMFConsumer.initHelpers();
     }
 
-    @Test
-    public void theKeyNamesAreReadFromTheServiceMetadata() {
-        Assert.assertEquals(List.of("appName", "appId"), PubSubTools.keyNamesOf(
-                new AppsLauncherServiceInfo(), AppsLauncherServiceInfo.MONITOREXECUTION_OP));
+    @Before
+    public void setUp() {
+        useToolsOf(new AppsLauncherServiceInfo(), AppsLauncherServiceInfo.MONITOREXECUTION_OP);
     }
 
     @Test
@@ -116,23 +125,70 @@ public class PubSubToolsTest {
     }
 
     @Test
-    public void filtersSendNumbersAsLongsAndOtherValuesAsIdentifiers() {
-        Map<String, Object> filters = new HashMap<>();
-        filters.put("appName", List.of("camera"));
-        filters.put("appId", List.of(7));
+    public void thePicturesOfTheUpdatesAreReturnedUpToTheMostMegabytes() throws Exception {
+        useToolsOf(new CameraServiceInfo(), CameraServiceInfo.PICTURESSTREAM_OP);
+        call("subscribe", Map.of());
+        byte[] png = new byte[(PubSubTools.MAX_KEPT_MEGABYTES << 20) / 2 - 1000];
+        System.arraycopy(new byte[]{(byte) 0x89, 'P', 'N', 'G'}, 0, png, 0, 4);
+        for (long id = 1; id <= 3; id++) {
+            deliver("picturesStream", List.of(new Identifier("cam"), new Union(id), new Union(640L), new Union(480L)),
+                    new Picture(new CameraSettings(), new Blob(png)));
+        }
 
-        call("subscribe", Map.of("subscriptionId", "cam", "filters", filters));
+        McpTool.Result read = call("read", Map.of());
+
+        Assert.assertTrue(read.text(), read.text().startsWith("1 older updates were dropped"));
+        Assert.assertTrue(read.text(), read.text().contains("(tag=cam, id=2, width=640, height=480)"));
+        Assert.assertEquals("One picture per update", 2, read.pictures().size());
+        Assert.assertSame(png, read.pictures().get(0).content());
+    }
+
+    @Test
+    public void theFiltersHaveTheTypesOfTheKeys() {
+        JsonObject filters = JsonParser.parseString(tools.get("subscribe").getInputSchema()).getAsJsonObject()
+                .getAsJsonObject("properties").getAsJsonObject("filters").getAsJsonObject("properties");
+        Assert.assertEquals("[appName, appId]", filters.keySet().toString());
+        Assert.assertEquals("string", filters.getAsJsonObject("appName")
+                .getAsJsonObject("items").get("type").getAsString());
+        Assert.assertEquals("integer", filters.getAsJsonObject("appId")
+                .getAsJsonObject("items").get("type").getAsString());
+
+        call("subscribe", Map.of("filters", Map.of("appName", List.of("camera", "gps"), "appId", List.of(7))));
 
         SubscriptionFilterList sent = registered.get(0).getFilters();
         Assert.assertEquals(2, sent.size());
-        for (SubscriptionFilter filter : sent) {
-            Object value = filter.getValues().get(0);
-            if ("appName".equals(filter.getName().getValue())) {
-                Assert.assertEquals(new Identifier("camera"), value);
-            } else {
-                Assert.assertEquals(new Union(7L), value);
-            }
-        }
+        assertFilter("appName", List.of(new Identifier("camera"), new Identifier("gps")), sent.get(0));
+        assertFilter("appId", List.of(new Union(7L)), sent.get(1));
+    }
+
+    @Test
+    public void aKeyWithAnEnumerationIsFilteredByNameAndReadByName() throws Exception {
+        useToolsOf(new ActionServiceInfo(), ActionServiceInfo.MONITOREXECUTION_OP);
+
+        call("subscribe", Map.of("filters", Map.of("stageType", List.of("END"))));
+        SubscriptionFilterList sent = registered.get(0).getFilters();
+        Assert.assertEquals(1, sent.size());
+        assertFilter("stageType", List.of(new UShort(3)), sent.get(0));
+
+        deliver("monitorExecution", List.of(new Union(5L), new Union(6L), new UShort(3)),
+                new Union(true), null, null);
+        String read = call("read", Map.of()).text();
+        Assert.assertTrue(read, read.contains("(definitionId=5, executionId=6, stageType=END)"));
+    }
+
+    @Test
+    public void anArgumentThatIsNotValidIsRefused() {
+        assertRefused("'filter' is not known", "subscribe", Map.of("filter", Map.of("appId", List.of(7))));
+        assertRefused("'filters' must be an object", "subscribe", Map.of("filters", "camera"));
+        assertRefused("'name' is not known. The fields are: appName, appId",
+                "subscribe", Map.of("filters", Map.of("name", List.of("camera"))));
+        assertRefused("'appId[0]' must be a number",
+                "subscribe", Map.of("filters", Map.of("appId", List.of("seven"))));
+        Assert.assertTrue("No subscription without the filter was made", registered.isEmpty());
+
+        assertRefused("'maxCount' must be a number", "read", Map.of("maxCount", "many"));
+        assertRefused("'wait' is not known", "read", Map.of("wait", 5));
+        assertRefused("'id' is not known", "unsubscribe", Map.of("id", "cam"));
     }
 
     @Test
@@ -157,25 +213,54 @@ public class PubSubToolsTest {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
-    private McpTool.Result call(String suffix, Map<String, Object> args) {
-        return tools.get("AppsLauncher_monitorExecution_" + suffix).getHandler().apply(args);
+    /** Builds the tools of a PUB-SUB operation, by the last part of their names. */
+    private void useToolsOf(ServiceInfo service, MALPubSubOperation op) {
+        String prefix = service.getName().getValue() + "_" + op.getName().getValue() + "_";
+        tools = new HashMap<>();
+        for (McpTool tool : PubSubTools.toolsFor(service, fakeConsumer(), op)) {
+            Assert.assertTrue(tool.getName(), tool.getName().startsWith(prefix));
+            tools.put(tool.getName().substring(prefix.length()), tool);
+        }
     }
 
-    /** Delivers an update of monitorExecution to the listener of a subscription. */
+    private McpTool.Result call(String tool, Map<String, Object> args) {
+        return tools.get(tool).getHandler().apply(args);
+    }
+
+    private void assertRefused(String reason, String tool, Map<String, Object> args) {
+        McpTool.Result result = call(tool, args);
+        Assert.assertTrue(result.isError());
+        Assert.assertTrue(result.text(), result.text().startsWith(reason));
+    }
+
+    private static void assertFilter(String key, List<Attribute> values, SubscriptionFilter filter) {
+        Assert.assertEquals(key, filter.getName().getValue());
+        Assert.assertEquals(values, new ArrayList<>(filter.getValues()));
+    }
+
+    /** Delivers an update of the monitorExecution operation of the AppsLauncher service. */
     private void deliver(String subscriptionId, String appName, Long appId, String output) throws MALException {
+        deliver(subscriptionId, List.of(new Identifier(appName), new Union(appId)), new Union(output));
+    }
+
+    /** Delivers an update, with the values of its keys and of its fields, to the listener of a subscription. */
+    private void deliver(String subscriptionId, List<Attribute> keyValues, Object... fields) throws MALException {
         NullableAttributeList keys = new NullableAttributeList();
-        keys.add(new NullableAttribute(new Identifier(appName)));
-        keys.add(new NullableAttribute(new Union(appId)));
-        UpdateHeader header = new UpdateHeader(new Identifier("supervisor"), new IdentifierList(), keys);
-        Object[] elements = {new Identifier(subscriptionId), header, new Union(output)};
+        for (Attribute value : keyValues) {
+            keys.add(new NullableAttribute(value));
+        }
+        List<Object> elements = new ArrayList<>();
+        elements.add(new Identifier(subscriptionId));
+        elements.add(new UpdateHeader(new Identifier("supervisor"), new IdentifierList(), keys));
+        elements.addAll(Arrays.asList(fields));
 
         MALNotifyBody body = (MALNotifyBody) Proxy.newProxyInstance(
                 MALNotifyBody.class.getClassLoader(),
                 new Class<?>[]{MALNotifyBody.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "getElementCount" -> elements.length;
-                    case "getBodyElement" -> elements[(Integer) args[0]];
-                    case "getSubscriptionId" -> elements[0];
+                    case "getElementCount" -> elements.size();
+                    case "getBodyElement" -> elements.get((Integer) args[0]);
+                    case "getSubscriptionId" -> elements.get(0);
                     default -> null;
                 });
         listeners.get(subscriptionId).notifyReceived(null, body, null, null);

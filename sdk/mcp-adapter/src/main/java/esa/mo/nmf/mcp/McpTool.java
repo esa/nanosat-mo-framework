@@ -20,6 +20,7 @@
  */
 package esa.mo.nmf.mcp;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -36,14 +37,34 @@ public final class McpTool {
     private final Function<Map<String, Object>, Result> handler;
 
     /**
-     * The outcome of a tool call: the text to return to the MCP client, and
-     * whether it reports a failure, so that the client can tell a failed call
-     * from a successful one.
+     * The outcome of a tool call: the text and the pictures to return to the MCP
+     * client, and whether it reports a failure, so that the client can tell a
+     * failed call from a successful one.
      *
      * @param text the text of the result
+     * @param pictures the pictures of the result
      * @param isError true if the call failed
      */
-    public record Result(String text, boolean isError) {
+    public record Result(String text, List<Picture> pictures, boolean isError) {
+
+        /**
+         * Constructor of a result without pictures.
+         *
+         * @param text the text of the result
+         * @param isError true if the call failed
+         */
+        public Result(String text, boolean isError) {
+            this(text, List.of(), isError);
+        }
+    }
+
+    /**
+     * A picture in the result of a tool call.
+     *
+     * @param mimeType the format of the picture, such as image/png
+     * @param content the picture in this format
+     */
+    public record Picture(String mimeType, byte[] content) {
     }
 
     /**
@@ -53,7 +74,7 @@ public final class McpTool {
      * @param description The tool description.
      * @param inputSchema The JSON Schema of the tool arguments.
      * @param handler The handler invoked with the parsed arguments, returning
-     * the textual result.
+     * the result.
      */
     public McpTool(String name, String description, String inputSchema,
             Function<Map<String, Object>, Result> handler) {

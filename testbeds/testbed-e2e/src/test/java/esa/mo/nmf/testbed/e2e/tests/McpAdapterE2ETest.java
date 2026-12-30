@@ -23,14 +23,20 @@ package esa.mo.nmf.testbed.e2e.tests;
 import esa.mo.nmf.mcp.McpAdapterServer;
 import esa.mo.nmf.mcp.McpTool;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.ccsds.moims.mo.com.structures.ObjectType;
+import org.ccsds.moims.mo.sm.appslauncher.AppsLauncherServiceInfo;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -40,8 +46,9 @@ import org.junit.Test;
  * Drives the MCP adapter against a live Supervisor: it reads the provider from
  * the Directory, turns every service the provider offers into tools, a tool
  * call returns the provider's answer or its error, and a subscription receives
- * what the provider publishes. No call installs or starts anything, so that the
- * shared filesystem stays as the other tests expect it.
+ * what the provider publishes. No call installs or starts anything, and the
+ * object that is stored in the archive is deleted, so that everything stays as
+ * the other tests expect it.
  */
 public class McpAdapterE2ETest {
 
@@ -112,11 +119,7 @@ public class McpAdapterE2ETest {
 
     @Test
     public void anActionReceivesTheArgumentsWithTheirTypes() {
-        McpTool.Result found = tool("Action_listDefinition").getHandler().apply(
-                Map.of("actionNames", List.of("package.generate-from-delta")));
-        Matcher ids = Pattern.compile("\\[(\\d+)\\]").matcher(found.text());
-        Assert.assertTrue("The action is found: " + found.text(), ids.find());
-        int definitionId = Integer.parseInt(ids.group(1));
+        long definitionId = idOfGenerateFromDelta();
 
         // The action takes the file name of a delta. There is no such file, so nothing is generated
         String fileName = "does-not-exist.nmfpack";
@@ -131,6 +134,51 @@ public class McpAdapterE2ETest {
         McpTool.Result refused = executeAction(definitionId, "UINTEGER", 1);
         Assert.assertTrue("The type is not the one of the argument: " + refused.text(), refused.isError());
         Assert.assertTrue(refused.text(), refused.text().contains("Invalid Argument"));
+    }
+
+    @Test
+    public void anObjectOfTheArchiveCanBeStoredFoundChangedAndDeleted() {
+        // The first object of the archive has the domain of the Supervisor
+        McpTool.Result first = call("Archive_query", Map.of(
+                "objType", Map.of("area", 0, "service", 0, "version", 0, "number", 0),
+                "archiveQuery", Map.of("related", 0),
+                "queryFilter", Map.of("type", "PaginationFilter", "value", Map.of("limit", 1, "offset", 0))));
+        Matcher domain = Pattern.compile("domain: \\[(.+)\\]").matcher(first.text());
+        Assert.assertTrue("The archive has an object: " + first.text(), domain.find());
+
+        ObjectType appStopped = AppsLauncherServiceInfo.APPSTOPPED_OBJECT_TYPE;
+        Map<String, Object> object = Map.of("domain", List.of(domain.group(1).split(", ")),
+                "objType", Map.of("area", appStopped.getArea().getValue(),
+                        "service", appStopped.getService().getValue(),
+                        "version", appStopped.getVersion().getValue(),
+                        "number", appStopped.getNumber().getValue()));
+
+        // With the id 0, the archive gives the object its id. No process has an exit code above 255
+        long id = idIn(call("Archive_store", with(object, Map.of("returnIds", true,
+                "objDetails", List.of(archiveDetailsOf(0)), "objBodies", List.of(appStoppedWith(1001))))));
+        try {
+            McpTool.Result updated = call("Archive_update", with(object, Map.of(
+                    "objDetails", List.of(archiveDetailsOf(id)), "objBodies", List.of(appStoppedWith(1002)))));
+            Assert.assertFalse(updated.text(), updated.isError());
+
+            Map<String, Object> query = Map.of("objType", object.get("objType"), "archiveQuery", Map.of("related", 0));
+            Assert.assertEquals("The object was changed", "count: 0\n",
+                    call("Archive_count", with(query, Map.of("queryFilter", exitCodeEqualTo(1001)))).text());
+            McpTool.Result found = call("Archive_query",
+                    with(query, Map.of("returnBody", true, "queryFilter", exitCodeEqualTo(1002))));
+            Assert.assertTrue(found.text(), found.text().contains("stopReason=CRASHED, exitCode=1002"));
+        } finally {
+            McpTool.Result deleted = call("Archive_delete", with(object, Map.of("ids", List.of(id))));
+            Assert.assertEquals("deletedIds: [" + id + "]\n", deleted.text());
+        }
+    }
+
+    @Test
+    public void theServiceXMLOfAnAreaIsReturnedAsText() {
+        McpTool.Result result = call("Directory_getAreaXML", Map.of("filename", "area051-COM.xml"));
+
+        Assert.assertFalse(result.isError());
+        Assert.assertTrue("The data types can be read", result.text().contains("name=\"PaginationFilter\""));
     }
 
     @Test
@@ -168,7 +216,84 @@ public class McpAdapterE2ETest {
         }
     }
 
-    private static McpTool.Result executeAction(int definitionId, String type, Object value) {
+    @Test
+    public void aSubscriptionIsFilteredOnAKeyWithAnEnumeration() {
+        Map<String, Object> id = Map.of("subscriptionId", "e2eEnds");
+        McpTool.Result subscribed = call("Action_monitorExecution_subscribe",
+                with(id, Map.of("filters", Map.of("stageType", List.of("END")))));
+        Assert.assertFalse(subscribed.text(), subscribed.isError());
+        try {
+            executeAction(idOfGenerateFromDelta(), "STRING", "does-not-exist.nmfpack");
+            String updates = call("Action_monitorExecution_read", with(id, Map.of("waitSeconds", 10))).text();
+
+            Assert.assertTrue("The end of the action is received: " + updates, updates.contains("stageType=END"));
+            Assert.assertFalse("Its start is not: " + updates, updates.contains("stageType=START"));
+        } finally {
+            call("Action_monitorExecution_unsubscribe", id);
+        }
+    }
+
+    @Test(timeout = 60_000)
+    public void theAdapterServesUntilItsInputIsClosed() throws Exception {
+        String java = ProcessHandle.current().info().command().orElse("java");
+        File credential = new File(harness.getNmfDir(), "bootloader/supervisor-secret.credential");
+        Process adapter = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+                McpAdapterServer.class.getName(), harness.getDirectoryURI(),
+                "--credential-file", credential.getAbsolutePath())
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try (BufferedReader answers = adapter.inputReader(); BufferedWriter requests = adapter.outputWriter()) {
+            requests.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
+                    + "\"clientInfo\":{\"name\":\"e2e\",\"version\":\"1\"}}}\n");
+            requests.flush();
+            String answer = answers.readLine();
+            Assert.assertTrue("The adapter serves: " + answer, answer != null && answer.contains("nmf-mcp-adapter"));
+
+            requests.close();
+            Assert.assertTrue("The adapter ends with its client", adapter.waitFor(10, TimeUnit.SECONDS));
+            Assert.assertEquals(0, adapter.exitValue());
+        } finally {
+            adapter.destroyForcibly();
+        }
+    }
+
+    private static long idOfGenerateFromDelta() {
+        return idIn(call("Action_listDefinition", Map.of("actionNames", List.of("package.generate-from-delta"))));
+    }
+
+    /** Returns the only id in the list of ids that a call returned. */
+    private static long idIn(McpTool.Result result) {
+        Matcher ids = Pattern.compile("\\[(\\d+)\\]").matcher(result.text());
+        Assert.assertTrue("One id is returned: " + result.text(), !result.isError() && ids.find());
+        return Long.parseLong(ids.group(1));
+    }
+
+    private static Map<String, Object> archiveDetailsOf(long id) {
+        return Map.of("id", id, "timestamp", "2026-12-31T12:00:00Z", "provider", "testbed-e2e");
+    }
+
+    private static Map<String, Object> appStoppedWith(int exitCode) {
+        return Map.of("type", "AppStopped", "value", Map.of("stopReason", "CRASHED", "exitCode", exitCode));
+    }
+
+    private static Map<String, Object> exitCodeEqualTo(int value) {
+        return Map.of("type", "CompositeFilterSet", "value", Map.of("filters", List.of(Map.of(
+                "fieldName", "exitCode", "type", "EQUAL",
+                "fieldValue", Map.of("type", "INTEGER", "value", value)))));
+    }
+
+    /** Returns the arguments together with more arguments. */
+    private static Map<String, Object> with(Map<String, Object> arguments, Map<String, Object> more) {
+        Map<String, Object> all = new HashMap<>(arguments);
+        all.putAll(more);
+        return all;
+    }
+
+    private static McpTool.Result call(String tool, Map<String, Object> arguments) {
+        return tool(tool).getHandler().apply(arguments);
+    }
+
+    private static McpTool.Result executeAction(long definitionId, String type, Object value) {
         return tool("Action_executeAction").getHandler().apply(Map.of("executionRequest", Map.of(
                 "definitionId", definitionId,
                 "argumentValues", List.of(Map.of("value", Map.of("type", type, "value", value))))));

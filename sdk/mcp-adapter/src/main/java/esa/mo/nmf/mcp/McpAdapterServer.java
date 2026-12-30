@@ -30,8 +30,11 @@ import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -61,24 +64,40 @@ import org.ccsds.moims.mo.mal.structures.URI;
  *
  * <p>
  * It connects as a ground consumer (the same path as the CLI Tool) to the
- * Directory service URI passed as the first argument, then serves over stdio.
+ * Directory service URI passed as the first argument, then serves over stdio
+ * until its client closes the standard input.
+ *
+ * <p>
+ * A call fails if the provider does not answer within 10 minutes. The system
+ * property {@value #TIME_LIMIT_PROPERTY} sets another time limit, in
+ * milliseconds.
  */
 public final class McpAdapterServer {
 
     private static final Logger LOGGER = Logger.getLogger(McpAdapterServer.class.getName());
 
+    /** The time limit of the MAL for an interaction, which it only has if this property is set. */
+    private static final String TIME_LIMIT_PROPERTY = "org.ccsds.moims.mo.mal.interaction.timeout";
+
+    private static final String DEFAULT_TIME_LIMIT = "600000";
+
     /** What a client has to know to use the tools and is not in the schema of each of them. */
     private static final String INSTRUCTIONS = "Each tool is an operation of a service of an NMF provider, "
-            + "with the name <service>_<operation>. An argument or a field is NULL when it is left out. "
+            + "with the name <service>_<operation>. The service XML specifies the operations and the data types. "
+            + "Directory_getAreaXML returns it by the filename: area001-MAL.xml, area051-COM.xml, "
+            + "area052-Monitor-and-Control.xml, area053-Software-Management.xml or area054-Platform.xml. "
+            + "An argument or a field is NULL when it is left out. "
             + "A time in an answer is the number of milliseconds since 1970, and can be given as an argument "
-            + "with this number in a string.";
+            + "with this number in a string. A picture can be seen if it has the format PNG or JPG. Of any other "
+            + "binary data, an answer has only the length. A call that takes too long ends with an error, "
+            + "but the provider may still carry it out.";
 
     private McpAdapterServer() {
     }
 
     /**
      * Reads the services of a provider from the Directory, and serves them as
-     * tools over stdio until the process is ended.
+     * tools over stdio until the standard input is closed.
      *
      * @param args the URI of the Directory service, then optionally the name of
      * the provider, and {@code --credential-file} with the file of a credential
@@ -103,6 +122,10 @@ public final class McpAdapterServer {
         String directoryURI = positionals.get(0);
         String providerName = (positionals.size() > 1) ? positionals.get(1) : null;
 
+        // The MAL reads the property when it starts its first interaction
+        if (System.getProperty(TIME_LIMIT_PROPERTY) == null) {
+            System.setProperty(TIME_LIMIT_PROPERTY, DEFAULT_TIME_LIMIT);
+        }
         presentSupervisorSecret(directoryURI, credentialFile);
 
         List<McpTool> tools = toolsForProvider(directoryURI, providerName);
@@ -112,6 +135,8 @@ public final class McpAdapterServer {
         LOGGER.log(Level.INFO, "Generated {0} MCP tools", tools.size());
 
         serve(tools);
+        LOGGER.log(Level.INFO, "The MCP client closed the standard input");
+        System.exit(0); // The threads of the MAL would keep the process running
     }
 
     /**
@@ -227,11 +252,23 @@ public final class McpAdapterServer {
 
     /**
      * Binds the generated tools to the MCP SDK and serves over stdio until the
-     * process is terminated.
+     * standard input is closed.
      */
     private static void serve(List<McpTool> tools) throws InterruptedException {
         McpJsonMapper jsonMapper = new JacksonMcpJsonMapperSupplier().get();
-        StdioServerTransportProvider transport = new StdioServerTransportProvider(jsonMapper);
+        CountDownLatch inputClosed = new CountDownLatch(1);
+        // The transport does not tell when it reaches the end of its input
+        InputStream input = new FilterInputStream(System.in) {
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                int count = super.read(buffer, offset, length);
+                if (count < 0) {
+                    inputClosed.countDown();
+                }
+                return count;
+            }
+        };
+        StdioServerTransportProvider transport = new StdioServerTransportProvider(jsonMapper, input, System.out);
 
         List<McpServerFeatures.SyncToolSpecification> specs = new ArrayList<>();
         for (McpTool tool : tools) {
@@ -243,10 +280,13 @@ public final class McpAdapterServer {
                 .serverInfo("nmf-mcp-adapter", (version != null) ? version : "unknown")
                 .instructions(INSTRUCTIONS)
                 .tools(specs)
+                // The tools check their arguments, and say which one is not valid and why. The check
+                // of the SDK would list the errors for each type that an abstract type stands for
+                .validateToolInputs(false)
                 .build();
 
         // The stdio transport serves on its own threads; block the main thread.
-        new CountDownLatch(1).await();
+        inputClosed.await();
     }
 
     private static McpServerFeatures.SyncToolSpecification toSpecification(
@@ -261,10 +301,19 @@ public final class McpAdapterServer {
         return new McpServerFeatures.SyncToolSpecification.Builder()
                 .tool(schemaTool)
                 .callHandler((exchange, request) -> {
-                    McpTool.Result result = tool.getHandler().apply(request.arguments());
-                    return new McpSchema.CallToolResult(
-                            List.of(new McpSchema.TextContent(result.text())), result.isError(), null, null);
+                    Map<String, Object> arguments = (request.arguments() != null) ? request.arguments() : Map.of();
+                    return toCallToolResult(tool.getHandler().apply(arguments));
                 })
                 .build();
+    }
+
+    static McpSchema.CallToolResult toCallToolResult(McpTool.Result result) {
+        List<McpSchema.Content> contents = new ArrayList<>();
+        contents.add(new McpSchema.TextContent(result.text()));
+        for (McpTool.Picture picture : result.pictures()) {
+            contents.add(new McpSchema.ImageContent(null,
+                    Base64.getEncoder().encodeToString(picture.content()), picture.mimeType()));
+        }
+        return new McpSchema.CallToolResult(contents, result.isError(), null, null);
     }
 }

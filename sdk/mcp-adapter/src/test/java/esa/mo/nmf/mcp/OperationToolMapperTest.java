@@ -23,18 +23,26 @@ package esa.mo.nmf.mcp;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import esa.mo.nmf.NMFConsumer;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.ccsds.moims.mo.com.archivesync.ArchiveSyncServiceInfo;
+import org.ccsds.moims.mo.mal.DeliveryTimedoutException;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.ServiceInfo;
 import org.ccsds.moims.mo.mal.consumer.MALConsumer;
+import org.ccsds.moims.mo.mal.consumer.MALInteractionListener;
+import org.ccsds.moims.mo.mal.structures.Blob;
+import org.ccsds.moims.mo.mal.structures.BooleanList;
 import org.ccsds.moims.mo.mal.structures.UInteger;
 import org.ccsds.moims.mo.mal.structures.UIntegerList;
+import org.ccsds.moims.mo.mal.structures.Union;
+import org.ccsds.moims.mo.mal.transport.MALMessageBody;
 import org.ccsds.moims.mo.sm.PackageNotInstalledException;
 import org.ccsds.moims.mo.sm.appslauncher.AppsLauncherServiceInfo;
 import org.ccsds.moims.mo.sm.heartbeat.HeartbeatServiceInfo;
@@ -42,6 +50,7 @@ import org.ccsds.moims.mo.sm.packagemanagement.PackageManagementServiceInfo;
 import org.ccsds.moims.mo.mc.action.ActionServiceInfo;
 import org.ccsds.moims.mo.mc.parameter.ParameterServiceInfo;
 import org.junit.Assert;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
@@ -50,6 +59,11 @@ import org.junit.Test;
  * that map to a single call, and reports a failed call as an error.
  */
 public class OperationToolMapperTest {
+
+    @BeforeClass
+    public static void registerTheAreas() {
+        NMFConsumer.initHelpers();
+    }
 
     @Test
     public void everyRequestSubmitSendInvokeOrProgressOperationBecomesATool() {
@@ -138,9 +152,107 @@ public class OperationToolMapperTest {
         Assert.assertTrue(result.text(), result.text().contains("Error invoking 'getTime'"));
     }
 
+    @Test
+    public void anInvokeReturnsTheFieldsOfTheAcknowledgementAndOfTheResponse() {
+        BooleanList integrity = new BooleanList();
+        integrity.add(true);
+        MALConsumer consumer = consumerAnswering(listener -> {
+            listener.invokeAckReceived(null, new Body(integrity), null);
+            listener.invokeResponseReceived(null, new Body(), null);
+        });
+        McpTool install = tool(new PackageManagementServiceInfo(), consumer, "PackageManagement_install");
+
+        McpTool.Result result = install.getHandler().apply(
+                Map.of("packages", List.of(Map.of("name", "a.nmfpack"))));
+
+        Assert.assertFalse(result.text(), result.isError());
+        Assert.assertEquals("integrity: [true]\n", result.text());
+    }
+
+    @Test
+    public void aProgressReturnsTheFieldsOfEveryMessageInTheirOrder() {
+        MALConsumer consumer = consumerAnswering(listener -> {
+            listener.progressAckReceived(null, new Body(new Union(7L)), null);
+            listener.progressUpdateReceived(null, new Body(new Blob(new byte[]{1}), new UInteger(0)), null);
+            listener.progressUpdateReceived(null, new Body(new Blob(new byte[]{2}), new UInteger(1)), null);
+            listener.progressResponseReceived(null, new Body(new UInteger(2)), null);
+        });
+        McpTool retrieve = tool(new ArchiveSyncServiceInfo(), consumer, "ArchiveSync_retrieveRange");
+
+        McpTool.Result result = retrieve.getHandler().apply(new HashMap<>());
+
+        Assert.assertFalse(result.text(), result.isError());
+        Assert.assertEquals("The ticket is needed to ask for a chunk again", List.of(
+                "interactionTicket: 7", "chunk: " + new Blob(new byte[]{1}), "index: 0",
+                "chunk: " + new Blob(new byte[]{2}), "index: 1", "numberOfChunks: 2"),
+                result.text().lines().toList());
+    }
+
+    @Test
+    public void anAnswerWithoutFieldsSaysThatTheOperationCompleted() {
+        MALConsumer consumer = consumerAnswering(listener -> {
+            listener.invokeAckReceived(null, new Body(), null);
+            listener.invokeResponseReceived(null, new Body(), null);
+        });
+        McpTool uninstall = tool(new PackageManagementServiceInfo(), consumer, "PackageManagement_uninstall");
+
+        McpTool.Result result = uninstall.getHandler().apply(
+                Map.of("names", List.of("a.nmfpack"), "keepConfigurations", List.of(false)));
+
+        Assert.assertFalse(result.text(), result.isError());
+        Assert.assertEquals("Operation 'uninstall' completed successfully.", result.text());
+    }
+
+    @Test
+    public void aCallThatReachesTheTimeLimitOfTheMALIsAnError() {
+        MALConsumer consumer = consumerAnswering(listener -> {
+            listener.progressAckReceived(null, new Body(), null);
+            // The MAL does this when the time limit is reached, with no header
+            listener.progressResponseErrorReceived(null, new DeliveryTimedoutException("too long"), null);
+        });
+        McpTool stop = tool(new AppsLauncherServiceInfo(), consumer, "AppsLauncher_stopApp");
+
+        McpTool.Result result = stop.getHandler().apply(Map.of("appIds", List.of(1)));
+
+        Assert.assertTrue("The call does not wait any longer", result.isError());
+        Assert.assertTrue(result.text(), result.text().contains("too long"));
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+    /** The body of a message, with the values of its fields. */
+    private record Body(Object... elements) implements MALMessageBody {
+
+        @Override
+        public int getElementCount() {
+            return elements.length;
+        }
+
+        @Override
+        public Object getBodyElement(int index, Object element) {
+            return elements[index];
+        }
+    }
+
+    /** The messages that a provider sends when an INVOKE or PROGRESS operation is called. */
+    private interface Messages {
+
+        void giveTo(MALInteractionListener listener) throws MALException;
+    }
+
+    /** A MAL consumer whose INVOKE and PROGRESS calls get the given messages. */
+    private static MALConsumer consumerAnswering(Messages messages) {
+        return (MALConsumer) Proxy.newProxyInstance(
+                MALConsumer.class.getClassLoader(),
+                new Class<?>[]{MALConsumer.class},
+                (proxy, method, args) -> {
+                    Assert.assertTrue(method.getName(), method.getName().matches("asyncInvoke|asyncProgress"));
+                    messages.giveTo((MALInteractionListener) args[1]);
+                    return null;
+                });
+    }
+
     private static List<McpTool> tools(ServiceInfo service, MALConsumer consumer) {
         return OperationToolMapper.toolsFor(service, consumer);
     }

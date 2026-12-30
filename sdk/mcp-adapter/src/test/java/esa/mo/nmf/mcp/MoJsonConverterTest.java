@@ -20,28 +20,32 @@
  */
 package esa.mo.nmf.mcp;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import esa.mo.nmf.NMFConsumer;
+import esa.mo.nmf.mcp.MoDataTypes.DataType;
+import esa.mo.nmf.mcp.MoDataTypes.Field;
+import esa.mo.nmf.mcp.MoDataTypes.TypeReference;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import org.ccsds.moims.mo.com.COMHelper;
+import org.ccsds.moims.mo.com.archive.ArchiveServiceInfo;
+import org.ccsds.moims.mo.com.structures.PaginationFilter;
 import org.ccsds.moims.mo.mal.MALArea;
 import org.ccsds.moims.mo.mal.MALOperation;
 import org.ccsds.moims.mo.mal.MALPubSubOperation;
 import org.ccsds.moims.mo.mal.OperationField;
 import org.ccsds.moims.mo.mal.ServiceInfo;
-import org.ccsds.moims.mo.mal.TypeId;
 import org.ccsds.moims.mo.mal.encoding.MALElementOutputStream;
 import org.ccsds.moims.mo.mal.encoding.MALElementStreamFactory;
 import org.ccsds.moims.mo.mal.structures.Attribute;
@@ -50,8 +54,8 @@ import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.mal.structures.Element;
 import org.ccsds.moims.mo.mal.structures.FineTime;
+import org.ccsds.moims.mo.mal.structures.HeterogeneousList;
 import org.ccsds.moims.mo.mal.structures.Identifier;
-import org.ccsds.moims.mo.mal.structures.IdentifierList;
 import org.ccsds.moims.mo.mal.structures.StringList;
 import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mal.structures.UInteger;
@@ -66,6 +70,8 @@ import org.ccsds.moims.mo.mc.structures.AttributeValue;
 import org.ccsds.moims.mo.mc.structures.AttributeValueList;
 import org.ccsds.moims.mo.mc.structures.ExecutionRequest;
 import org.ccsds.moims.mo.platform.PlatformHelper;
+import org.ccsds.moims.mo.platform.autonomousadcs.AutonomousADCSServiceInfo;
+import org.ccsds.moims.mo.platform.structures.AttitudeModeSunPointing;
 import org.ccsds.moims.mo.sm.SMHelper;
 import org.ccsds.moims.mo.sm.packagemanagement.PackageManagementServiceInfo;
 import org.ccsds.moims.mo.sm.structures.PackageApproval;
@@ -84,11 +90,8 @@ import org.junit.Test;
  */
 public class MoJsonConverterTest {
 
-    private static final Gson GSON = new Gson();
-
-    /** What stays out: these operations take an abstract type. */
-    private static final Set<String> NOT_SUPPORTED = Set.of("Archive_query", "Archive_count",
-            "Archive_store", "Archive_update", "AutonomousADCS_setDesiredAttitude");
+    /** The most concrete types that an abstract type of the arguments has: the attitude modes. */
+    private static final int MOST_ALTERNATIVES = 8;
 
     @BeforeClass
     public static void registerTheAreas() {
@@ -123,7 +126,7 @@ public class MoJsonConverterTest {
             Attribute expected = (Attribute) entry.getValue()[1];
             Assert.assertEquals("The value has the type to test", entry.getKey().intValue(),
                     expected.getTypeId().getSFP());
-            Assert.assertEquals(expected, convert(expected.getTypeId(), entry.getValue()[0]));
+            Assert.assertEquals(expected, convert(typeOf(expected), entry.getValue()[0]));
             Assert.assertEquals("The value of an argument of an action",
                     expected, convertAnyAttribute(entry.getKey(), entry.getValue()[0]));
         }
@@ -131,28 +134,28 @@ public class MoJsonConverterTest {
 
     @Test
     public void aTimeCanAlsoBeGivenAsInTheAnswers() {
-        Assert.assertEquals(new Time(1500), convert(new Time().getTypeId(), "1500"));
-        Assert.assertEquals(new FineTime(1500), convert(new FineTime().getTypeId(), "1500"));
+        Assert.assertEquals(new Time(1500), convert(typeOf(new Time()), "1500"));
+        Assert.assertEquals(new FineTime(1500), convert(typeOf(new FineTime()), "1500"));
     }
 
     @Test
     public void aValueThatDoesNotFitItsTypeIsRefused() {
-        assertRefused(new UOctet().getTypeId(), 256, "'x' is not valid");
-        assertRefused(new Union(0).getTypeId(), 4294967296L, "'x' does not fit in the type Integer");
-        assertRefused(new Union(0).getTypeId(), 1.5, "'x' does not fit in the type Integer");
-        assertRefused(new Union(0f).getTypeId(), 1e300, "'x' does not fit in the type Float");
-        assertRefused(new Union(0d).getTypeId(), Double.POSITIVE_INFINITY, "'x' does not fit in the type Double");
-        assertRefused(new Union(0L).getTypeId(), "many", "'x' must be a number");
-        assertRefused(new Union(true).getTypeId(), "yes", "'x' is not valid");
-        assertRefused(new Time().getTypeId(), "tomorrow", "'x' must be a time");
-        assertRefused(new Blob().getTypeId(), "?", "'x' is not valid");
-        assertRefused(new Union("").getTypeId(), List.of("a"), "'x' must be a single value");
-        assertRefused(new IdentifierList().getTypeId(), "a", "'x' must be an array");
+        assertRefused(typeOf(new UOctet()), 256, "'x' is not valid");
+        assertRefused(typeOf(new Union(0)), 4294967296L, "'x' does not fit in the type Integer");
+        assertRefused(typeOf(new Union(0)), 1.5, "'x' does not fit in the type Integer");
+        assertRefused(typeOf(new Union(0f)), 1e300, "'x' does not fit in the type Float");
+        assertRefused(typeOf(new Union(0d)), Double.POSITIVE_INFINITY, "'x' does not fit in the type Double");
+        assertRefused(typeOf(new Union(0L)), "many", "'x' must be a number");
+        assertRefused(typeOf(new Union(true)), "yes", "'x' is not valid");
+        assertRefused(typeOf(new Time()), "tomorrow", "'x' must be a time");
+        assertRefused(typeOf(new Blob()), "?", "'x' is not valid");
+        assertRefused(typeOf(new Union("")), List.of("a"), "'x' must be a single value");
+        assertRefused(typeOf(new Identifier()).list(), "a", "'x' must be an array");
     }
 
     @Test
     public void anEnumerationIsGivenByName() {
-        OperationField[] fields = fieldsOf(PackageManagementServiceInfo.FINDPACKAGE_OP);
+        List<Field> fields = fieldsOf(PackageManagementServiceInfo.FINDPACKAGE_OP);
         JsonObject types = MoJsonConverter.schemaOf(fields).getAsJsonObject("properties").getAsJsonObject("types");
         JsonArray names = types.getAsJsonObject("items").getAsJsonArray("enum");
         Assert.assertEquals("[\"APP\",\"DEPENDENCY\",\"JAVA\",\"MISSION\",\"NMF\",\"DELTA\"]", names.toString());
@@ -169,7 +172,7 @@ public class MoJsonConverterTest {
 
     @Test
     public void aCompositeIsGivenAsAnObject() {
-        OperationField[] fields = fieldsOf(PackageManagementServiceInfo.INSTALL_OP);
+        List<Field> fields = fieldsOf(PackageManagementServiceInfo.INSTALL_OP);
         JsonObject approval = MoJsonConverter.schemaOf(fields).getAsJsonObject("properties")
                 .getAsJsonObject("packages").getAsJsonObject("items");
         Assert.assertEquals("[\"name\"]", approval.getAsJsonArray("required").toString());
@@ -189,7 +192,7 @@ public class MoJsonConverterTest {
 
     @Test
     public void aFieldThatIsMissingOrNotKnownIsRefused() {
-        OperationField[] fields = fieldsOf(PackageManagementServiceInfo.INSTALL_OP);
+        List<Field> fields = fieldsOf(PackageManagementServiceInfo.INSTALL_OP);
         assertRefused(fields, Map.of(), "'packages' is missing");
         assertRefused(fields, null, "'packages' is missing");
         assertRefused(fields, Map.of("packages", List.of(Map.of("checksum", "00ff"))), "'packages[0].name' is missing");
@@ -201,7 +204,7 @@ public class MoJsonConverterTest {
 
     @Test
     public void aValueOfAnyTypeIsGivenWithItsType() {
-        OperationField[] fields = fieldsOf(ActionServiceInfo.EXECUTEACTION_OP);
+        List<Field> fields = fieldsOf(ActionServiceInfo.EXECUTEACTION_OP);
         Object[] body = MoJsonConverter.toBody(fields, Map.of("executionRequest", Map.of(
                 "definitionId", 5,
                 "argumentValues", List.of(
@@ -222,9 +225,70 @@ public class MoJsonConverterTest {
     }
 
     @Test
+    public void aValueOfAnAbstractTypeIsGivenWithItsConcreteType() {
+        List<Field> attitude = fieldsOf(AutonomousADCSServiceInfo.SETDESIREDATTITUDE_OP);
+        Assert.assertEquals("A type without mandatory fields needs no value", new AttitudeModeSunPointing(),
+                MoJsonConverter.toBody(attitude, Map.of("desiredAttitude", Map.of("type", "AttitudeModeSunPointing")))[1]);
+        assertRefused(attitude, Map.of("desiredAttitude", Map.of("type", "AttitudeModeTargetTracking")),
+                "'desiredAttitude.value.latitude' is missing");
+        assertRefused(attitude, Map.of("desiredAttitude", Map.of("type", "PaginationFilter")),
+                "'desiredAttitude.type' must be one of: AttitudeModeBDot, AttitudeModeSingleSpinning");
+        assertRefused(attitude, Map.of("desiredAttitude", Map.of()), "'desiredAttitude.type' must be one of");
+        assertRefused(attitude, Map.of("desiredAttitude", Map.of("type", "AttitudeModeBDot", "duration", 5)),
+                "'desiredAttitude.duration' is not known. The fields are: type, value");
+    }
+
+    @Test
+    public void anObjectOfTheArchiveCanHaveAnyType() {
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("returnIds", true);
+        arguments.put("objType", Map.of("area", 4, "service", 2, "version", 1, "number", 1));
+        arguments.put("domain", List.of("esa"));
+        arguments.put("objDetails", List.of());
+        arguments.put("objBodies", List.of(
+                Map.of("type", "PaginationFilter", "value", Map.of("limit", 5, "offset", 10)),
+                Map.of("type", "PackageType", "value", "DELTA"),
+                Map.of("type", "STRING", "value", "text")));
+        Object[] body = MoJsonConverter.toBody(fieldsOf(ArchiveServiceInfo.STORE_OP), arguments);
+        HeterogeneousList expected = new HeterogeneousList();
+        expected.add(new PaginationFilter(new UInteger(5), new UInteger(10)));
+        expected.add(PackageType.DELTA);
+        expected.add(new Union("text"));
+        Assert.assertEquals(expected, body[4]);
+
+        arguments.put("objBodies", List.of(Map.of("type", "Nothing", "value", "text")));
+        assertRefused(fieldsOf(ArchiveServiceInfo.STORE_OP), arguments, "'objBodies[0].type' must be one of: ");
+    }
+
+    @Test
+    public void eachDataTypeKeepsTheValuesOfItsFieldsAndArrivesAsGiven() throws Exception {
+        List<DataType> types = MoDataTypes.INSTANCE.concreteTypesOf(MoDataTypes.ELEMENT);
+        Set<String> names = new HashSet<>();
+        for (DataType type : types) {
+            String name = type.reference().toString();
+            Assert.assertTrue("The name of the type is enough to find it: " + name, names.add(type.reference().name()));
+            if ("ObjectRef".equals(type.reference().name())) {
+                continue; // It cannot be given as JSON
+            }
+            Field field = new Field("x", type.reference(), false, "");
+            Object sample = sampleOf(MoJsonConverter.schemaOf(List.of(field)), true, 0);
+            Element element = (Element) MoJsonConverter.toBody(List.of(field), asArguments(sample))[0];
+
+            Assert.assertEquals(name, type.typeId().getTypeId(), element.getTypeId().getTypeId());
+            Assert.assertEquals(name + " arrives as it was sent", element, sendAndReceive(element, null));
+            for (Field part : type.fields()) {
+                Object given = ((Map<?, ?>) asArguments(sample).get("x")).get(part.name());
+                Assert.assertEquals(name + "." + part.name() + " has the given value",
+                        convert(part.type(), given),
+                        Attribute.javaType2Attribute(AnswerBuilder.valueOf(part, element)));
+            }
+        }
+        Assert.assertTrue("The types of all areas are checked: " + types.size(), types.size() > 130);
+    }
+
+    @Test
     public void theArgumentsOfEachOperationKeepTheirTypeAndArriveAsGiven() throws Exception {
-        Set<String> notSupported = new TreeSet<>();
-        int supported = 0;
+        int operations = 0;
         List<MALArea> areas = List.of(COMHelper.COM_AREA, MCHelper.MC_AREA, SMHelper.SM_AREA,
                 PlatformHelper.PLATFORM_AREA);
         for (MALArea area : areas) {
@@ -233,35 +297,32 @@ public class MoJsonConverterTest {
                     if (op instanceof MALPubSubOperation) {
                         continue;
                     }
+                    operations++;
                     String name = service.getName().getValue() + "_" + op.getName().getValue();
-                    OperationField[] fields = fieldsOf(op);
-                    JsonObject schema;
-                    try {
-                        schema = MoJsonConverter.schemaOf(fields);
-                    } catch (MoJsonConverter.UnsupportedTypeException ex) {
-                        notSupported.add(name);
-                        continue;
+                    JsonObject schema = MoJsonConverter.schemaOf(fieldsOf(op));
+                    for (int alternative = 0; alternative < MOST_ALTERNATIVES; alternative++) {
+                        checkArguments(name, op, asArguments(sampleOf(schema, true, alternative)));
+                        checkArguments(name, op, asArguments(sampleOf(schema, false, alternative)));
                     }
-                    supported++;
-                    checkArguments(name, fields, sampleOf(schema, true));
-                    checkArguments(name, fields, sampleOf(schema, false));
                 }
             }
         }
-        Assert.assertEquals(NOT_SUPPORTED, notSupported);
-        Assert.assertTrue("The operations of the services are checked: " + supported, supported > 80);
+        Assert.assertTrue("The operations of the services are checked: " + operations, operations >= 90);
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
-    private static OperationField[] fieldsOf(MALOperation op) {
-        return op.getFieldsOnStage(OperationToolMapper.inputStageFor(op));
+    private static List<Field> fieldsOf(MALOperation op) {
+        return MoDataTypes.INSTANCE.fieldsOf(op);
     }
 
-    private static Object convert(TypeId type, Object json) {
-        OperationField field = new OperationField("x", false, type.getTypeId());
-        return MoJsonConverter.toBody(new OperationField[]{field}, Map.of("x", json))[0];
+    private static TypeReference typeOf(Element element) {
+        return MoDataTypes.INSTANCE.find(element.getTypeId()).reference();
+    }
+
+    private static Object convert(TypeReference type, Object json) {
+        return MoJsonConverter.toBody(List.of(new Field("x", type, false, "")), Map.of("x", json))[0];
     }
 
     private static Attribute convertAnyAttribute(int type, Object json) {
@@ -271,12 +332,11 @@ public class MoJsonConverterTest {
         return ((ExecutionRequest) body[0]).getArgumentValues().get(0).getValue();
     }
 
-    private static void assertRefused(TypeId type, Object json, String reason) {
-        OperationField field = new OperationField("x", false, type.getTypeId());
-        assertRefused(new OperationField[]{field}, Map.of("x", json), reason);
+    private static void assertRefused(TypeReference type, Object json, String reason) {
+        assertRefused(List.of(new Field("x", type, false, "")), Map.of("x", json), reason);
     }
 
-    private static void assertRefused(OperationField[] fields, Map<String, Object> arguments, String reason) {
+    private static void assertRefused(List<Field> fields, Map<String, Object> arguments, String reason) {
         try {
             MoJsonConverter.toBody(fields, arguments);
         } catch (IllegalArgumentException ex) {
@@ -290,11 +350,11 @@ public class MoJsonConverterTest {
      * Checks that each argument has the type of its field, is only NULL if it
      * was not given, and is the same after it was sent to a provider.
      */
-    private static void checkArguments(String name, OperationField[] fields, Object sample) throws Exception {
-        Map<String, Object> arguments = new HashMap<>();
-        ((Map<?, ?>) sample).forEach((key, value) -> arguments.put((String) key, value));
-
-        Object[] body = MoJsonConverter.toBody(fields, arguments);
+    private static void checkArguments(String name, MALOperation op, Map<String, Object> arguments)
+            throws Exception {
+        OperationField[] fields = op.getFieldsOnStage(new UOctet((short) 1));
+        Object[] body = MoJsonConverter.toBody(fieldsOf(op), arguments);
+        Assert.assertEquals(name, fields.length, body.length);
         for (int i = 0; i < fields.length; i++) {
             String field = name + "." + fields[i].getFieldName();
             Assert.assertEquals(field + " is NULL only if it was not given",
@@ -303,8 +363,10 @@ public class MoJsonConverterTest {
                 continue;
             }
             Element element = (Element) body[i];
-            Assert.assertEquals(field + " has the type of its field",
-                    fields[i].getTypeId().longValue(), element.getTypeId().getTypeId());
+            if (!fields[i].isAbstractType()) {
+                Assert.assertEquals(field + " has the type of its field",
+                        fields[i].getTypeId().longValue(), element.getTypeId().getTypeId());
+            }
             Assert.assertEquals(field + " arrives as it was sent", element, sendAndReceive(element, fields[i]));
         }
     }
@@ -320,32 +382,49 @@ public class MoJsonConverterTest {
                 .readElement(element.createElement(), field);
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asArguments(Object sample) {
+        return (Map<String, Object>) sample;
+    }
+
     /**
      * Returns arguments that fit a JSON Schema, as the JSON parser of the MCP
      * SDK gives them.
      *
      * @param schema the schema
      * @param withOptional whether to give the properties that are not required
+     * @param alternative which of the concrete types of an abstract type to give
      */
-    private static Object sampleOf(JsonObject schema, boolean withOptional) {
+    private static Object sampleOf(JsonObject schema, boolean withOptional, int alternative) {
+        if (schema.has("anyOf")) {
+            JsonArray alternatives = schema.getAsJsonArray("anyOf");
+            return sampleOf(alternatives.get(alternative % alternatives.size()).getAsJsonObject(),
+                    withOptional, alternative);
+        }
         if (schema.get("type").isJsonArray()) {
             return 1; // The value of a sample of any type, which is an UOctet below
         }
         switch (schema.get("type").getAsString()) {
             case "object":
+                JsonObject properties = schema.getAsJsonObject("properties");
+                if (properties.keySet().equals(Set.of("type", "value"))
+                        && !properties.getAsJsonObject("type").has("enum")) {
+                    return Map.of("type", "STRING", "value", "text"); // It can have any data type
+                }
                 List<String> required = new ArrayList<>();
                 for (JsonElement property : schema.getAsJsonArray("required")) {
                     required.add(property.getAsString());
                 }
                 Map<String, Object> object = new LinkedHashMap<>();
-                for (Map.Entry<String, JsonElement> property : schema.getAsJsonObject("properties").entrySet()) {
+                for (Map.Entry<String, JsonElement> property : properties.entrySet()) {
                     if (withOptional || required.contains(property.getKey())) {
-                        object.put(property.getKey(), sampleOf(property.getValue().getAsJsonObject(), withOptional));
+                        object.put(property.getKey(),
+                                sampleOf(property.getValue().getAsJsonObject(), withOptional, alternative));
                     }
                 }
                 return object;
             case "array":
-                Object entry = sampleOf(schema.getAsJsonObject("items"), withOptional);
+                Object entry = sampleOf(schema.getAsJsonObject("items"), withOptional, alternative);
                 return List.of(entry, entry);
             case "integer":
                 return 1;
@@ -356,8 +435,8 @@ public class MoJsonConverterTest {
             default:
                 if (schema.has("enum")) {
                     JsonArray names = schema.getAsJsonArray("enum");
-                    boolean isAttributeType = names.contains(GSON.toJsonTree("UOCTET"));
-                    return (isAttributeType) ? "UOCTET" : names.get(names.size() - 1).getAsString();
+                    return (names.contains(new JsonPrimitive("UOCTET")))
+                            ? "UOCTET" : names.get(names.size() - 1).getAsString();
                 }
                 if (schema.has("contentEncoding")) {
                     return "AQID";

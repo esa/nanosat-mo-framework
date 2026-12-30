@@ -24,6 +24,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import esa.mo.nmf.mcp.MoDataTypes.DataType;
 import esa.mo.nmf.mcp.MoDataTypes.Field;
+import esa.mo.nmf.mcp.MoDataTypes.Kind;
 import esa.mo.nmf.mcp.MoDataTypes.TypeReference;
 import java.lang.reflect.Constructor;
 import java.math.BigDecimal;
@@ -31,20 +32,21 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.ccsds.moims.mo.mal.MALContextFactory;
-import org.ccsds.moims.mo.mal.OperationField;
 import org.ccsds.moims.mo.mal.TypeId;
-import org.ccsds.moims.mo.mal.helpertools.helpers.HelperAttributes;
 import org.ccsds.moims.mo.mal.structures.Attribute;
+import org.ccsds.moims.mo.mal.structures.AttributeList;
 import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.mal.structures.Element;
 import org.ccsds.moims.mo.mal.structures.ElementList;
 import org.ccsds.moims.mo.mal.structures.Enumeration;
 import org.ccsds.moims.mo.mal.structures.FineTime;
+import org.ccsds.moims.mo.mal.structures.HeterogeneousList;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mal.structures.UInteger;
@@ -62,18 +64,19 @@ import org.ccsds.moims.mo.mal.structures.URI;
  * <li>An enumeration is the name of its value.</li>
  * <li>A composite is an object with its fields. A field that may be NULL can be
  * left out.</li>
- * <li>A value that can be any attribute is an object with its {@code type}, as
- * the {@code AttributeType} enumeration names it, and its {@code value}.</li>
+ * <li>A value of an abstract type is an object with the name of its concrete
+ * {@code type} and its {@code value}. The name of an attribute is the one of the
+ * {@code AttributeType} enumeration, such as STRING, as the definitions of the
+ * parameters show it.</li>
  * <li>A list is an array.</li>
  * </ul>
- * An abstract type is refused, so that the operation does not become a tool.
  */
-public final class MoJsonConverter {
+final class MoJsonConverter {
 
-    private static final MoDataTypes TYPES = MoDataTypes.load();
+    private static final MoDataTypes TYPES = MoDataTypes.INSTANCE;
 
-    /** The attribute types that can be given as JSON, by their name in the AttributeType enumeration. */
-    private static final Map<String, Integer> ATTRIBUTE_TYPES = attributeTypes();
+    /** The names of the attributes in the AttributeType enumeration, by their number. */
+    private static final Map<Integer, String> ATTRIBUTE_NAMES = attributeNames();
 
     private static final String PROPERTY_TYPE = "type";
     private static final String PROPERTY_VALUE = "value";
@@ -85,29 +88,13 @@ public final class MoJsonConverter {
     }
 
     /**
-     * Thrown when a type cannot be given as JSON.
-     */
-    public static final class UnsupportedTypeException extends RuntimeException {
-
-        /**
-         * Constructor.
-         *
-         * @param message The reason, naming the type.
-         */
-        public UnsupportedTypeException(String message) {
-            super(message);
-        }
-    }
-
-    /**
      * Builds the JSON Schema of the arguments of an operation.
      *
      * @param fields The fields of the message that starts the operation.
      * @return The JSON Schema, of an object with a property per field.
-     * @throws UnsupportedTypeException If a type cannot be given as JSON.
      */
-    public static JsonObject schemaOf(OperationField[] fields) {
-        return objectSchema(toFields(fields));
+    static JsonObject schemaOf(List<Field> fields) {
+        return objectSchema(fields);
     }
 
     /**
@@ -120,24 +107,25 @@ public final class MoJsonConverter {
      * @throws IllegalArgumentException If an argument is missing, is not known,
      * or does not have the right type. The message says which one, and why.
      */
-    public static Object[] toBody(OperationField[] fields, Map<String, Object> arguments) {
-        Object[] body = toValues(toFields(fields), (arguments == null) ? Map.of() : arguments, "");
+    static Object[] toBody(List<Field> fields, Map<String, Object> arguments) {
+        Object[] body = toValues(fields, (arguments == null) ? Map.of() : arguments, "");
         for (int i = 0; i < body.length; i++) {
             body[i] = Attribute.javaType2Attribute(body[i]);
         }
         return body;
     }
 
-    private static List<Field> toFields(OperationField[] fields) {
-        List<Field> converted = new ArrayList<>();
-        for (OperationField field : fields) {
-            TypeReference type = TYPES.referenceTo(field.getTypeId());
-            if (type == null) {
-                throw new UnsupportedTypeException("The type of " + field.getFieldName() + " is abstract or not known");
+    /** Returns the types that a value of an abstract type can have, by the name that is given with the value. */
+    private static Map<String, DataType> namesOfTypes(TypeReference abstractType) {
+        Map<String, DataType> types = new LinkedHashMap<>();
+        for (DataType type : TYPES.concreteTypesOf(abstractType)) {
+            String name = (type.kind() == Kind.ATTRIBUTE)
+                    ? ATTRIBUTE_NAMES.get(type.typeId().getSFP()) : type.reference().name();
+            if (name != null) {
+                types.put(name, type);
             }
-            converted.add(new Field(field.getFieldName(), type, field.isNullable(), field.getComment()));
         }
-        return converted;
+        return types;
     }
 
     // -------------------------------------------------------------------------
@@ -166,25 +154,21 @@ public final class MoJsonConverter {
     }
 
     private static JsonObject schemaOf(TypeReference type) {
-        if (type.isAnyAttribute()) {
-            return anyAttributeSchema();
-        }
-        DataType dataType = TYPES.find(type);
-        if (dataType == null) {
-            throw new UnsupportedTypeException("The type " + type + " is abstract or not known");
-        }
         if (type.isList()) {
             JsonObject list = schemaOfType("array");
             list.add("items", schemaOf(type.entry()));
             return list;
         }
+        DataType dataType = TYPES.find(type);
         switch (dataType.kind()) {
             case ATTRIBUTE:
                 return attributeSchema(type.name());
             case ENUMERATION:
                 return enumerationSchema(dataType.values().keySet());
-            default:
+            case COMPOSITE:
                 return objectSchema(dataType.fields());
+            default:
+                return abstractSchema(type);
         }
     }
 
@@ -222,7 +206,7 @@ public final class MoJsonConverter {
                 blob.addProperty("contentEncoding", "base64");
                 return blob;
             default:
-                throw new UnsupportedTypeException("The attribute " + name + " cannot be given as JSON");
+                throw new IllegalArgumentException("The attribute " + name + " cannot be given as JSON");
         }
     }
 
@@ -236,24 +220,48 @@ public final class MoJsonConverter {
         return enumeration;
     }
 
-    private static JsonObject anyAttributeSchema() {
-        JsonObject type = enumerationSchema(ATTRIBUTE_TYPES.keySet());
-        type.addProperty(PROPERTY_DESCRIPTION,
-                "The type of the value, such as the rawType in the definition of the parameter or argument.");
+    /**
+     * Describes a value of an abstract type. The fields of each concrete type
+     * are part of it, unless the value can have any type: there are too many.
+     */
+    private static JsonObject abstractSchema(TypeReference abstractType) {
+        if (MoDataTypes.ATTRIBUTE.equals(abstractType)) {
+            JsonObject type = enumerationSchema(namesOfTypes(abstractType).keySet());
+            type.addProperty(PROPERTY_DESCRIPTION,
+                    "The type of the value, such as the rawType in the definition of the parameter or argument.");
+            return typedValueSchema(type, schemaOfType("string", "number", "boolean"), true);
+        }
+        if (MoDataTypes.ELEMENT.equals(abstractType)) {
+            JsonObject type = schemaOfType("string");
+            type.addProperty(PROPERTY_DESCRIPTION, "The name of the data type, such as ParameterValue. "
+                    + "The service XML has the data types and their fields, see Directory_getAreaXML.");
+            JsonObject value = schemaOfType("object", "string", "number", "boolean");
+            value.addProperty(PROPERTY_DESCRIPTION, "The value, given like an argument of this type. "
+                    + "A composite is an object with its fields.");
+            return typedValueSchema(type, value, false);
+        }
+        JsonArray alternatives = new JsonArray();
+        for (DataType type : TYPES.concreteTypesOf(abstractType)) {
+            JsonObject value = objectSchema(type.fields());
+            JsonObject alternative = typedValueSchema(enumerationSchema(List.of(type.reference().name())), value,
+                    !value.getAsJsonArray("required").isEmpty());
+            alternative.addProperty(PROPERTY_DESCRIPTION, type.comment());
+            alternatives.add(alternative);
+        }
+        JsonObject schema = new JsonObject();
+        schema.add("anyOf", alternatives);
+        return schema;
+    }
 
-        JsonArray anyScalar = new JsonArray();
-        anyScalar.add("string");
-        anyScalar.add("number");
-        anyScalar.add("boolean");
-        JsonObject value = new JsonObject();
-        value.add("type", anyScalar);
-
+    private static JsonObject typedValueSchema(JsonObject type, JsonObject value, boolean isValueRequired) {
         JsonObject properties = new JsonObject();
         properties.add(PROPERTY_TYPE, type);
         properties.add(PROPERTY_VALUE, value);
         JsonArray required = new JsonArray();
         required.add(PROPERTY_TYPE);
-        required.add(PROPERTY_VALUE);
+        if (isValueRequired) {
+            required.add(PROPERTY_VALUE);
+        }
         JsonObject object = schemaOfType("object");
         object.add("properties", properties);
         object.add("required", required);
@@ -261,9 +269,17 @@ public final class MoJsonConverter {
         return object;
     }
 
-    private static JsonObject schemaOfType(String type) {
+    private static JsonObject schemaOfType(String... types) {
         JsonObject schema = new JsonObject();
-        schema.addProperty("type", type);
+        if (types.length == 1) {
+            schema.addProperty("type", types[0]);
+        } else {
+            JsonArray alternatives = new JsonArray();
+            for (String type : types) {
+                alternatives.add(type);
+            }
+            schema.add("type", alternatives);
+        }
         return schema;
     }
 
@@ -271,22 +287,31 @@ public final class MoJsonConverter {
     // Values
     // -------------------------------------------------------------------------
     /**
-     * Converts the properties of a JSON object to the values of the fields, in
-     * the order of the fields. A property that is no field is refused: if it
-     * were ignored, a typing mistake in the name of an optional field, such as
-     * the checksum of a package, would not be noticed.
+     * Checks that a JSON object has no property but those with the given names.
+     * If one were ignored, a typing mistake in the name of an optional field,
+     * such as the checksum of a package, would not be noticed.
+     *
+     * @param names The names of the properties that the object can have.
+     * @param properties The properties of the object.
+     * @param path The path to the object, for the message.
+     * @throws IllegalArgumentException If another property is there.
      */
-    private static Object[] toValues(List<Field> fields, Map<?, ?> properties, String path) {
-        List<String> names = new ArrayList<>();
-        for (Field field : fields) {
-            names.add(field.name());
-        }
+    static void checkNames(List<String> names, Map<?, ?> properties, String path) {
         for (Object property : properties.keySet()) {
             if (!names.contains(String.valueOf(property))) {
                 throw new IllegalArgumentException("'" + path + property + "' is not known. "
                         + ((names.isEmpty()) ? "There are no fields." : "The fields are: " + String.join(", ", names)));
             }
         }
+    }
+
+    /** Converts the properties of a JSON object to the values of the fields, in the order of the fields. */
+    private static Object[] toValues(List<Field> fields, Map<?, ?> properties, String path) {
+        List<String> names = new ArrayList<>();
+        for (Field field : fields) {
+            names.add(field.name());
+        }
+        checkNames(names, properties, path);
         Object[] values = new Object[fields.size()];
         for (int i = 0; i < values.length; i++) {
             Field field = fields.get(i);
@@ -303,9 +328,6 @@ public final class MoJsonConverter {
         if (json == null) {
             return null;
         }
-        if (type.isAnyAttribute()) {
-            return toAnyAttribute(json, path);
-        }
         DataType dataType = TYPES.find(type);
         if (type.isList()) {
             return toList(type, dataType, json, path);
@@ -320,8 +342,10 @@ public final class MoJsonConverter {
                             + String.join(", ", dataType.values().keySet()));
                 }
                 return ((Enumeration) newElement(dataType.typeId())).fromValue(value);
-            default:
+            case COMPOSITE:
                 return toComposite(dataType, json, path);
+            default:
+                return toTypedValue(type, json, path);
         }
     }
 
@@ -330,7 +354,14 @@ public final class MoJsonConverter {
         if (!(json instanceof List)) {
             throw new IllegalArgumentException("'" + path + "' must be an array");
         }
-        ElementList<Object> list = (ElementList<Object>) newElement(MoDataTypes.listOf(entryType));
+        ElementList<Object> list;
+        if (entryType.kind() != Kind.ABSTRACT) {
+            list = (ElementList<Object>) newElement(MoDataTypes.listOf(entryType));
+        } else {
+            // The generated classes have no list of their own for an abstract type
+            list = (ElementList<Object>) (ElementList<?>) ((MoDataTypes.ATTRIBUTE.equals(type.entry()))
+                    ? new AttributeList() : new HeterogeneousList());
+        }
         for (Object entry : (List<?>) json) {
             String entryPath = path + "[" + list.size() + "]";
             if (entry == null) {
@@ -356,19 +387,24 @@ public final class MoJsonConverter {
         throw new IllegalStateException("The class of " + type.reference() + " does not have the fields of its XML");
     }
 
-    private static Object toAnyAttribute(Object json, String path) {
+    /** Converts a value of an abstract type, which is given with the name of its concrete type. */
+    private static Object toTypedValue(TypeReference abstractType, Object json, String path) {
         Map<?, ?> properties = objectAt(json, path);
-        Integer number = ATTRIBUTE_TYPES.get(String.valueOf(properties.get(PROPERTY_TYPE)));
-        if (number == null) {
+        checkNames(List.of(PROPERTY_TYPE, PROPERTY_VALUE), properties, path + ".");
+        Map<String, DataType> types = namesOfTypes(abstractType);
+        DataType type = types.get(String.valueOf(properties.get(PROPERTY_TYPE)));
+        if (type == null) {
             throw new IllegalArgumentException("'" + path + "." + PROPERTY_TYPE + "' must be one of: "
-                    + String.join(", ", ATTRIBUTE_TYPES.keySet()));
+                    + String.join(", ", types.keySet()));
         }
         Object value = properties.get(PROPERTY_VALUE);
+        if (value == null && type.kind() == Kind.COMPOSITE) {
+            value = Map.of(); // A composite may have no field that must be given
+        }
         if (value == null) {
             throw new IllegalArgumentException("'" + path + "." + PROPERTY_VALUE + "' is missing");
         }
-        return Attribute.javaType2Attribute(toAttribute(HelperAttributes.typeShortForm2attributeName(number),
-                value, path + "." + PROPERTY_VALUE));
+        return Attribute.javaType2Attribute(toValue(type.reference(), value, path + "." + PROPERTY_VALUE));
     }
 
     /** Converts a JSON value to an attribute, as the Java type that the generated classes use for it. */
@@ -416,7 +452,7 @@ public final class MoJsonConverter {
                 case "Blob":
                     return new Blob(Base64.getDecoder().decode(text));
                 default:
-                    throw new UnsupportedTypeException("The attribute " + name + " cannot be given as JSON");
+                    throw new IllegalArgumentException("The attribute " + name + " cannot be given as JSON");
             }
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("'" + path + "' must be a number: " + text, ex);
@@ -461,11 +497,12 @@ public final class MoJsonConverter {
                 Math.multiplyExact(time.getEpochSecond(), NANOSECONDS_PER_SECOND), time.getNano()));
     }
 
-    private static Map<String, Integer> attributeTypes() {
+    private static Map<Integer, String> attributeNames() {
         DataType enumeration = TYPES.find(new TypeReference("MAL", "AttributeType", false));
-        Map<String, Integer> types = new LinkedHashMap<>(enumeration.values());
-        types.remove("OBJECTREF");
-        return types;
+        Map<Integer, String> names = new HashMap<>();
+        enumeration.values().forEach((name, number) -> names.put(number, name));
+        names.values().remove("OBJECTREF"); // It cannot be given as JSON
+        return names;
     }
 
     private static boolean isWholeNumber(String text) {
