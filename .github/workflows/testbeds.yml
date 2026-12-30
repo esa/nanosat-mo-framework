@@ -227,6 +227,8 @@ jobs:
         run: |
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
           mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
+      - name: Run NMF Packages testbed
+        run: mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
 
   testbed-e2e-jdk25:
     runs-on: ubuntu-latest
@@ -260,6 +262,8 @@ jobs:
         run: |
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
           mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
+      - name: Run NMF Packages testbed
+        run: mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
   testbed-performance-jdk21:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+    Licensed under European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4
+    You may not use this file except in compliance with the License.
+
+    Except as expressly set forth in this License, the Software is provided to
+    You on an "as is" basis and without warranties of any kind, including without
+    limitation merchantability, fitness for a particular purpose, absence of
+    defects or errors, accuracy or non-infringement of intellectual property rights.
+
+    See the License for the specific language governing permissions and limitations under the License.
+-->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>int.esa.nmf</groupId>
+        <artifactId>nanosat-mo-framework</artifactId>
+        <version>6.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <groupId>int.esa.nmf.testbeds</groupId>
+    <artifactId>testbed-nmf-packages</artifactId>
+    <packaging>jar</packaging>
+    <name>ESA NMF Testbed - NMF Packages</name>
+    <description>Tests what an NMF Package goes through: install, update, rollback and uninstall under the
+        Supervisor, and the generation of a new version from a delta. The slow tests of the NMF Package Delta
+        are here too, so that they do not slow down the build of the framework.</description>
+
+    <licenses>
+        <license>
+            <name>European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4</name>
+            <url>https://raw.github.com/esa/nanosat-mo-framework/master/LICENCE.md</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <properties>
+        <esa.nmf.version>6.1-SNAPSHOT</esa.nmf.version>
+        <nmf.e2e.filesystem>${project.build.directory}/space-filesystem/nanosat-mo-framework</nmf.e2e.filesystem>
+
+        <!-- The version of the released App package that the rollback test
+             rolls back to. It is staged rather than built, so that the test
+             rolls back to the very bytes that were published, and not to a
+             rebuild of them. -->
+        <nmf.e2e.baseline.version>6.0</nmf.e2e.baseline.version>
+        <nmf.e2e.baseline.apps>${project.build.directory}/nmf-baseline-apps</nmf.e2e.baseline.apps>
+
+        <!-- The rollback test installs, rolls back and rolls forward an App, so
+             it works on a copy of its own rather than leaving the App of the
+             other tests on whichever version it finished on. -->
+        <nmf.e2e.filesystem.rollback>${project.build.directory}/space-filesystem-rollback/nanosat-mo-framework</nmf.e2e.filesystem.rollback>
+
+        <!-- The version of the App that the rollback test installs first and
+             returns to last. Named here rather than read from whatever is
+             installed, because the tests that run before it leave the App on
+             versions of their own making. -->
+        <nmf.e2e.current.version>${project.version}</nmf.e2e.current.version>
+
+        <!-- The official package with the NMF, which the generated filesystem
+             must have too -->
+        <nmf.official.package.dir>${project.build.directory}/official-nmf-package</nmf.official.package.dir>
+    </properties>
+
+    <dependencies>
+        <!-- Supervisor — used by generate-filesystem to classify JARs -->
+        <dependency>
+            <groupId>int.esa.nmf</groupId>
+            <artifactId>barebone-nanosat-mo-supervisor</artifactId>
+            <version>${esa.nmf.version}</version>
+        </dependency>
+        <!-- App under test -->
+        <dependency>
+            <groupId>int.esa.nmf.sdk</groupId>
+            <artifactId>benchmark</artifactId>
+            <version>${esa.nmf.version}</version>
+            <type>nmfpack</type>
+        </dependency>
+        <!-- The harnesses that start the Supervisor and the Apps -->
+        <dependency>
+            <groupId>int.esa.nmf.testbeds</groupId>
+            <artifactId>testbed-e2e</artifactId>
+            <version>${esa.nmf.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <testResources>
+            <testResource>
+                <directory>${basedir}</directory>
+                <includes>
+                    <include>provider.properties</include>
+                    <include>consumer.properties</include>
+                    <include>transport.properties</include>
+                </includes>
+            </testResource>
+        </testResources>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>int.esa.nmf.core</groupId>
+                <artifactId>nmf-linux-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>generate-nmf-packages-filesystem</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>generate-filesystem</goal>
+                        </goals>
+                        <configuration>
+                            <!-- As for development: nothing is refused, but what an App
+                                 does without permission is logged and recorded -->
+                            <accessControl>audit</accessControl>
+                            <!-- As for development: a package can be installed without
+                                 the checksum approved on ground -->
+                            <requirePackageChecksum>false</requirePackageChecksum>
+                            <supervisorMainClass>esa.mo.nmf.mission.barebone.BareboneSupervisorImpl</supervisorMainClass>
+                            <mission>
+                                <missionName>Testbed</missionName>
+                                <spacecraftName>Machine</spacecraftName>
+                                <organizationAbbreviation>esa</organizationAbbreviation>
+                                <organizationName>European Space Agency</organizationName>
+                            </mission>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>install-apps</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>install-packages</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <!-- One artifactItem is enough here: an App package carries
+                         its own dependencies, so nothing has to be resolved
+                         transitively. -->
+                    <execution>
+                        <id>stage-baseline-app-package</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>int.esa.nmf.sdk</groupId>
+                                    <artifactId>benchmark</artifactId>
+                                    <version>${nmf.e2e.baseline.version}</version>
+                                    <type>nmfpack</type>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${nmf.e2e.baseline.apps}</outputDirectory>
+                            <stripVersion>false</stripVersion>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>stage-official-nmf-package</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>int.esa.nmf.core</groupId>
+                                    <artifactId>nmf-core-package</artifactId>
+                                    <version>${esa.nmf.version}</version>
+                                    <type>nmfpack</type>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${nmf.official.package.dir}</outputDirectory>
+                            <overWriteSnapshots>true</overWriteSnapshots>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <nmf.e2e.filesystem>${nmf.e2e.filesystem}</nmf.e2e.filesystem>
+                        <nmf.e2e.baseline.apps>${nmf.e2e.baseline.apps}</nmf.e2e.baseline.apps>
+                        <nmf.e2e.filesystem.rollback>${nmf.e2e.filesystem.rollback}</nmf.e2e.filesystem.rollback>
+                        <nmf.e2e.current.version>${nmf.e2e.current.version}</nmf.e2e.current.version>
+                        <nmf.official.package.dir>${nmf.official.package.dir}</nmf.official.package.dir>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

@@ -18,7 +18,7 @@
  * limitations under the License.
  * ----------------------------------------------------------------------------
  */
-package esa.mo.nmf.testbed.e2e.tests;
+package esa.mo.nmf.testbed.nmfpackages;
 
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.SoftwareBaseline;
@@ -110,10 +110,8 @@ public class MissionBaselineInstallTest {
     /**
      * Puts the filesystem back as it was found.
      * <p>
-     * The tests of this module share one generated filesystem, and one of them
-     * walks every version directory of jars-mission and holds that each carries
-     * a checksum manifest. A baseline left behind here would be walked by it,
-     * so what this test installed is taken away again.
+     * The tests of this module share one generated filesystem, so what this
+     * test installed is taken away again.
      */
     private static void removeWhatWasInstalled() throws IOException {
         File installed = new File(new File(nmfDir, Deployment.DIR_JARS_MISSION), NEW_MISSION_VERSION);

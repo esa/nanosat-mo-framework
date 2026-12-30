@@ -18,7 +18,7 @@
  * limitations under the License.
  * ----------------------------------------------------------------------------
  */
-package esa.mo.nmf.testbed.e2e.tests;
+package esa.mo.nmf.testbed.nmfpackages;
 
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.nmf.testbed.e2e.AppHarness;
