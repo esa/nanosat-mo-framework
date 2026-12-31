@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.regex.Pattern;
 
@@ -106,6 +107,20 @@ public class FilesystemHarness {
      */
     public void setAppsIsolation(final String mode) throws IOException {
         setInConfig(APPS_ISOLATION, "apps-isolation=" + mode);
+    }
+
+    /**
+     * Sets how much the Supervisor writes into its log in a day, in the logging
+     * configuration of the copy.
+     *
+     * @param kilobytes The maximum size, in KB.
+     * @throws IOException if the configuration cannot be changed.
+     */
+    public void setMaximumLogSize(final int kilobytes) throws IOException {
+        // The last value of a property is the one that is used
+        Path logging = new File(new File(nmfDir, "etc"), "logging.properties").toPath();
+        Files.writeString(logging, "\nesa.mo.nmf.supervisor.maxLogSizePerDayKb=" + kilobytes + "\n",
+                StandardOpenOption.APPEND);
     }
 
     private void setInConfig(final Pattern setting, final String line) throws IOException {

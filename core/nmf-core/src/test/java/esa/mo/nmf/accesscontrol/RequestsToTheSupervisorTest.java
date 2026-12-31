@@ -20,6 +20,8 @@
  */
 package esa.mo.nmf.accesscontrol;
 
+import org.ccsds.moims.mo.com.COMHelper;
+import org.ccsds.moims.mo.com.directory.DirectoryServiceInfo;
 import org.ccsds.moims.mo.mal.MALContextFactory;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.accesscontrol.MALCheckErrorException;
@@ -45,13 +47,16 @@ import org.junit.Test;
  * delivers a request by the service name at the end of the destination
  * alone;</li>
  * <li>whatever area version, service or operation number it names, including
- * ones the Supervisor does not know.</li>
+ * ones the Supervisor does not know;</li>
+ * <li>whatever operation it names, if its type of interaction is another
+ * one.</li>
  * </ul>
  */
 public class RequestsToTheSupervisorTest {
 
     private static final String SUPERVISOR = "maltcp://10.0.0.1:1024";
     private static final String COMMAND_EXECUTOR = "/nanosat-mo-supervisor-CommandExecutor";
+    private static final String DIRECTORY = "/nanosat-mo-supervisor-Directory";
     private static final int COMMAND_EXECUTOR_SERVICE = 3;
     private static final int RUN_COMMAND = 1;
 
@@ -93,6 +98,17 @@ public class RequestsToTheSupervisorTest {
                 request(SUPERVISOR + COMMAND_EXECUTOR, SMHelper.SM_AREA_VERSION, COMMAND_EXECUTOR_SERVICE, 99));
     }
 
+    @Test
+    public void enforceRefusesASubscriptionWithTheNumbersOfALookup() throws Exception {
+        MALContextFactory.registerArea(COMHelper.COM_AREA);
+        System.setProperty(AccessControlMode.PROPERTY, "enforce");
+        // Anyone may look up the services
+        ReadyAuthority.of(SUPERVISOR + DIRECTORY).check(lookup(InteractionType.REQUEST));
+
+        assertRefused("A subscription without credentials that has the numbers of a look-up",
+                lookup(InteractionType.PUBSUB));
+    }
+
     private static void assertRefused(String what, MALMessageHeader header) {
         System.setProperty(AccessControlMode.PROPERTY, "enforce");
         AccessControlAuthority authority = ReadyAuthority.of(SUPERVISOR + "/Directory");
@@ -105,8 +121,18 @@ public class RequestsToTheSupervisorTest {
     }
 
     private static MALMessageHeader request(String to, UOctet areaVersion, int service, int operation) {
+        return header(to, InteractionType.REQUEST, SMHelper.SM_AREA_NUMBER, areaVersion, service, operation);
+    }
+
+    private static MALMessageHeader lookup(InteractionType type) {
+        return header(SUPERVISOR + DIRECTORY, type, COMHelper.COM_AREA_NUMBER, COMHelper.COM_AREA_VERSION,
+                DirectoryServiceInfo._DIRECTORY_SERVICE_NUMBER, DirectoryServiceInfo._LOOKUP_OP_NUMBER);
+    }
+
+    private static MALMessageHeader header(String to, InteractionType type, UShort area, UOctet areaVersion,
+            int service, int operation) {
         return new MALMessageHeader(new Identifier("maltcp://10.0.0.2:1025/caller"), new Blob(), new Identifier(to),
-                Time.now(), InteractionType.REQUEST, new UOctet((short) 1), 1L, SMHelper.SM_AREA_NUMBER,
-                new UShort(service), new UShort(operation), areaVersion, Boolean.FALSE, new NamedValueList());
+                Time.now(), type, new UOctet((short) 1), 1L, area, new UShort(service), new UShort(operation),
+                areaVersion, Boolean.FALSE, new NamedValueList());
     }
 }

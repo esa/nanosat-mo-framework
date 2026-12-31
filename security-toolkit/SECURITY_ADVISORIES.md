@@ -32,6 +32,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-018](#nmf-2026-018-an-archivesync-provider-can-block-the-ground-software-or-use-up-its-memory) | An ArchiveSync provider can block the ground software or use up its memory | Fixed | < 6.1 | 6.1 | — |
 | [NMF-2026-019](#nmf-2026-019-an-object-with-a-very-high-id-makes-the-archive-lose-other-objects) | An object with a very high id makes the Archive lose other objects | Fixed | < 6.1 | 6.1 | — |
 | [NMF-2026-020](#nmf-2026-020-an-app-is-installed-together-with-packages-that-ground-has-not-approved) | An App is installed together with packages that ground has not approved | Fixed | >= 3.0.0, < 6.1 | 6.1 | — |
+| [NMF-2026-021](#nmf-2026-021-calls-that-the-supervisor-refuses-can-fill-its-storage) | Calls that the Supervisor refuses can fill its storage | Fixed | 6.0 | 6.1 | — |
 
 ---
 
@@ -1646,3 +1647,71 @@ If a library was missing, neither the old nor the new version of the App was lef
 written by the `generate-nmf-package` goal of the `nmf-package-maven-plugin`.
 
 [3] Test: `AppDependenciesTest` (`nmf-core`).
+
+---
+
+### NMF-2026-021: Calls that the Supervisor refuses can fill its storage
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` |
+| Affected versions | 6.0; the access control, which stores and logs these calls, was added in 6.0 |
+| Fixed in | 6.1 |
+| Reported | [JahazielLem](https://github.com/JahazielLem), reported privately |
+| Severity | High (whoever reaches the Supervisor can fill its storage without a credential) |
+| CVSS | 7.5, `CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` |
+| Weaknesses | CWE-770: Allocation of Resources Without Limits or Throttling; CWE-779: Logging of Excessive Data; CWE-117: Improper Output Neutralization for Logs |
+
+#### Impact
+
+The access control of the Supervisor stored each call that it refused in the Archive, as an `UnauthorisedCall` object, and wrote it into the log.
+In `audit` mode, it did the same for each call that `enforce` mode would refuse.
+
+There was no limit:
+
+* Every repeated call was stored and logged again.
+* The address of the caller, which the caller chooses itself, was stored and logged whatever its length.
+
+A caller needs no credential to have its calls refused.
+On a desktop computer, 200 calls with an address of one million characters added 200 MB to the Archive and 200 MB to the log.
+The space is not free again after a restart.
+
+The MAL also logs each message that it cannot decode or deliver, with up to 7 kB for each, and the log had no maximum size.
+This part applies to the versions before 6.0 as well.
+
+When the storage is full, the Supervisor continues to run, but it can store nothing more, and no package can be installed.
+
+An App that repeats a call without the permission for it, for example because of a mistake in its code, has the same effect, only more slowly.
+
+The address could also have line breaks, so a caller was able to write lines of its own into the log.
+
+#### Workarounds
+
+* Make sure that only ground can reach the Supervisor's MAL ports,
+  for example with a firewall on the spacecraft's network.
+* Delete the `UnauthorisedCall` objects from the Archive, and the old files in `logs/supervisor`.
+
+#### Fix
+
+* If the same caller repeats a call to the same operation, only the first call in a minute is stored and logged.
+  The others are counted, and their number is logged at the end of the minute.
+* All callers without a valid credential count as the same caller, and all services that the Supervisor does not know count as the same service.
+  A caller can therefore not avoid the limit with another address or another service number.
+* The address of the caller is cut after 200 characters, and its line breaks and other control characters are replaced.
+  The same is done with the name of an entry of the Directory, which the caller also chooses.
+* The Supervisor writes at most 50 MB into its log in a day, whatever the messages are.
+  It then logs that the maximum is reached, and nothing more until the next day or its next start.
+  The property `esa.mo.nmf.supervisor.maxLogSizePerDayKb` in `etc/logging.properties` sets another maximum, in KB.
+
+The same change refuses a call that has the numbers of an operation, but another type of interaction.
+A subscription with the numbers of a look-up of the Directory, for example, was accepted without a credential, and failed later.
+
+#### References
+
+[1] `AccessControlAuthority.record`, `UnauthorisedCalls` and `DailyLogLimit`, in `nmf-core`.
+
+[2] Tests: `UnauthorisedCallsTest`, `RequestsToTheSupervisorTest` and `DailyLogLimitTest` (`nmf-core`),
+and `SupervisorLogSizeTest` (`testbed-e2e`).

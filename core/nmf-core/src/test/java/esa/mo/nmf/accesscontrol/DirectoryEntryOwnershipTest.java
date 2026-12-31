@@ -107,6 +107,7 @@ public class DirectoryEntryOwnershipTest {
     @Test
     public void theSupervisorsOwnEntryIsRefusedInEveryMode() {
         for (String mode : new String[]{"enforce", "audit", "off"}) {
+            startTheAuthority(); // One authority records a repeated call only once in a minute
             mode(mode);
             assertRefused("In " + mode + " mode, an App adding the Supervisor's entry", request(PROBE),
                     "nanosat-mo-supervisor", "add", true);

@@ -26,7 +26,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -92,6 +94,9 @@ public final class AccessControlAuthority {
      */
     private static final int MAX_SESSIONS = 64;
 
+    /** How many characters of a text that the caller chooses are logged and recorded. */
+    private static final int MAX_TEXT_LENGTH = 200;
+
     /** A known caller: an App with what it was granted, or ground. */
     private static final class Caller {
 
@@ -129,9 +134,10 @@ public final class AccessControlAuthority {
     private final Caller self;
 
     /**
-     * Records each call made without the permission or credential it needs, or
-     * that adds or removes an entry of the Directory that belongs to another
-     * provider.
+     * Records the calls made without the permission or credential they need, or
+     * that add or remove an entry of the Directory that belongs to another
+     * provider. If a caller repeats a call, only the first one in a minute is
+     * recorded. Very long addresses and names are shortened.
      */
     public interface Recorder {
 
@@ -160,6 +166,8 @@ public final class AccessControlAuthority {
     private volatile boolean ready;
     private final AtomicLong refusedWhileStarting = new AtomicLong();
     private volatile Recorder recorder;
+    private final UnauthorisedCalls unauthorisedCalls
+            = new UnauthorisedCalls(CompletableFuture.delayedExecutor(1, TimeUnit.MINUTES));
     private final Map<String, Caller> callers = new ConcurrentHashMap<>();
     private final Map<String, String> credentialOfApp = new ConcurrentHashMap<>();
     /**
@@ -218,8 +226,8 @@ public final class AccessControlAuthority {
     }
 
     /**
-     * Sets what records each call made without the permission or credential it
-     * needs, such as in the Archive.
+     * Sets what records the calls made without the permission or credential
+     * they need, such as in the Archive.
      *
      * @param recorder the recorder
      */
@@ -297,12 +305,13 @@ public final class AccessControlAuthority {
         }
         Call call = Call.of(header);
         if (call == null) {
-            // A service, operation or area version that the Supervisor does not know: the
-            // MAL finds the provider by the area and service numbers alone, so it is refused
+            // A service, operation or area version that the Supervisor does not know, or another
+            // type of interaction: the MAL finds the provider by the area and service numbers
+            // alone, so it is refused
             call = Call.unknown(header);
             refuse(mode, new AuthorisationFailException("Unknown service: " + call.service),
                     "a call to the unknown service " + call.service + " (" + call.operation + ") from "
-                    + header.getFromURI(), caller == null ? null : caller.app, call, header);
+                    + addressOfCaller(header), caller == null ? null : caller.app, call, header);
             return;
         }
         if (call.isLookup()) {
@@ -310,7 +319,7 @@ public final class AccessControlAuthority {
         }
         if (caller == null) {
             refuse(mode, new AuthenticationFailedException("No valid credentials"),
-                    "a call to " + call.permission + " (" + call.operation + ") from " + header.getFromURI()
+                    "a call to " + call.permission + " (" + call.operation + ") from " + addressOfCaller(header)
                     + " carries no valid credentials", null, call, header);
             return;
         }
@@ -336,7 +345,7 @@ public final class AccessControlAuthority {
         }
         if (refusedWhileStarting.incrementAndGet() == 1) {
             LOGGER.log(Level.WARNING, "Refused: a call from {0} while the Supervisor is starting; "
-                    + "the calls refused until it is ready are counted", header.getFromURI());
+                    + "the calls refused until it is ready are counted", addressOfCaller(header));
         }
         throw new MALCheckErrorException(new DestinationTransientException(
                 "The Supervisor is still starting: try again once it is ready"), null);
@@ -366,29 +375,30 @@ public final class AccessControlAuthority {
             caller = null;
         }
         String app = (caller == null) ? null : caller.app;
+        String name = loggable(entry);
         String what;
 
         if (supervisorsOwn) {
-            what = callerName(caller, header) + " tried to " + operation + " the entry of '" + entry
+            what = callerName(caller, header) + " tried to " + operation + " the entry of '" + name
                     + "' in the Directory, which the Supervisor added for itself";
             mode = AccessControlMode.ENFORCE; // Refused whatever the mode
         } else if (mode == AccessControlMode.OFF || (app != null && app.equals(entry))) {
             return;
         } else {
-            what = callerName(caller, header) + " tried to " + operation + " the entry of '" + entry
-                    + "' in the Directory: only the App '" + entry + "' may";
+            what = callerName(caller, header) + " tried to " + operation + " the entry of '" + name
+                    + "' in the Directory: only the App '" + name + "' may";
         }
 
         Call call = new Call("COM.Directory", operation, false);
-        if (record(mode, what, app, call, header, entry)) {
-            throw new AuthorisationFailException("Only the provider '" + entry
+        if (record(mode, what, app, call, header, name)) {
+            throw new AuthorisationFailException("Only the provider '" + name
                     + "' may " + operation + " its entry in the Directory");
         }
     }
 
     private static String callerName(final Caller caller, final MALMessageHeader header) {
         if (caller == null) {
-            return "a caller at " + header.getFromURI() + " without valid credentials";
+            return "a caller at " + addressOfCaller(header) + " without valid credentials";
         }
         return caller.isGround() ? "ground" : "App '" + caller.app + "'";
     }
@@ -584,7 +594,7 @@ public final class AccessControlAuthority {
             call = new Call(call.service, call.operation + " " + stage, true);
         }
         refuse(mode, new AuthorisationFailException("Only the Supervisor publishes on its own services"),
-                "a publisher at " + header.getFromURI() + " sent a " + stage + " on " + call.permission
+                "a publisher at " + addressOfCaller(header) + " sent a " + stage + " on " + call.permission
                 + ": only the Supervisor publishes on its own services", null, call, header);
     }
 
@@ -613,23 +623,33 @@ public final class AccessControlAuthority {
         final String operation;
         final String permission;
         private final boolean pubSub;
+        private final boolean known;
 
         private Call(String service, String operation, boolean pubSub) {
+            this(service, operation, pubSub, true);
+        }
+
+        private Call(String service, String operation, boolean pubSub, boolean known) {
             this.service = service;
             this.operation = operation;
             this.permission = Permissions.SUPERVISOR + service;
             this.pubSub = pubSub;
+            this.known = known;
         }
 
         /**
-         * Returns the request that a message starts, or null if its area or
-         * service is not known.
+         * Returns the request that a message starts, or null if its area,
+         * service or operation is not known, or if the operation has another
+         * type of interaction.
          */
         static Call of(final MALMessageHeader header) {
             try {
                 MALArea malArea = MALContextFactory.lookupArea(header.getServiceArea(), header.getAreaVersion());
                 ServiceInfo malService = malArea.getServiceByNumber(header.getService());
                 MALOperation malOperation = malService.getOperationByNumber(header.getOperation());
+                if (malOperation.getInteractionType().getValue() != header.getInteractionType().getValue()) {
+                    return null;
+                }
                 return new Call(malArea.getName().getValue() + "." + malService.getName().getValue(),
                         malOperation.getName().getValue(),
                         header.getInteractionType().getValue() == InteractionType.PUBSUB_VALUE);
@@ -646,7 +666,15 @@ public final class AccessControlAuthority {
             return new Call("area " + header.getServiceArea() + " version " + header.getAreaVersion()
                     + " service " + header.getService(), "operation " + header.getOperation(),
                     header.getInteractionType() != null
-                    && header.getInteractionType().getValue() == InteractionType.PUBSUB_VALUE);
+                    && header.getInteractionType().getValue() == InteractionType.PUBSUB_VALUE, false);
+        }
+
+        /**
+         * Returns what the calls to the same operation have in common. All
+         * unknown ones count as one, because the caller chooses the numbers.
+         */
+        String kind() {
+            return known ? permission + " (" + operation + ")" : "unknown";
         }
 
         /** Whether it is a look-up of the Directory, which anyone may make. */
@@ -682,18 +710,37 @@ public final class AccessControlAuthority {
         }
     }
 
+    /** Returns the address of a caller, which it chooses itself, as it is logged and recorded. */
+    private static String addressOfCaller(final MALMessageHeader header) {
+        return loggable(String.valueOf(header.getFromURI().getValue()));
+    }
+
     /**
-     * Logs and records a call that the mode refuses or audits.
+     * Returns a text that the caller chose, such as its address, so that it can
+     * be logged and recorded: not longer than {@value #MAX_TEXT_LENGTH}
+     * characters, and without line breaks and other control characters.
+     */
+    private static String loggable(final String text) {
+        String start = text.length() <= MAX_TEXT_LENGTH ? text : text.substring(0, MAX_TEXT_LENGTH) + "...";
+        return start.replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]", "?");
+    }
+
+    /**
+     * Logs and records a call that the mode refuses or audits, if it is the
+     * first call of its kind in this minute.
      *
      * @return true if the call is refused, false if it is only audited
      */
     private boolean record(AccessControlMode mode, String what, String app, Call call,
             MALMessageHeader header, String entry) {
         boolean refused = (mode != AccessControlMode.AUDIT);
+        if (!unauthorisedCalls.add(new UnauthorisedCalls.Kind(app, call.kind(), entry != null, refused), what)) {
+            return refused; // Only counted
+        }
         Recorder r = recorder;
         if (r != null) {
             try {
-                r.record(app, call.permission, call.operation, header.getFromURI(), entry, refused);
+                r.record(app, call.permission, call.operation, new URI(addressOfCaller(header)), entry, refused);
             } catch (RuntimeException e) {
                 LOGGER.log(Level.WARNING, "The unauthorised call could not be recorded", e);
             }

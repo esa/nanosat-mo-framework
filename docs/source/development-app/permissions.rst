@@ -104,6 +104,10 @@ so that ground can see which Apps used, or tried to use, a service they were not
 A refused or audited ``add`` or ``remove`` of an entry of the Directory is recorded in the same way,
 with the name of the entry in its ``entry`` field.
 
+If the same caller repeats a call, only the first one in a minute is logged and recorded.
+At the end of the minute, the log says how many more there were.
+All callers without a valid credential count as the same caller.
+
 Modes
 -----
 

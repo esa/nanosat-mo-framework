@@ -36,6 +36,10 @@ A typical configuration sets the global level and overrides specific package lev
    java.util.logging.ConsoleHandler.formatter=java.util.logging.SimpleFormatter
    esa.mo.level=FINE
 
+The log of the Supervisor has a maximum size of 50 MB per day, so that log messages cannot fill the storage.
+When it is reached, the Supervisor logs that, and nothing more until the next day or its next start.
+The property ``esa.mo.nmf.supervisor.maxLogSizePerDayKb`` in ``etc/logging.properties`` sets another maximum, in KB.
+
 Logging from app code
 ---------------------
 
