@@ -40,4 +40,4 @@ jobs:
           mvn --batch-mode -DskipTests -pl nmf-mission-barebone/barebone-space-filesystem package
           -Pgenerate-filesystem -Dgenerate-filesystem.appsIsolation=linux-userspace
       - name: Run the security toolkit
-        run: mvn --batch-mode test -f security-toolkit/pom.xml
+        run: mvn --batch-mode test -f security-toolkit/pom.xml -pl '!dos-tests'

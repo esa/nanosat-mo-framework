@@ -27,5 +27,7 @@
         <module>app-directory-probe</module>
         <module>vulnerability-tests</module>
         <module>access-control-tests</module>
+        <module>app-dos</module>
+        <module>dos-tests</module>
     </modules>
 </project>

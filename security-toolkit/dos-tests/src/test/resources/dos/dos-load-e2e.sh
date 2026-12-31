@@ -1,0 +1,117 @@
+#!/bin/sh
+# =============================================================================
+# Denial-of-service driver (run as root inside the barebone container).
+#
+# Brings up the real barebone Supervisor under linux-userspace isolation with
+# access control enforced, has it install and run the dos App with one load, and
+# measures the Supervisor before the load, while it runs and after it. The
+# measurements are printed as name=value lines between the ---MEASURE--- and
+# ---END--- markers, for the test to check.
+#
+# Arguments:
+#   $1  the load: refused-calls, directory-add or stdout-flood
+#   $2  how many times the App does it
+#   $3  the maximum size of the log of an App in a day, in KB
+# =============================================================================
+set -e
+LOAD=$1
+COUNT=$2
+MAX_APP_LOG_KB=$3
+NMF=/nanosat-mo-framework
+CLI="$NMF/security-tools/cli-tool.jar"
+APP_NAME=dos
+REPORT=/tmp/dos-load-report
+# The supervisor secret that the filesystem was generated with: every CLI call
+# below presents it, as an operator on ground would
+CRED="--credential-file $NMF/bootloader/supervisor-secret.credential"
+
+echo "=== load: $LOAD, count: $COUNT ==="
+
+# java is not on a login shell's PATH nor in the environment the Supervisor
+# gives a launched App, so expose it where the default PATH finds it.
+JAVA_BIN=$(command -v java || echo /opt/java/openjdk/bin/java)
+ln -sf "$JAVA_BIN" /usr/local/bin/java
+
+# sudo is needed for the nmf-admin -> App user switch under linux-userspace.
+command -v sudo >/dev/null 2>&1 || { apt-get update >/dev/null 2>&1; \
+    apt-get install -y --no-install-recommends sudo >/dev/null 2>&1; }
+
+cd "$NMF"
+./setup_linux_userspace.sh > /tmp/setup.log 2>&1 || echo "setup exit=$?"
+CONFIG="$NMF/bootloader/config.properties"
+if grep -q "^access-control=" "$CONFIG"; then
+    sed -i "s/^access-control=.*/access-control=enforce/" "$CONFIG"
+else
+    echo "access-control=enforce" >> "$CONFIG"
+fi
+# The last value of a property is the one that is used
+printf '\nesa.mo.nmf.apps.maxLogSizePerDayKb=%s\n' "$MAX_APP_LOG_KB" >> "$NMF/etc/logging.properties"
+
+echo "=== start the Supervisor as nmf-admin ==="
+su - nmf-admin -c "cd $NMF && ./start_supervisor.sh" > /tmp/boot.log 2>&1 &
+i=0
+while [ $i -lt 90 ]; do [ -f "$NMF/bootloader/boot-confirmed" ] && break; i=$((i+1)); sleep 1; done
+SUPLOG=$(ls -t "$NMF"/logs/supervisor/*.log 2>/dev/null | head -1)
+URI=$(grep -o 'maltcp://[^ ]*-Directory' "$SUPLOG" 2>/dev/null | head -1)
+echo "Directory URI = $URI"
+[ -z "$URI" ] && { echo "NO URI - boot log tail:"; tail -30 /tmp/boot.log; exit 2; }
+
+# The Supervisor runs as nmf-admin, and its JVM is the one java process of that user
+SUP_PID=$(pgrep -u nmf-admin java | head -1)
+
+# $1 is the prefix of the names: before, during or after.
+# The time of a call from ground, which lists the packages as an operator would.
+# Most of it is the start of the CLI.
+ground() {
+    _start=$(date +%s%N)
+    _out=$(java -jar "$CLI" software-management findPackage "*" $CRED -p nanosat-mo-supervisor -r "$URI" 2>&1 || true)
+    _end=$(date +%s%N)
+    if echo "$_out" | grep -q "Package name: "; then
+        echo "$1.ground_ms=$(( (_end - _start) / 1000000 ))"
+    else
+        echo "$1.ground_ms=ERROR: $(echo "$_out" | grep -i "error\|exception" | head -1)"
+    fi
+}
+
+bytes_of() { cat "$@" 2>/dev/null | wc -c; }
+
+# What the Supervisor uses, and what is on the storage
+resources() {
+    echo "$1.supervisor_memory_kb=$(awk '/VmRSS/{print $2}' "/proc/$SUP_PID/status")"
+    echo "$1.supervisor_threads=$(awk '/Threads/{print $2}' "/proc/$SUP_PID/status")"
+    echo "$1.supervisor_log_bytes=$(bytes_of "$NMF"/logs/supervisor/*.log)"
+    echo "$1.app_log_bytes=$(bytes_of "$NMF"/logs/app_$APP_NAME/*.log)"
+    # The Supervisor's Archive is read from its database file, so that no MO call is needed
+    _db=$(find /home -path "*nanosat-mo-supervisor*" -name "comArchive*.db" 2>/dev/null | head -1)
+    rm -f /tmp/archive.json
+    java -jar "$CLI" archive dump /tmp/archive.json -l "$_db" > /dev/null 2>&1 || true
+    echo "$1.archive_objects=$(grep -c '"instanceId"' /tmp/archive.json)"
+    echo "$1.refused_calls_in_the_archive=$(grep -c "org.ccsds.moims.mo.sm.structures.UnauthorisedCall" /tmp/archive.json)"
+}
+
+# The Supervisor requires the checksum approved on ground, as in flight
+PKG=$(basename "$(ls "$NMF"/packages/$APP_NAME-*.nmfpack | head -1)")
+SHA256=$(sha256sum "$NMF/packages/$PKG" | cut -d" " -f1)
+echo "=== install $PKG ==="
+java -jar "$CLI" software-management install "$PKG" --sha256 "$SHA256" $CRED -r "$URI" 2>&1 \
+    | grep -i "installed\|error\|severe\|refused" | head -5 || true
+[ -f "$NMF/apps/$APP_NAME/start_app.sh" ] || { echo "install failed"; tail -20 /tmp/boot.log; exit 3; }
+
+# Tell the App which load to run, in its working directory
+printf 'LOAD=%s\nCOUNT=%s\n' "$LOAD" "$COUNT" > "$NMF/apps/$APP_NAME/dos-load"
+chmod 644 "$NMF/apps/$APP_NAME/dos-load"
+
+echo "---MEASURE---"
+ground before
+resources before
+java -jar "$CLI" apps-launcher run "$APP_NAME" $CRED -r "$URI" 2>&1 | grep -i "error\|severe" | head -5 || true
+i=0
+while [ $i -lt 60 ] && [ ! -f "$REPORT" ]; do ground during; i=$((i+1)); done
+ground after
+resources after
+sed 's/^/app./' "$REPORT" 2>/dev/null || echo "app.NO_REPORT=yes"
+echo "---END---"
+
+echo "---APP-LOG---"
+tail -c 1000 "$NMF"/logs/app_$APP_NAME/*.log 2>/dev/null || true
+echo "---END---"

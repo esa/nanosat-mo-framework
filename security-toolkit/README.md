@@ -14,6 +14,9 @@ Security projects for the NanoSat MO Framework.
 * `app-directory-probe/` — a benign NMF app that tries to take over the Supervisor's entry in the
   Directory service, packaged both as `directory-probe` and as `nanosat-mo-supervisor`. A test
   installs and runs each package through the real Supervisor and checks that ground still reaches it.
+* `app-dos/` — a benign NMF app that runs one bounded load, chosen by a file in its working
+  directory, then stops.
+* `dos-tests/` — the denial-of-service tests, which use `app-dos` (see below).
 * Further projects will be added, such as a malicious app used to exercise the framework's
   defences.
 
@@ -24,6 +27,23 @@ component either in a container (for a network-facing component, so a still-vuln
 run without putting the host at risk) or in-process (for a self-contained check whose payload is
 fully under the test's control). The probes are benign: they detect a weakness without exploiting
 it. See [SECURITY_ADVISORIES.md](SECURITY_ADVISORIES.md) for the vulnerabilities themselves.
+
+### Denial-of-service tests
+
+An app that misbehaves, by a bug or on purpose, must not stop the Supervisor from serving the others.
+Each test has the real Supervisor install and run `app-dos` with one load, and measures the Supervisor
+before, during and after it.
+
+| Load | What is checked |
+|---|---|
+| The app calls a service without the permission for it, 5,000 times | It leaves two records at most |
+| The app adds its own Directory entry again, 5,000 times | The Archive does not grow |
+| The app prints 100,000 lines | Its log stays below its maximum size |
+
+In all of them, the calls from ground must be answered, and the log of the app must not exceed its
+maximum.
+These tests have their own CI job, [`dos.yml`](../.github/workflows/dos.yml): a new case can fail there
+until its defence is in place.
 
 ### Requirements
 
@@ -38,7 +58,7 @@ prerequisites are missing. From the repository root:
 ```
 mvn -DskipTests install
 mvn -DskipTests -Passembly-with-dependencies -pl nmf-mission-simulator-orekit/cubesat-spacecraft-simulator,sdk/cli-tool install
-mvn -DskipTests -f security-toolkit/pom.xml -pl app-privilege-probe package
+mvn -DskipTests -f security-toolkit/pom.xml -pl app-privilege-probe,app-dos package
 mvn -DskipTests -pl nmf-mission-barebone/barebone-space-filesystem package -Pgenerate-filesystem -Dgenerate-filesystem.appsIsolation=linux-userspace
 mvn test -f security-toolkit/pom.xml
 ```
