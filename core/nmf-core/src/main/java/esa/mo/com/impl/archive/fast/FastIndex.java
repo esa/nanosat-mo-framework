@@ -25,7 +25,10 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -60,6 +63,11 @@ public abstract class FastIndex<T> {
     protected HashMap<T, Integer> fastID;
     /** The fast i dreverse. */
     protected HashMap<Integer, T> fastIDreverse;
+    /** The keys of the entries that are not in the database yet. */
+    private final Set<Integer> newKeys = new HashSet<>();
+    /** The keys of the new entries that the current transaction has written. */
+    private final Set<Integer> writtenKeys = new HashSet<>();
+    private boolean initialized = false;
 
     /**
      * Creates a new {@code FastIndex}.
@@ -68,6 +76,17 @@ public abstract class FastIndex<T> {
      * @param table the table
      */
     public FastIndex(final DatabaseBackend dbBackend, String table) {
+        this(dbBackend, table, "VARCHAR");
+    }
+
+    /**
+     * Creates a new {@code FastIndex}.
+     *
+     * @param dbBackend the database backend
+     * @param table the table
+     * @param columnType the type of the column that holds the values
+     */
+    protected FastIndex(final DatabaseBackend dbBackend, String table, String columnType) {
         this.fastID = new HashMap<>();
         this.fastIDreverse = new HashMap<>();
         this.dbBackend = dbBackend;
@@ -76,20 +95,35 @@ public abstract class FastIndex<T> {
         QUERY_SELECT = "SELECT id, value FROM " + table;
         QUERY_INSERT = "INSERT INTO " + table + " (id, value) VALUES (?, ?)";
         CREATE_TABLE = "CREATE TABLE IF NOT EXISTS " + table +
-            " (id INTEGER NOT NULL, value VARCHAR, PRIMARY KEY (id))";
+            " (id INTEGER NOT NULL, value " + columnType + ", PRIMARY KEY (id))";
     }
 
     /**
-     * Initializes the in-memory index.
+     * Returns the value that is stored for an entry.
+     *
+     * @param value the value of the entry
+     * @return the value of the column
+     */
+    protected Object toColumn(final T value) {
+        return value;
+    }
+
+    /**
+     * Returns the value of an entry from the stored one.
+     *
+     * @param column the value of the column
+     * @return the value of the entry
+     */
+    @SuppressWarnings("unchecked")
+    protected T fromColumn(final Object column) {
+        return (T) column;
+    }
+
+    /**
+     * Initializes the in-memory index. The other methods wait until this is done.
      */
     public synchronized void init() {
-        // Retrieve all the ids and providerURIs from the Database
-        try {
-            dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-        }
-
+        // Retrieve all the ids and values from the Database
         int max = 0;
         try {
             Connection c = dbBackend.getConnection();
@@ -99,7 +133,7 @@ public abstract class FastIndex<T> {
 
             while (rs.next()) {
                 int id = rs.getInt(1);
-                T value = (T) rs.getObject(2);
+                T value = this.fromColumn(rs.getObject(2));
                 this.fastID.put(value, id);
                 this.fastIDreverse.put(id, value);
 
@@ -107,10 +141,29 @@ public abstract class FastIndex<T> {
             }
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
+        } finally {
+            uniqueId = new AtomicInteger(max);
+            initialized = true;
+            this.notifyAll();
         }
+    }
 
-        uniqueId = new AtomicInteger(max);
-        dbBackend.getAvailability().release();
+    /**
+     * Waits until the index is initialized, which another thread does.
+     */
+    protected final synchronized void waitForInit() {
+        boolean interrupted = false;
+
+        while (!initialized) {
+            try {
+                this.wait();
+            } catch (InterruptedException ex) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -120,6 +173,7 @@ public abstract class FastIndex<T> {
      * @return {@code true} if it exists
      */
     public synchronized boolean exists(final T value) {
+        this.waitForInit();
         return (this.fastID.get(value) != null);
     }
 
@@ -130,23 +184,30 @@ public abstract class FastIndex<T> {
      * @return {@code true} if it exists
      */
     public synchronized boolean exists(final Integer key) {
+        this.waitForInit();
         return (this.fastIDreverse.get(key) != null);
     }
 
     /**
-     * Clears the index.
+     * Deletes all the entries from the database, as part of a transaction. To
+     * be followed by {@link #clear()}, once the transaction is committed.
+     *
+     * @throws SQLException if the entries cannot be deleted
      */
-    public synchronized void resetTable() {
+    public synchronized void deleteEntries() throws SQLException {
+        try (Statement statement = dbBackend.getConnection().createStatement()) {
+            statement.execute(QUERY_DELETE);
+        }
+    }
+
+    /**
+     * Clears the in-memory index.
+     */
+    public synchronized void clear() {
         this.fastID = new HashMap<>();
         this.fastIDreverse = new HashMap<>();
+        this.newKeys.clear();
         uniqueId = new AtomicInteger(0);
-
-        try {
-            Connection c = dbBackend.getConnection();
-            c.createStatement().execute(QUERY_DELETE);
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-        }
     }
 
     /**
@@ -157,6 +218,7 @@ public abstract class FastIndex<T> {
      * @throws Exception if the operation fails
      */
     public synchronized T getValue(final Integer key) throws Exception {
+        this.waitForInit();
         final T value = this.fastIDreverse.get(key);
 
         if (value == null) {
@@ -174,6 +236,7 @@ public abstract class FastIndex<T> {
      * @throws Exception if the operation fails
      */
     public synchronized Integer getKey(final T value) throws Exception {
+        this.waitForInit();
         final Integer key = this.fastID.get(value);
 
         if (key == null) {
@@ -184,32 +247,51 @@ public abstract class FastIndex<T> {
     }
 
     /**
-     * Adds the given value to the index and returns its assigned key.
+     * Adds the given value to the index and returns its assigned key. The entry
+     * is written to the database together with the first object that needs it.
      *
      * @param value the value
      * @return the assigned key
      */
-    public Integer addNewEntry(final T value) {
+    public synchronized Integer addNewEntry(final T value) {
         final int key = uniqueId.incrementAndGet();
         this.fastID.put(value, key);
         this.fastIDreverse.put(key, value);
-
-        try {
-            dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-        }
-
-        try {
-            insertStmt.setObject(1, key);
-            insertStmt.setObject(2, value);
-            insertStmt.execute();
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-        }
-
-        dbBackend.getAvailability().release();
+        this.newKeys.add(key);
         return key;
+    }
+
+    /**
+     * Writes an entry to the database, if it is a new one, as part of the
+     * transaction of an object that needs it.
+     *
+     * @param key the key of the entry
+     * @throws SQLException if the entry cannot be written
+     */
+    public synchronized void writeIfNew(final Integer key) throws SQLException {
+        if (this.newKeys.contains(key) && !this.writtenKeys.contains(key)) {
+            insertStmt.setObject(1, key);
+            insertStmt.setObject(2, this.toColumn(this.fastIDreverse.get(key)));
+            // As a batch: if executeUpdate() fails, the SQLite driver closes the statement
+            insertStmt.addBatch();
+            insertStmt.executeBatch();
+            this.writtenKeys.add(key);
+        }
+    }
+
+    /**
+     * Notes whether the entries that the last transaction wrote are now in the
+     * database. If not, they are written again with the next object that needs
+     * them.
+     *
+     * @param committed true if the transaction was committed, false if it was
+     * rolled back
+     */
+    public synchronized void endTransaction(final boolean committed) {
+        if (committed) {
+            this.newKeys.removeAll(this.writtenKeys);
+        }
+        this.writtenKeys.clear();
     }
 
 }

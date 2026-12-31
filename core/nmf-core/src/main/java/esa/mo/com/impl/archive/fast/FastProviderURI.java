@@ -50,6 +50,7 @@ public class FastProviderURI extends FastIndex<String> {
         if (providerURI == null) {
             return 0;
         }
+        this.waitForInit();
         final Integer id = this.fastID.get(providerURI.getValue());
         return (id == null) ? this.addNewEntry(providerURI.getValue()) : id;
     }
@@ -68,6 +69,7 @@ public class FastProviderURI extends FastIndex<String> {
         // The id is looked up first: an id this does not hold gives nothing
         // back, and wrapping that in a URI would hand out a URI of nothing
         // rather than saying so.
+        this.waitForInit();
         final String providerURI = this.fastIDreverse.get(id);
 
         if (providerURI == null) {

@@ -30,9 +30,12 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.ccsds.moims.mo.com.structures.ArchiveDetails;
+import org.ccsds.moims.mo.com.structures.ArchiveDetailsList;
 import org.ccsds.moims.mo.com.structures.ObjectType;
 import org.ccsds.moims.mo.mal.structures.Identifier;
 import org.ccsds.moims.mo.mal.structures.IdentifierList;
+import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mal.structures.UOctet;
 import org.ccsds.moims.mo.mal.structures.URI;
 import org.ccsds.moims.mo.mal.structures.UShort;
@@ -42,7 +45,9 @@ import org.junit.Test;
  * Measures how fast the COM Archive assigns and looks up the ids of domains,
  * object types and provider URIs, through the fast indexes of the
  * {@link ArchiveManager}. It fills each index with {@value #NUMBER_OF_OBJECTS}
- * entries, then reads them all back.
+ * entries, then reads them all back. An entry is written to the database with
+ * the first object that needs it, so the test also stores
+ * {@value #NUMBER_OF_STORES} objects, each with entries of its own.
  *
  * <p>
  * The archive is written to a temporary database file, which is deleted at the
@@ -56,6 +61,7 @@ import org.junit.Test;
 public class ArchivePerformanceTest {
 
     private static final int NUMBER_OF_OBJECTS = 10000;
+    private static final int NUMBER_OF_STORES = 1000;
 
     private static final String PROP_JDBC_URL = "esa.nmf.archive.persistence.jdbc.url";
 
@@ -136,6 +142,15 @@ public class ArchivePerformanceTest {
             }
             recordAverage("uri_read", time);
             recordTotal("reading", start);
+
+            start = System.nanoTime();
+            for (int i = 0; i < NUMBER_OF_STORES; i++) {
+                ArchiveDetailsList details = new ArchiveDetailsList();
+                details.add(new ArchiveDetails(1L, null, Time.now(), uri(i)));
+                archive.insertEntries(objectType(i), domain(i), details, null, null);
+            }
+            archive.getTransactionsProcessor().submitExternalTransactionExecutorTask(() -> null).get();
+            recordTotal("storing_" + NUMBER_OF_STORES, start);
 
             recordTotal("whole_test", testBegin);
             save();

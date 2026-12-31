@@ -24,7 +24,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Semaphore;
 
 /**
  * Reads the highest id, up to a limit, of the objects of one type and domain.
@@ -46,22 +45,15 @@ final class CallableGetHighestCOMObjectId implements Callable<Long> {
     }
 
     @Override
-    public Long call() throws InterruptedException, SQLException {
-        Semaphore availability = this.transactionsProcessor.dbBackend.getAvailability();
-        availability.acquire();
+    public Long call() throws SQLException {
+        PreparedStatement stmt = this.transactionsProcessor.dbBackend.getPreparedStatements().getSelectMaxObjId();
+        stmt.setInt(1, objTypeId);
+        stmt.setInt(2, domainId);
+        stmt.setLong(3, limit);
 
-        try {
-            PreparedStatement stmt = this.transactionsProcessor.dbBackend.getPreparedStatements().getSelectMaxObjId();
-            stmt.setInt(1, objTypeId);
-            stmt.setInt(2, domainId);
-            stmt.setLong(3, limit);
-
-            try (ResultSet rs = stmt.executeQuery()) {
-                rs.next();
-                return rs.getLong(1); // 0 if it is NULL
-            }
-        } finally {
-            availability.release();
+        try (ResultSet rs = stmt.executeQuery()) {
+            rs.next();
+            return rs.getLong(1); // 0 if it is NULL
         }
     }
 }

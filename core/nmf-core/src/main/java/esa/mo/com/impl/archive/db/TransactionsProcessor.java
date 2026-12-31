@@ -20,9 +20,11 @@
  */
 package esa.mo.com.impl.archive.db;
 
+import esa.mo.com.impl.archive.fast.FastDomain;
+import esa.mo.com.impl.archive.fast.FastObjectType;
+import esa.mo.com.impl.archive.fast.FastProviderURI;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -32,8 +34,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.structures.ArchiveQuery;
@@ -44,8 +48,7 @@ import org.ccsds.moims.mo.mal.structures.LongList;
 
 /**
  * The Transactions Processor is responsible for executing the transactions with
- * the database. It has one general executor with 2 threads for flushing the
- * generated COM Events and a single thread executor for orderly executing the
+ * the database. It has a single thread executor for orderly executing the
  * interactions with the database. It includes an optimization for batch stores,
  * basically, if many stores are received sequentially, they will be
  * consolidated and executed in one single transaction.
@@ -57,15 +60,19 @@ public class TransactionsProcessor {
     /** The db backend. */
     public final DatabaseBackend dbBackend;
 
+    /** How long a write is tried again while another process has locked the database. */
+    private static final long MAXIMUM_LOCK_TIME = TimeUnit.SECONDS.toNanos(60);
+    private static final long LOCK_RETRY_TIME = TimeUnit.MILLISECONDS.toNanos(100);
+
+    private final FastObjectType objectTypes;
+    private final FastDomain domains;
+    private final FastProviderURI providers;
+
     // This executor is responsible for the interactions with the db
     // Guarantees sequential order
     private final ExecutorService dbTransactionsExecutor = Executors.newSingleThreadExecutor(new DBThreadFactory(
         "Archive_DBTransactionsProcessor"));
 
-    // This executor is expecting "short-lived" runnables that generate Events.
-    // 2 Threads minimum because we need to acquire the lock from 2 different tasks during startup
-    final ExecutorService generalExecutor = Executors.newFixedThreadPool(2, new DBThreadFactory(
-        "Archive_GeneralProcessor"));
     private final AtomicBoolean sequencialStoring;
 
     final LinkedBlockingQueue<StoreCOMObjectsContainer> storeQueue;
@@ -74,21 +81,18 @@ public class TransactionsProcessor {
      * Creates a new {@code TransactionsProcessor}.
      *
      * @param dbBackend the database backend
+     * @param objectTypes the object types
+     * @param domains the domains
+     * @param providers the providers
      */
-    public TransactionsProcessor(DatabaseBackend dbBackend) {
+    public TransactionsProcessor(DatabaseBackend dbBackend, FastObjectType objectTypes,
+            FastDomain domains, FastProviderURI providers) {
         this.dbBackend = dbBackend;
+        this.objectTypes = objectTypes;
+        this.domains = domains;
+        this.providers = providers;
         this.storeQueue = new LinkedBlockingQueue<>();
         this.sequencialStoring = new AtomicBoolean(false);
-    }
-
-    /**
-     * Submits a task to the general (event-flushing) executor.
-     *
-     * @param task the task
-     */
-    public void submitExternalTaskGeneral(final Runnable task) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-        generalExecutor.execute(task);
     }
 
     /**
@@ -114,17 +118,82 @@ public class TransactionsProcessor {
     }
 
     /**
-     * Resizes the database file to match its contents.
+     * Runs the given writes in one transaction. If they fail, nothing of them is
+     * left in the database. If another process has locked the database, they are
+     * tried again for some time. Only the thread that executes the transactions
+     * may call this.
+     *
+     * @param writes the writes
+     * @throws SQLException if the writes failed
      */
-    public void vacuum() {
-        try {
-            Connection c = dbBackend.getConnection();
-            LOGGER.log(Level.FINE, "Vacuuming database");
-            Statement query = c.createStatement();
-            query.executeUpdate("VACUUM");
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Failed to vacuum database", ex);
+    public void runInTransaction(final Writes writes) throws SQLException {
+        final Connection c = dbBackend.getConnection();
+        final long lastTry = System.nanoTime() + MAXIMUM_LOCK_TIME;
+
+        while (true) {
+            boolean committed = false;
+            try {
+                c.setAutoCommit(false);
+                writes.run();
+                c.commit();
+                committed = true;
+                return;
+            } catch (SQLException ex) {
+                if (!dbBackend.isLocked(ex) || System.nanoTime() > lastTry) {
+                    throw ex;
+                }
+            } finally {
+                this.endTransaction(c, committed);
+            }
+
+            LockSupport.parkNanos(LOCK_RETRY_TIME);
         }
+    }
+
+    private void endTransaction(final Connection c, final boolean committed) {
+        objectTypes.endTransaction(committed);
+        domains.endTransaction(committed);
+        providers.endTransaction(committed);
+
+        try {
+            if (!committed) {
+                c.rollback();
+            }
+        } catch (SQLException ex) {
+            // SQLite has already done it, for example because the disk is full
+            LOGGER.log(Level.FINE, "The transaction is already rolled back", ex);
+        }
+
+        try {
+            c.setAutoCommit(true);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.FINE, "There is no transaction to end", ex);
+        }
+    }
+
+    /**
+     * Writes the type, the domain and the provider of an object, if they are not
+     * in the database yet, as part of the transaction of the object.
+     */
+    void writeNewEntries(final COMObjectEntity obj) throws SQLException {
+        objectTypes.writeIfNew(obj.getObjectTypeId());
+        domains.writeIfNew(obj.getDomainId());
+        providers.writeIfNew(obj.getProviderURI());
+    }
+
+    /**
+     * Returns the text that describes an object in the log.
+     */
+    String describe(final Integer objTypeId, final Integer domainId, final Long objId) {
+        String key;
+
+        try {
+            key = "type " + objectTypes.getObjectType(objTypeId) + ", domain " + domains.getDomain(domainId);
+        } catch (Exception ex) { // One of them is not known
+            key = "type id " + objTypeId + ", domain id " + domainId;
+        }
+
+        return "object " + objId + ", " + key;
     }
 
     /**
@@ -271,12 +340,11 @@ public class TransactionsProcessor {
     }
 
     /**
-     * Inserts the given COM objects, then runs the event-publishing callback.
+     * Inserts the given COM objects.
      *
      * @param perObjs the per objs
-     * @param publishEvents the publish events
      */
-    public void insert(final ArrayList<COMObjectEntity> perObjs, final Runnable publishEvents) {
+    public void insert(final ArrayList<COMObjectEntity> perObjs) {
         final boolean isSequential = this.sequencialStoring.get();
         final StoreCOMObjectsContainer container = new StoreCOMObjectsContainer(perObjs, isSequential);
 
@@ -288,7 +356,7 @@ public class TransactionsProcessor {
             Logger.getLogger(TransactionsProcessor.class.getName()).log(Level.SEVERE, "Something went wrong...", ex);
         }
 
-        dbTransactionsExecutor.execute(new RunnableInsert(this, publishEvents));
+        dbTransactionsExecutor.execute(new RunnableInsert(this));
     }
 
     /**
@@ -297,24 +365,22 @@ public class TransactionsProcessor {
      * @param objTypeId the object type id
      * @param domainId the domain id
      * @param objIds the object ids
-     * @param publishEvents the publish events
      */
-    public void remove(final Integer objTypeId, final Integer domainId, final LongList objIds, final Runnable publishEvents) {
+    public void remove(final Integer objTypeId, final Integer domainId, final LongList objIds) {
         this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
 
-        dbTransactionsExecutor.execute(new RunnableRemove(this, publishEvents, objTypeId, domainId, objIds));
+        dbTransactionsExecutor.execute(new RunnableRemove(this, objTypeId, domainId, objIds));
     }
 
     /**
-     * Updates the given COM objects, then runs the event-publishing callback.
+     * Updates the given COM objects.
      *
      * @param newObjs the new objs
-     * @param publishEvents the publish events
      */
-    public void update(final ArrayList<COMObjectEntity> newObjs, final Runnable publishEvents) {
+    public void update(final ArrayList<COMObjectEntity> newObjs) {
         this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
 
-        dbTransactionsExecutor.execute(new RunnableUpdate(this, publishEvents, newObjs));
+        dbTransactionsExecutor.execute(new RunnableUpdate(this, newObjs));
     }
 
     /**
@@ -392,19 +458,31 @@ public class TransactionsProcessor {
     }
 
     /**
-     * Stops accepting new database interactions and runs the given finalising task.
-     *
-     * @param task the task
+     * Waits until the database interactions so far are done.
      */
-    public void stopInteractions(final Callable<?> task) {
+    public void stopInteractions() {
         this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-        Future<?> future = dbTransactionsExecutor.submit(task);
+        Future<?> future = dbTransactionsExecutor.submit(() -> null);
 
         try {
             future.get();
         } catch (InterruptedException | ExecutionException ex) {
             LOGGER.log(Level.SEVERE, null, ex);
         }
+    }
+
+    /**
+     * Writes to the database, which can fail.
+     */
+    @FunctionalInterface
+    public interface Writes {
+
+        /**
+         * Executes the writes.
+         *
+         * @throws SQLException if one of them fails
+         */
+        void run() throws SQLException;
     }
 
     /**

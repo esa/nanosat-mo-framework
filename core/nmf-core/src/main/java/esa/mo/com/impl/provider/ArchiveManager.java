@@ -28,11 +28,9 @@ import esa.mo.com.impl.archive.fast.FastObjId;
 import esa.mo.com.impl.archive.fast.FastObjectType;
 import esa.mo.com.impl.archive.fast.FastProviderURI;
 import esa.mo.com.impl.util.HelperCOM;
-import java.sql.Connection;
-import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -65,59 +63,42 @@ public class ArchiveManager {
      */
     public ArchiveManager() {
         this.dbBackend = new DatabaseBackend();
-        this.dbProcessor = new TransactionsProcessor(dbBackend);
 
         // Start the separate lists for the "fast" generation of objIds
         this.fastDomain = new FastDomain(dbBackend);
         this.fastProviderURI = new FastProviderURI(dbBackend);
-        this.fastObjId = new FastObjId(dbProcessor);
         this.fastObjectType = new FastObjectType(dbBackend);
+        this.dbProcessor = new TransactionsProcessor(dbBackend, fastObjectType, fastDomain, fastProviderURI);
+        this.fastObjId = new FastObjId(dbProcessor);
     }
 
     /**
      * Initializes the archive manager and its fast indexes.
      */
     public synchronized void init() {
-        final ArchiveManager manager = this;
-
         this.dbProcessor.submitExternalTaskDBTransactions(() -> {
-            synchronized (manager) {
-                long timestamp = System.currentTimeMillis();
-                Logger.getLogger(ArchiveManager.class.getName()).log(
-                        Level.INFO, "Starting Archive Backend in a dedicated thread...");
-                this.dbBackend.startBackendDatabase(this.dbProcessor);
-                timestamp = System.currentTimeMillis() - timestamp;
-                Logger.getLogger(ArchiveManager.class.getName()).log(Level.INFO,
-                        "Archive Backend started in " + timestamp + " ms! "
-                        + "Initializing Fast classes...");
+            long timestamp = System.currentTimeMillis();
+            Logger.getLogger(ArchiveManager.class.getName()).log(
+                    Level.INFO, "Starting Archive Backend in a dedicated thread...");
+            this.dbBackend.startBackendDatabase(this.dbProcessor);
+            timestamp = System.currentTimeMillis() - timestamp;
+            Logger.getLogger(ArchiveManager.class.getName()).log(Level.INFO,
+                    "Archive Backend started in " + timestamp + " ms! "
+                    + "Initializing Fast classes...");
 
-                long timestamp2 = System.currentTimeMillis();
-                fastDomain.init();
-                fastObjectType.init();
-                fastProviderURI.init();
-                timestamp2 = System.currentTimeMillis() - timestamp2;
-                Logger.getLogger(ArchiveManager.class.getName()).log(Level.INFO,
-                        "The Fast classes were initialized in " + timestamp2 + " ms");
-                dbBackend.getAvailability().release();
-            }
+            long timestamp2 = System.currentTimeMillis();
+            fastDomain.init();
+            fastObjectType.init();
+            fastProviderURI.init();
+            timestamp2 = System.currentTimeMillis() - timestamp2;
+            Logger.getLogger(ArchiveManager.class.getName()).log(Level.INFO,
+                    "The Fast classes were initialized in " + timestamp2 + " ms");
         });
     }
 
     void close() {
         // Forces the code to wait until all the stores are flushed
-        this.dbProcessor.stopInteractions(new Callable<Void>() {
-            @Override
-            public Void call() {
-                try {
-                    dbBackend.getAvailability().acquire();
-                } catch (InterruptedException ex) {
-                    Logger.getLogger(ArchiveManager.class.getName()).log(
-                            Level.SEVERE, "The thread was interrupted!", ex);
-                }
-                dbBackend.getAvailability().release();
-                return null;
-            }
-        });
+        this.dbProcessor.stopInteractions();
     }
 
     /**
@@ -134,28 +115,20 @@ public class ArchiveManager {
         this.dbProcessor.resetMainTable(() -> {
             Logger.getLogger(ArchiveManager.class.getName()).log(
                     Level.INFO, "(1) Starting to reset the table...");
-            try {
-                dbBackend.getAvailability().acquire();
-            } catch (InterruptedException ex) {
-                Logger.getLogger(ArchiveManager.class.getName()).log(
-                        Level.SEVERE, null, ex);
-            }
-
-            try {
-                Connection c = dbBackend.getConnection();
-                c.createStatement().execute("DELETE FROM COMObjectEntity");
-            } catch (SQLException ex) {
-                Logger.getLogger(ArchiveManager.class.getName()).log(
-                        Level.SEVERE, null, ex);
-            }
+            this.dbProcessor.runInTransaction(() -> {
+                try (Statement statement = dbBackend.getConnection().createStatement()) {
+                    statement.execute("DELETE FROM COMObjectEntity");
+                }
+                fastDomain.deleteEntries();
+                fastProviderURI.deleteEntries();
+            });
 
             Logger.getLogger(ArchiveManager.class.getName()).log(Level.INFO,
                     "(2) Reset done for the COM table! Reseting Fast classes...");
 
             fastObjId.resetFastIDs();
-            fastDomain.resetTable();
-            fastProviderURI.resetTable();
-            dbBackend.getAvailability().release();
+            fastDomain.clear();
+            fastProviderURI.clear();
 
             Logger.getLogger(ArchiveManager.class.getName()).log(
                     Level.INFO, "(3) Reset done for all Fast classes!");
@@ -352,7 +325,7 @@ public class ArchiveManager {
                     objBody));
         }
 
-        this.dbProcessor.insert(perObjsEntities, null);
+        this.dbProcessor.insert(perObjsEntities);
         return objIds;
     }
 
@@ -387,7 +360,7 @@ public class ArchiveManager {
             newObjs.add(newObj);
         }
 
-        this.dbProcessor.update(newObjs, null);
+        this.dbProcessor.update(newObjs);
     }
 
     /**
@@ -403,7 +376,7 @@ public class ArchiveManager {
             final LongList objIds, final MALInteraction interaction) {
         final Integer objTypeId = this.fastObjectType.getObjectTypeId(objType);
         final int domainId = this.fastDomain.getDomainId(domain);
-        this.dbProcessor.remove(objTypeId, domainId, objIds, null);
+        this.dbProcessor.remove(objTypeId, domainId, objIds);
         return objIds;
     }
 

@@ -41,12 +41,6 @@ final class CallableGetAllCOMObjectIds implements Callable<LongList> {
 
     @Override
     public LongList call() {
-        try {
-            this.transactionsProcessor.dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
-        }
-
         LongList objIds = new LongList();
 
         try {
@@ -62,7 +56,6 @@ final class CallableGetAllCOMObjectIds implements Callable<LongList> {
             TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
         }
 
-        this.transactionsProcessor.dbBackend.getAvailability().release();
         return objIds;
     }
 }

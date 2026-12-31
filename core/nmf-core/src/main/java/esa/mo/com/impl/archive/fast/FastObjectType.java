@@ -24,12 +24,7 @@ import esa.mo.com.impl.archive.db.DatabaseBackend;
 import esa.mo.com.impl.archive.db.TransactionsProcessor;
 import esa.mo.com.impl.provider.ArchiveManager;
 import esa.mo.com.impl.util.HelperCOM;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.structures.ObjectType;
@@ -49,41 +44,12 @@ public class FastObjectType extends FastIndex<Long> {
      * @param dbBackend the database backend
      */
     public FastObjectType(final DatabaseBackend dbBackend) {
-        super(dbBackend, TABLE_NAME);
+        super(dbBackend, TABLE_NAME, "BIGINT");
     }
 
     @Override
-    public synchronized void init() {
-        // Retrieve all the ids and objectTypes from the Database
-        try {
-            dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            Logger.getLogger(FastObjectType.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        int max = 0;
-        try {
-            Connection c = dbBackend.getConnection();
-            Statement query = c.createStatement();
-            query.execute("CREATE TABLE IF NOT EXISTS " + TABLE_NAME +
-                " (id INTEGER NOT NULL, value BIGINT, PRIMARY KEY (id))");
-            insertStmt = c.prepareStatement(QUERY_INSERT);
-            ResultSet rs = query.executeQuery(QUERY_SELECT);
-
-            while (rs.next()) {
-                int id = rs.getInt(1);
-                Long objType = TransactionsProcessor.convert2Long(rs.getObject(2));
-                this.fastID.put(objType, id);
-                this.fastIDreverse.put(id, objType);
-
-                max = (id > max) ? id : max;
-            }
-        } catch (SQLException ex) {
-            Logger.getLogger(FastObjectType.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        uniqueId = new AtomicInteger(max);
-        dbBackend.getAvailability().release();
+    protected Long fromColumn(final Object column) {
+        return TransactionsProcessor.convert2Long(column);
     }
 
     /**
@@ -93,6 +59,7 @@ public class FastObjectType extends FastIndex<Long> {
      * @return the object type id
      */
     public synchronized Integer getObjectTypeId(final ObjectType objectType) {
+        this.waitForInit();
         final Long longObjType = HelperCOM.generateSubKey(objectType);
         final Integer id = this.fastID.get(longObjType);
         return (id == null) ? this.addNewEntry(longObjType) : id;
@@ -105,6 +72,7 @@ public class FastObjectType extends FastIndex<Long> {
      * @return the object type ids
      */
     public synchronized IntegerList getObjectTypeIds(final ObjectType objectType) {
+        this.waitForInit();
         final IntegerList ids = new IntegerList();
 
         if (ArchiveManager.objectTypeContainsWildcard(objectType)) {
@@ -141,6 +109,7 @@ public class FastObjectType extends FastIndex<Long> {
      * @throws Exception if the operation fails
      */
     public synchronized ObjectType getObjectType(final Integer id) throws Exception {
+        this.waitForInit();
         final Long objectType = this.fastIDreverse.get(id);
 
         if (objectType == null) {

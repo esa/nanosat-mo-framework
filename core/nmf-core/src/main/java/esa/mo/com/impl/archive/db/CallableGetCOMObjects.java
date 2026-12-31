@@ -56,12 +56,6 @@ public final class CallableGetCOMObjects implements Callable<List<COMObjectEntit
 
     @Override
     public List<COMObjectEntity> call() {
-        try {
-            this.transactionsProcessor.dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
-        }
-
         List<COMObjectEntity> perObjs = new ArrayList<>();
         Connection c = this.transactionsProcessor.dbBackend.getConnection();
 
@@ -93,7 +87,6 @@ public final class CallableGetCOMObjects implements Callable<List<COMObjectEntit
             TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
         }
 
-        this.transactionsProcessor.dbBackend.getAvailability().release();
         return perObjs;
     }
 }

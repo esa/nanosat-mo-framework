@@ -130,16 +130,7 @@ public abstract class CallableGenericQuery<T> implements Callable<T> {
             }
         }
 
-        try {
-            this.transactionsProcessor.dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
-        }
-
-        T ret = innerCall(queryString);
-        this.transactionsProcessor.dbBackend.getAvailability().release();
-        return ret;
-        // return perObjs;
+        return innerCall(queryString);
     }
 
     /**

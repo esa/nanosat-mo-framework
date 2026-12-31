@@ -20,75 +20,47 @@
  */
 package esa.mo.com.impl.archive.db;
 
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.logging.Level;
 
-final class RunnableUpdate implements Runnable {
+final class RunnableUpdate extends RunnableWrite<COMObjectEntity> {
 
-    private final TransactionsProcessor transactionsProcessor;
-    private final Runnable publishEvents;
     private final ArrayList<COMObjectEntity> newObjs;
 
-    RunnableUpdate(TransactionsProcessor transactionsProcessor, Runnable publishEvents,
-            ArrayList<COMObjectEntity> newObjs) {
-        this.transactionsProcessor = transactionsProcessor;
-        this.publishEvents = publishEvents;
+    RunnableUpdate(TransactionsProcessor transactionsProcessor, ArrayList<COMObjectEntity> newObjs) {
+        super(transactionsProcessor);
         this.newObjs = newObjs;
     }
 
     @Override
     public void run() {
-        try {
-            this.transactionsProcessor.dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
-        }
+        this.write(newObjs);
+    }
 
-        try {
-            Connection c = this.transactionsProcessor.dbBackend.getConnection();
-            c.setAutoCommit(false);
+    @Override
+    PreparedStatement getStatement() {
+        return transactionsProcessor.dbBackend.getPreparedStatements().getUpdateCOMObjects();
+    }
 
-            PreparedStatement update = transactionsProcessor.dbBackend.getPreparedStatements().getUpdateCOMObjects();
+    @Override
+    void setParameters(final PreparedStatement update, final COMObjectEntity obj) throws SQLException {
+        transactionsProcessor.writeNewEntries(obj);
+        update.setObject(1, obj.getObjectTypeId());
+        update.setObject(2, obj.getObjectId());
+        update.setObject(3, obj.getDomainId());
+        update.setObject(4, obj.getObjectEncoded());
+        update.setObject(5, obj.getProviderURI());
+        update.setObject(6, obj.getRelatedLink());
+        update.setObject(7, obj.getTimestamp().getValue());
 
-            // Generate the object Ids if needed and the persistence objects to be removed
-            for (int i = 0; i < newObjs.size(); i++) {
-                COMObjectEntity obj = newObjs.get(i);
-                update.setObject(1, obj.getObjectTypeId());
-                update.setObject(2, obj.getObjectId());
-                update.setObject(3, obj.getDomainId());
-                update.setObject(4, obj.getObjectEncoded());
-                update.setObject(5, obj.getProviderURI());
-                update.setObject(6, obj.getRelatedLink());
-                update.setObject(7, obj.getTimestamp().getValue());
+        update.setObject(8, obj.getObjectTypeId());
+        update.setObject(9, obj.getDomainId());
+        update.setObject(10, obj.getObjectId());
+    }
 
-                update.setObject(8, newObjs.get(i).getObjectTypeId());
-                update.setObject(9, newObjs.get(i).getDomainId());
-                update.setObject(10, newObjs.get(i).getObjectId());
-                update.addBatch();
-
-                // Flush every 1k objects...
-                if (i != 0) {
-                    if ((i % 1000) == 0) {
-                        TransactionsProcessor.LOGGER.log(Level.FINE, "Flushing the data after 1000 serial stores...");
-
-                        update.executeBatch();
-                        update.clearBatch();
-                    }
-                }
-            }
-
-            update.executeBatch();
-            c.setAutoCommit(true);
-        } catch (SQLException ex) {
-            TransactionsProcessor.LOGGER.log(Level.SEVERE, null, ex);
-        }
-        this.transactionsProcessor.dbBackend.getAvailability().release();
-
-        if (publishEvents != null) {
-            this.transactionsProcessor.generalExecutor.submit(publishEvents);
-        }
+    @Override
+    String describe(final COMObjectEntity obj) {
+        return transactionsProcessor.describe(obj.getObjectTypeId(), obj.getDomainId(), obj.getObjectId());
     }
 }

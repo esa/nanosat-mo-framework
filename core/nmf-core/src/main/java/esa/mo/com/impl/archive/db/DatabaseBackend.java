@@ -26,7 +26,6 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -51,8 +50,8 @@ public class DatabaseBackend {
 
     private static final String MEMORY_DB_OPTION = ":memory:";
 
-    // true for fairness, because we want FIFO
-    private final Semaphore availability = new Semaphore(0, true);
+    private static final int SQLITE_BUSY = 5; // The error code of SQLite
+
     private final String jdbcDriver;
     private final String url;
     private final String user;
@@ -113,16 +112,8 @@ public class DatabaseBackend {
     }
 
     /**
-     * Returns the availability.
-     *
-     * @return the availability
-     */
-    public Semaphore getAvailability() {
-        return availability;
-    }
-
-    /**
-     * Returns the connection.
+     * Returns the connection. Only the thread that executes the transactions
+     * may use it.
      *
      * @return the connection
      */
@@ -147,7 +138,6 @@ public class DatabaseBackend {
      * @param dbProcessor The transactions processor.
      */
     public void startBackendDatabase(final TransactionsProcessor dbProcessor) {
-        availability.release();
         startDatabaseDriver(this.url, this.user, this.password);
 
         try {
@@ -170,6 +160,17 @@ public class DatabaseBackend {
             System.exit(0);
         }
 
+    }
+
+    /**
+     * Returns whether a transaction failed because another process uses the
+     * database, so that it can be tried again.
+     *
+     * @param ex the exception of the transaction
+     * @return true if another process has locked the database
+     */
+    boolean isLocked(final SQLException ex) {
+        return !isPostgres && (ex.getErrorCode() & 0xFF) == SQLITE_BUSY;
     }
 
     /**

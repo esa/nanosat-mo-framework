@@ -12,6 +12,7 @@ The different versions and respective updates are the following:
 * Fixes the ids of new objects in the Archive service: an object with a given id, such as a very high one, no longer makes the Archive lose others
 * Installs with an App only the libraries that its package lists with their SHA-256: for a package built with an earlier version, install its libraries first
 * Logs and records a repeated call without permission only once in a minute, and limits the log of the Supervisor to 50 MB per day, so that nobody can fill its storage
+* Fixes the storing of objects in the Archive service: a write that fails, for example with a full disk, no longer makes the Archive lose other objects
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException

@@ -22,12 +22,7 @@ package esa.mo.com.impl.archive.fast;
 
 import esa.mo.com.impl.archive.db.DatabaseBackend;
 import esa.mo.com.impl.util.HelperCOM;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.helpertools.helpers.HelperDomain;
@@ -52,61 +47,13 @@ public class FastDomain extends FastIndex<IdentifierList> {
     }
 
     @Override
-    public synchronized void init() {
-        // Retrieve all the ids and domains from the Database
-        try {
-            dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            Logger.getLogger(FastDomain.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        int max = 0;
-
-        Connection c = dbBackend.getConnection();
-
-        try {
-            Statement query = c.createStatement();
-            query.execute(CREATE_TABLE);
-            insertStmt = c.prepareStatement(QUERY_INSERT);
-            ResultSet rs = query.executeQuery(QUERY_SELECT);
-
-            while (rs.next()) {
-                int id = rs.getInt(1);
-                IdentifierList domain = HelperDomain.domainId2domain(rs.getString(2));
-                this.fastID.put(domain, id);
-                this.fastIDreverse.put(id, domain);
-
-                max = (id > max) ? id : max;
-            }
-        } catch (SQLException ex) {
-            Logger.getLogger(FastDomain.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        uniqueId = new AtomicInteger(max);
-        dbBackend.getAvailability().release();
+    protected Object toColumn(final IdentifierList domain) {
+        return HelperDomain.domain2domainId(domain);
     }
 
-    private Integer addNewDomain(final IdentifierList domain) {
-        final int domainId = uniqueId.incrementAndGet();
-        this.fastID.put(domain, domainId);
-        this.fastIDreverse.put(domainId, domain);
-
-        try {
-            dbBackend.getAvailability().acquire();
-        } catch (InterruptedException ex) {
-            Logger.getLogger(FastDomain.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        try {
-            insertStmt.setObject(1, domainId);
-            insertStmt.setObject(2, HelperDomain.domain2domainId(domain));
-            insertStmt.execute();
-        } catch (SQLException ex) {
-            Logger.getLogger(FastDomain.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        dbBackend.getAvailability().release();
-        return domainId;
+    @Override
+    protected IdentifierList fromColumn(final Object column) {
+        return HelperDomain.domainId2domain((String) column);
     }
 
     /**
@@ -116,8 +63,9 @@ public class FastDomain extends FastIndex<IdentifierList> {
      * @return the domain id
      */
     public synchronized Integer getDomainId(final IdentifierList domain) {
+        this.waitForInit();
         final Integer id = this.fastID.get(domain);
-        return (id == null) ? this.addNewDomain(domain) : id;
+        return (id == null) ? this.addNewEntry(domain) : id;
     }
 
     /**
@@ -133,6 +81,8 @@ public class FastDomain extends FastIndex<IdentifierList> {
             return ids;
         }
 
+        this.waitForInit();
+
         if (HelperCOM.domainContainsWildcard(inputDomain)) {
             for (Map.Entry<IdentifierList, Integer> entry : this.fastID.entrySet()) {
                 try {
@@ -146,7 +96,7 @@ public class FastDomain extends FastIndex<IdentifierList> {
             }
         } else {
             final Integer id = this.fastID.get(inputDomain);
-            ids.add((id == null) ? this.addNewDomain(inputDomain) : id);
+            ids.add((id == null) ? this.addNewEntry(inputDomain) : id);
         }
 
         return ids;

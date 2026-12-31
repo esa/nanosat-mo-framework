@@ -33,6 +33,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-019](#nmf-2026-019-an-object-with-a-very-high-id-makes-the-archive-lose-other-objects) | An object with a very high id makes the Archive lose other objects | Fixed | < 6.1 | 6.1 | — |
 | [NMF-2026-020](#nmf-2026-020-an-app-is-installed-together-with-packages-that-ground-has-not-approved) | An App is installed together with packages that ground has not approved | Fixed | >= 3.0.0, < 6.1 | 6.1 | — |
 | [NMF-2026-021](#nmf-2026-021-calls-that-the-supervisor-refuses-can-fill-its-storage) | Calls that the Supervisor refuses can fill its storage | Fixed | 6.0 | 6.1 | — |
+| [NMF-2026-022](#nmf-2026-022-a-failed-write-makes-the-archive-lose-other-objects) | A failed write makes the Archive lose other objects | Fixed | < 6.1 | 6.1 | — |
 
 ---
 
@@ -1715,3 +1716,66 @@ A subscription with the numbers of a look-up of the Directory, for example, was 
 
 [2] Tests: `UnauthorisedCallsTest`, `RequestsToTheSupervisorTest` and `DailyLogLimitTest` (`nmf-core`),
 and `SupervisorLogSizeTest` (`testbed-e2e`).
+
+---
+
+### NMF-2026-022: A failed write makes the Archive lose other objects
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` (in earlier versions, `int.esa.nmf.core:nmf-services-impl` or the COM services module) |
+| Affected versions | < 6.1 |
+| Fixed in | 6.1 |
+| Reported | [RomThpt](https://github.com/RomThpt), reported privately |
+| Severity | Medium (records in the Archive get lost, the services themselves continue) |
+| CVSS | 4.2, `CVSS:3.0/AV:N/AC:H/PR:L/UI:N/S:U/C:N/I:L/A:L` |
+| Weaknesses | CWE-460: Improper Cleanup on Thrown Exception; CWE-662: Improper Synchronization |
+
+#### Impact
+
+The Archive service answers a `store` before the objects are in its database, and it writes the objects of several calls together, in one transaction.
+Such a write can fail, for example because the storage is full, or because another process reads the database file for more than 3 seconds.
+
+After a failed write:
+
+* All the objects of the transaction were lost, not only the one that the database refused.
+* The transaction stayed open.
+  The next objects were not on the storage until a later write ended it, and some of them were lost as well.
+  If another process was the reason, nobody else was able to read the database file until then.
+* If a new domain, object type or provider was part of the failed write, the Archive did not store it again.
+  After a restart, its objects belonged to another domain, type or provider.
+
+The consumer was not told, because it had its answer already: only the log had the error.
+A caller that fills the storage (see [NMF-2026-021](#nmf-2026-021-calls-that-the-supervisor-refuses-can-fill-its-storage)) was able to cause this loss on purpose.
+
+Two more faults in the same code:
+
+* If a thread was interrupted while it waited for the database, the lock on the database was released once too often.
+  From then on, two threads were able to use the same connection at the same time.
+* A call that reached the Archive while it was starting was able to wait forever.
+
+#### Workarounds
+
+* Keep enough free space on the storage.
+* Do not read the database file of a provider that is running: use its Archive service, or a copy of the file.
+
+#### Fix
+
+* If a write fails, its transaction is rolled back, and the objects are written again in smaller groups.
+  Only the objects that the database refuses are lost, and the log says which is the first and how many they are.
+  The consumer still has its answer by then, so only the log says it.
+* If another process has locked the database, the write is tried again for up to a minute.
+* A new domain, object type or provider is written in the transaction of the first object that needs it.
+* Only one thread uses the database, so there is no lock any more that can be released too often.
+  A call that comes during the start waits until the Archive is ready.
+
+Objects that are already lost cannot be recovered.
+
+#### References
+
+[1] `RunnableWrite`, `TransactionsProcessor.runInTransaction` and `FastIndex`, in `nmf-core`.
+
+[2] Test: `ArchiveFailedWriteTest` (`testbed-area-com`).
