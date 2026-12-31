@@ -33,6 +33,7 @@ import esa.mo.nmf.accesscontrol.AccessControlAuthority;
 import esa.mo.nmf.accesscontrol.AccessControlMode;
 import esa.mo.nmf.accesscontrol.CredentialsMode;
 import esa.mo.nmf.accesscontrol.NMFAccessControl;
+import esa.mo.nmf.composites.DailyLogLimit;
 import esa.mo.nmf.environment.AppsIsolationMode;
 import esa.mo.nmf.environment.Deployment;
 import esa.mo.nmf.environment.LinuxUsersGroups;
@@ -514,6 +515,10 @@ public abstract class AppsLauncherManager extends DefinitionsManager {
         // The App ends when its standard input ends, which is when this process
         // ends, so that it is not left running if this process is killed
         env.put("JAVA_OPTS", env.getOrDefault("JAVA_OPTS", "") + " -D" + EndWithSupervisor.PROPERTY + "=true");
+
+        // The App limits its own log, to the maximum that the mission sets
+        env.put("JAVA_OPTS", env.get("JAVA_OPTS")
+                + " -D" + DailyLogLimit.APPS_PROPERTY + "=" + DailyLogLimit.maximumOfTheApps());
 
         // The App's credential, for as long as it runs: only the path of the file
         // that holds it is passed, as the command line can be read by anyone

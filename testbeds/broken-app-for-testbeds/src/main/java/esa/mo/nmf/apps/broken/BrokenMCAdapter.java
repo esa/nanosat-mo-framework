@@ -48,7 +48,8 @@ import org.ccsds.moims.mo.mc.structures.*;
  * {@code Healthy_Parameter}.</li>
  * </ul>
  * The {@code shutdown.hang} action arms the app to block during its next
- * shutdown (see {@link BrokenApp}).
+ * shutdown (see {@link BrokenApp}). The {@code output.flood} action prints about
+ * 300 KB, with a logger and directly.
  */
 public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
 
@@ -62,11 +63,16 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
     public static final String ACTION_BROKEN = "Broken_Action";
     public static final String ACTION_SHUTDOWN_HANG = "shutdown.hang";
     public static final String ACTION_SHUTDOWN_DELAY = "shutdown.delay";
+    public static final String ACTION_OUTPUT_FLOOD = "output.flood";
 
     /** Effectively indefinite: far longer than any stopApp grace period. */
     private static final long HANG_MS = 300_000;
     /** A finite, still-graceful delay used to prove a slow shutdown completes. */
     private static final long DELAY_MS = 8_000;
+    /** How many times the text is printed, each time with a logger and directly. */
+    private static final int FLOOD_TIMES = 1_000;
+    private static final String FLOOD_TEXT
+            = "output.flood: the same text again and again, as an app with a fault can print it.";
 
     // How long onClose() should block during the next shutdown. 0 = close immediately.
     private final AtomicLong shutdownDelayMs = new AtomicLong(0);
@@ -134,6 +140,9 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
         actions.add(new ActionDefinition(new Identifier(ACTION_SHUTDOWN_DELAY),
                 "Arms the app to take several seconds, but still close, during its next shutdown.",
                 new UShort(0), new ArgumentDefinitionList()));
+        actions.add(new ActionDefinition(new Identifier(ACTION_OUTPUT_FLOOD),
+                "Prints the same text again and again.",
+                new UShort(0), new ArgumentDefinitionList()));
         registration.registerActions(actions);
     }
 
@@ -173,6 +182,12 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
             case ACTION_SHUTDOWN_DELAY:
                 shutdownDelayMs.set(DELAY_MS);
                 LOGGER.log(Level.WARNING, "shutdown.delay armed: this app will take {0} ms, but still close, during its next shutdown.", DELAY_MS);
+                return;
+            case ACTION_OUTPUT_FLOOD:
+                for (int i = 0; i < FLOOD_TIMES; i++) {
+                    LOGGER.log(Level.WARNING, FLOOD_TEXT);
+                    System.out.println(FLOOD_TEXT);
+                }
                 return;
             case ACTION_BROKEN:
                 throw new ExecutionFailedException("Broken_Action always fails, by design.");

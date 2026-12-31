@@ -40,6 +40,13 @@ The log of the Supervisor has a maximum size of 50 MB per day, so that log messa
 When it is reached, the Supervisor logs that, and nothing more until the next day or its next start.
 The property ``esa.mo.nmf.supervisor.maxLogSizePerDayKb`` in ``etc/logging.properties`` sets another maximum, in KB.
 
+The log of each app has a maximum size too, which is also 50 MB per day.
+The property ``esa.mo.nmf.apps.maxLogSizePerDayKb`` in the same file sets another maximum for all the apps.
+An app that reaches it continues to run, but what it prints goes neither to its log nor to
+``AppsLauncher.monitorExecution`` until the next day or its next start.
+An app that is started without the Supervisor has the default maximum, unless it is launched with that property as a
+system property.
+
 Logging from app code
 ---------------------
 

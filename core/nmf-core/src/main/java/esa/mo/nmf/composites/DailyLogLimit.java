@@ -33,28 +33,36 @@ import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 
 /**
- * Limits how much the Supervisor writes into its log in a day, so that nobody
- * can fill the storage with it (NMF-2026-021). Some messages are logged for
- * every caller, whether it has a credential or not, such as the ones that the
- * MAL cannot decode.
+ * Limits how much the Supervisor, or an App, writes into its log in a day, so
+ * that a flood of messages cannot fill the storage. The Supervisor logs some
+ * messages for every caller, whether it has a credential or not, such as the
+ * ones that the MAL cannot decode (NMF-2026-021). An App can have a fault that
+ * prints the same text again and again.
  * <p>
  * The log is what the process writes to its standard output and its standard
  * error. The limit is there, and not in the loggers, because Java writes some
  * errors directly, such as an exception that nobody catches.
  * <p>
- * Each start of the Supervisor begins with a new count, so that a start is
- * always logged.
+ * Each start begins with a new count, so that a start is always logged.
  */
-final class DailyLogLimit {
+public final class DailyLogLimit {
 
-    /** The property of the logging configuration that sets the maximum, in KB. */
-    static final String PROPERTY = "esa.mo.nmf.supervisor.maxLogSizePerDayKb";
+    /** The property of the logging configuration that sets the maximum of the Supervisor, in KB. */
+    static final String SUPERVISOR_PROPERTY = "esa.mo.nmf.supervisor.maxLogSizePerDayKb";
+
+    /**
+     * The property of the logging configuration that sets the maximum of each
+     * App, in KB. The Supervisor passes it to the Apps that it starts, as a
+     * system property.
+     */
+    public static final String APPS_PROPERTY = "esa.mo.nmf.apps.maxLogSizePerDayKb";
 
     /** The maximum if the logging configuration sets none, in KB: 50 MB. */
     static final int DEFAULT_KB = 50 * 1024;
 
     private static final Logger LOGGER = Logger.getLogger(DailyLogLimit.class.getName());
 
+    private final String property;
     private final int maximumKb;
     private final Supplier<LocalDate> today;
 
@@ -62,16 +70,39 @@ final class DailyLogLimit {
     /** The bytes that are left of the day; negative once the maximum was reached. */
     private long left;
 
-    /**
-     * Creates the limit that the logging configuration sets.
-     */
-    DailyLogLimit() {
-        this(maximumFrom(LogManager.getLogManager().getProperty(PROPERTY)), LocalDate::now);
+    private DailyLogLimit(final String property, final String setting) {
+        this(property, maximumFrom(property, setting), LocalDate::now);
     }
 
-    DailyLogLimit(final int maximumKb, final Supplier<LocalDate> today) {
+    DailyLogLimit(final String property, final int maximumKb, final Supplier<LocalDate> today) {
+        this.property = property;
         this.maximumKb = maximumKb;
         this.today = today;
+    }
+
+    /**
+     * Returns the limit of the Supervisor, which the logging configuration sets.
+     */
+    static DailyLogLimit ofTheSupervisor() {
+        return new DailyLogLimit(SUPERVISOR_PROPERTY, LogManager.getLogManager().getProperty(SUPERVISOR_PROPERTY));
+    }
+
+    /**
+     * Returns the limit of this App: the one that the Supervisor passed to it, or
+     * the default if the App was started in another way.
+     */
+    static DailyLogLimit ofThisApp() {
+        return new DailyLogLimit(APPS_PROPERTY, System.getProperty(APPS_PROPERTY));
+    }
+
+    /**
+     * Returns the maximum of each App, which the logging configuration of the
+     * Supervisor sets.
+     *
+     * @return the maximum, in KB
+     */
+    public static int maximumOfTheApps() {
+        return maximumFrom(APPS_PROPERTY, LogManager.getLogManager().getProperty(APPS_PROPERTY));
     }
 
     /**
@@ -141,8 +172,8 @@ final class DailyLogLimit {
 
     private String lastLine() {
         LogRecord line = new LogRecord(Level.WARNING, "The log of today has reached its maximum size ("
-                + maximumKb + " KB), so nothing more is logged until tomorrow or the next start of the "
-                + "Supervisor. The maximum is set by " + PROPERTY + " in etc/logging.properties");
+                + maximumKb + " KB), so nothing more is logged until tomorrow or the next start. "
+                + "The maximum is set by " + property + " in etc/logging.properties");
         line.setSourceClassName(DailyLogLimit.class.getName());
         // The text before it can be cut in the middle of a line
         return System.lineSeparator() + new SimpleFormatter().format(line);
@@ -151,10 +182,11 @@ final class DailyLogLimit {
     /**
      * Returns the maximum that a setting asks for.
      *
+     * @param property the name of the setting
      * @param setting the value of the setting, or null if there is none
      * @return the maximum, in KB; the default if the setting cannot be used
      */
-    static int maximumFrom(final String setting) {
+    static int maximumFrom(final String property, final String setting) {
         if (setting == null) {
             return DEFAULT_KB;
         }
@@ -167,7 +199,7 @@ final class DailyLogLimit {
             // Reported below, as every value that cannot be used
         }
         LOGGER.log(Level.WARNING, "The value of {0} must be a number of KB above 0, but it is ''{1}'': "
-                + "the default is used, {2} KB", new Object[]{PROPERTY, setting, String.valueOf(DEFAULT_KB)});
+                + "the default is used, {2} KB", new Object[]{property, setting, String.valueOf(DEFAULT_KB)});
         return DEFAULT_KB;
     }
 }

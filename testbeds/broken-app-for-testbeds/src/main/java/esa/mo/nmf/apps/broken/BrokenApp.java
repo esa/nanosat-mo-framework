@@ -34,7 +34,9 @@ import java.util.logging.Logger;
  * a control;</li>
  * <li>a {@code shutdown.hang} action that arms the app to block during its next
  * shutdown, so the Supervisor's stop-timeout and force-kill path can be
- * observed.</li>
+ * observed;</li>
+ * <li>an {@code output.flood} action that prints the same text again and again,
+ * so the maximum size of the app's log can be observed.</li>
  * </ul>
  */
 public class BrokenApp {

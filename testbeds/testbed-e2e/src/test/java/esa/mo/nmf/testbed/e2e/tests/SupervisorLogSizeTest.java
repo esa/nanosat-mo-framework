@@ -27,7 +27,6 @@ import esa.mo.sm.impl.consumer.AppsLauncherConsumerServiceImpl;
 import java.io.File;
 import java.io.IOException;
 import java.net.Socket;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.regex.Matcher;
@@ -55,6 +54,7 @@ public class SupervisorLogSizeTest {
     private static final File FILESYSTEM_COPY =
             new File("target/space-filesystem-log-size/nanosat-mo-framework").getAbsoluteFile();
     private static final Pattern DIRECTORY_URI = Pattern.compile("maltcp://([^:/]+):(\\d+)/.*");
+    private static final String LOGS = "supervisor";
     private static final int STARTUP_TIMEOUT_SECONDS = 10;
     private static final int MAXIMUM_KB = 100;
     /** For the last line, and for what is written before the Supervisor reads the maximum. */
@@ -72,10 +72,11 @@ public class SupervisorLogSizeTest {
         LOGGER.info(SEP + "\nRunning: theLogOfTheSupervisorHasAMaximumSize()\n" + SEP);
         FilesystemHarness filesystem = new FilesystemHarness(FILESYSTEM_COPY);
         filesystem.setMaximumLogSize(MAXIMUM_KB);
-        deleteLogs();
+        filesystem.deleteLogs(LOGS);
         supervisor.start(filesystem.getNmfDir(), Collections.emptyMap(), STARTUP_TIMEOUT_SECONDS);
         String directoryURI = supervisor.getDirectoryURI();
-        Assert.assertTrue("The start alone must not reach the maximum", readLog().length() < MAXIMUM_KB * 512);
+        Assert.assertTrue("The start alone must not reach the maximum",
+                filesystem.readLogs(LOGS).length() < MAXIMUM_KB * 512);
 
         // About 300 bytes for each call, so about three times the maximum
         callAServiceThatDoesNotExist(directoryURI, 1_000);
@@ -83,7 +84,7 @@ public class SupervisorLogSizeTest {
         sendBytesThatAreNoMessage(directoryURI, 100);
         Thread.sleep(1_000);
 
-        String log = readLog();
+        String log = filesystem.readLogs(LOGS);
         LOGGER.info("The log has " + log.length() + " characters, and ends with: "
                 + log.substring(Math.max(0, log.length() - 600)));
         Assert.assertTrue("NMF-2026-021: a caller without a credential made the log grow to " + log.length()
@@ -130,25 +131,5 @@ public class SupervisorLogSizeTest {
         IdentifierList apps = new IdentifierList();
         apps.add(new Identifier("*"));
         return apps;
-    }
-
-    private static File[] logs() {
-        File[] logs = new File(FILESYSTEM_COPY, "logs/supervisor").listFiles();
-        return (logs == null) ? new File[0] : logs;
-    }
-
-    /** The copy also has the logs of the filesystem that it was made from. */
-    private static void deleteLogs() throws IOException {
-        for (File log : logs()) {
-            Files.delete(log.toPath());
-        }
-    }
-
-    private static String readLog() throws IOException {
-        StringBuilder text = new StringBuilder();
-        for (File log : logs()) {
-            text.append(Files.readString(log.toPath()));
-        }
-        return text.toString();
     }
 }

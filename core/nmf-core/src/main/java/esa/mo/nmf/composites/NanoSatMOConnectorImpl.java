@@ -90,6 +90,7 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
     @Override
     public void init(final MonitorAndControlNMFAdapter mcAdapter) {
         super.startTime = System.currentTimeMillis();
+        DailyLogLimit.ofThisApp().install();
         LOGGER.log(Level.INFO, this.generateStartBanner());
 
         // Every MAL context of the App uses NMF's access control, which presents

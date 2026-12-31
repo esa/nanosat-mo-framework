@@ -21,6 +21,7 @@
 package esa.mo.sm.impl.provider;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -51,6 +52,7 @@ public class AppsLauncherManagerRunTest {
 
     /** The command that the app is started with, in place of its start script. */
     private volatile String[] command = {"sleep", "30"};
+    private volatile String[] environment;
     private final AtomicInteger processesStarted = new AtomicInteger();
     private final List<ProcessExecutionHandler> handlers = new CopyOnWriteArrayList<>();
 
@@ -59,6 +61,7 @@ public class AppsLauncherManagerRunTest {
         @Override
         protected String[] assembleCommand(String workDir, String appName, String runAs, String[] env) {
             processesStarted.incrementAndGet();
+            environment = env;
             return command;
         }
     };
@@ -138,6 +141,15 @@ public class AppsLauncherManagerRunTest {
 
         Assert.assertTrue("A stopped app must start again", start());
         Assert.assertEquals(2, processesStarted.get());
+    }
+
+    @Test
+    public void theAppIsToldTheMaximumSizeOfItsLog() throws Exception {
+        Assert.assertTrue(start());
+        String options = Arrays.stream(environment).filter(entry -> entry.startsWith("JAVA_OPTS="))
+                .findFirst().orElse("There is no JAVA_OPTS in " + Arrays.toString(environment));
+        // The default, as the logging configuration of this test sets none
+        Assert.assertTrue(options, options.contains(" -Desa.mo.nmf.apps.maxLogSizePerDayKb=51200"));
     }
 
     /** Starts the app as a runApp request does, and returns whether it was started. */

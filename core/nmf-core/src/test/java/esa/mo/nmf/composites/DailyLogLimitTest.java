@@ -37,12 +37,13 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * NMF-2026-021: what the Supervisor writes into its log in a day has a maximum
- * size. The log is all that the process writes: the messages of the loggers,
- * and what Java itself writes.
+ * What the Supervisor (NMF-2026-021), or an App, writes into its log in a day has
+ * a maximum size. The log is all that the process writes: the messages of the
+ * loggers, and what Java itself writes.
  */
 public class DailyLogLimitTest {
 
+    private static final String PROPERTY = DailyLogLimit.APPS_PROPERTY;
     private static final int MAXIMUM_KB = 10;
     /** For the line that says that the maximum is reached. */
     private static final int MARGIN = 500;
@@ -56,12 +57,17 @@ public class DailyLogLimitTest {
     private final ByteArrayOutputStream log = new ByteArrayOutputStream();
     private final PrintStream console = new PrintStream(log, true);
     private LocalDate today = LocalDate.of(2026, 12, 31);
-    private final DailyLogLimit limit = new DailyLogLimit(MAXIMUM_KB, () -> today);
+    private final DailyLogLimit limit = new DailyLogLimit(PROPERTY, MAXIMUM_KB, () -> today);
 
     /** So that only the handlers of a test write into its log. */
     @Before
     public void removeTheHandlers() {
         this.setHandlers();
+    }
+
+    @After
+    public void clearTheMaximumOfThisApp() {
+        System.clearProperty(PROPERTY);
     }
 
     @After
@@ -185,13 +191,36 @@ public class DailyLogLimitTest {
 
     @Test
     public void theMaximumIsANumberOfKilobytes() {
-        Assert.assertEquals("Without the setting", DailyLogLimit.DEFAULT_KB, DailyLogLimit.maximumFrom(null));
-        Assert.assertEquals(200, DailyLogLimit.maximumFrom("200"));
-        Assert.assertEquals(200, DailyLogLimit.maximumFrom(" 200 "));
+        Assert.assertEquals("Without the setting", DailyLogLimit.DEFAULT_KB, DailyLogLimit.maximumFrom(PROPERTY, null));
+        Assert.assertEquals(200, DailyLogLimit.maximumFrom(PROPERTY, "200"));
+        Assert.assertEquals(200, DailyLogLimit.maximumFrom(PROPERTY, " 200 "));
         for (String wrong : new String[]{"", "50 MB", "0", "-1", "99999999999"}) {
             Assert.assertEquals("The setting '" + wrong + "' cannot be used",
-                    DailyLogLimit.DEFAULT_KB, DailyLogLimit.maximumFrom(wrong));
+                    DailyLogLimit.DEFAULT_KB, DailyLogLimit.maximumFrom(PROPERTY, wrong));
         }
+    }
+
+    @Test
+    public void anAppHasTheMaximumThatTheSupervisorPassedToIt() {
+        System.setProperty(PROPERTY, String.valueOf(MAXIMUM_KB));
+        writeMessages(DailyLogLimit.ofThisApp().limit(console), 1_000);
+        assertLimited(1);
+        Assert.assertTrue("The last line must name the setting of the Apps, but it is: " + lastLine(),
+                lastLine().contains(PROPERTY + " in etc/logging.properties"));
+    }
+
+    @Test
+    public void anAppWithoutASupervisorHasTheDefault() {
+        PrintStream limited = DailyLogLimit.ofThisApp().limit(console);
+        String megabyte = "x".repeat(1024 * 1024 - 1) + "\n";
+        for (int i = 0; i < 50; i++) {
+            limited.print(megabyte);
+        }
+        Assert.assertEquals("50 MB fit into the log of a day", 50 * 1024 * 1024, log.size());
+
+        limited.println("One more");
+        Assert.assertTrue("The last line must say why there is nothing more, but it is: " + lastLine(),
+                lastLine().contains("has reached its maximum size (51200 KB)"));
     }
 
     private void assertLimited(final int days) {

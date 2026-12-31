@@ -117,10 +117,57 @@ public class FilesystemHarness {
      * @throws IOException if the configuration cannot be changed.
      */
     public void setMaximumLogSize(final int kilobytes) throws IOException {
+        addToLogging("esa.mo.nmf.supervisor.maxLogSizePerDayKb=" + kilobytes);
+    }
+
+    /**
+     * Sets how much each App writes into its log in a day, in the logging
+     * configuration of the copy.
+     *
+     * @param kilobytes The maximum size, in KB.
+     * @throws IOException if the configuration cannot be changed.
+     */
+    public void setMaximumLogSizeOfTheApps(final int kilobytes) throws IOException {
+        addToLogging("esa.mo.nmf.apps.maxLogSizePerDayKb=" + kilobytes);
+    }
+
+    private void addToLogging(final String line) throws IOException {
         // The last value of a property is the one that is used
         Path logging = new File(new File(nmfDir, "etc"), "logging.properties").toPath();
-        Files.writeString(logging, "\nesa.mo.nmf.supervisor.maxLogSizePerDayKb=" + kilobytes + "\n",
-                StandardOpenOption.APPEND);
+        Files.writeString(logging, "\n" + line + "\n", StandardOpenOption.APPEND);
+    }
+
+    /**
+     * Deletes the logs in a folder of the copy, which also has the logs of the
+     * filesystem that it was made from.
+     *
+     * @param folder The folder in the logs of the NMF, such as supervisor.
+     * @throws IOException if a log cannot be deleted.
+     */
+    public void deleteLogs(final String folder) throws IOException {
+        for (File log : logs(folder)) {
+            Files.delete(log.toPath());
+        }
+    }
+
+    /**
+     * Returns the text of all the logs in a folder of the copy.
+     *
+     * @param folder The folder in the logs of the NMF, such as supervisor.
+     * @return The text, which is empty if there is no log.
+     * @throws IOException if a log cannot be read.
+     */
+    public String readLogs(final String folder) throws IOException {
+        StringBuilder text = new StringBuilder();
+        for (File log : logs(folder)) {
+            text.append(Files.readString(log.toPath()));
+        }
+        return text.toString();
+    }
+
+    private File[] logs(final String folder) {
+        File[] logs = new File(new File(nmfDir, "logs"), folder).listFiles();
+        return (logs == null) ? new File[0] : logs;
     }
 
     private void setInConfig(final Pattern setting, final String line) throws IOException {

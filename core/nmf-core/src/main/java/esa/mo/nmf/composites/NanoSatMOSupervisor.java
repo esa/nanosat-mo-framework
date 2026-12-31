@@ -123,7 +123,7 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
             PlatformServicesConsumer platformServices,
             PMBackend packageManagementBackend) {
         super.startTime = System.currentTimeMillis();
-        new DailyLogLimit().install();
+        DailyLogLimit.ofTheSupervisor().install();
         LOGGER.log(Level.INFO, this.generateStartBanner());
 
         // Always expose the default Supervisor MC set, with the mission
