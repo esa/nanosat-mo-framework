@@ -47,6 +47,12 @@ public class MetadataApp extends Metadata {
     /** Property key for the App's dependency JAR filenames, separated by {@code ;}. */
     public static final String APP_DEPENDENCIES = "pack.app.dependencies";
     /**
+     * Property key for the SHA-256 of each dependency JAR, in the same order as
+     * {@link #APP_DEPENDENCIES} and separated by {@code ;}. Absent from packages
+     * built before NMF 6.1.
+     */
+    public static final String APP_DEPENDENCIES_SHA256 = "pack.app.dependencies-sha256";
+    /**
      * Property key for the version of the NMF that the App was built against.
      * Absent from packages written before metadata version 5, where the version
      * the App was compiled for is simply not known.
@@ -212,6 +218,34 @@ public class MetadataApp extends Metadata {
     }
 
     /**
+     * Returns the SHA-256 of each of the App's dependency JARs.
+     *
+     * @return the checksums in the same order as {@link #getAppDependencies()},
+     * empty if the package does not list them
+     */
+    public List<String> getAppDependenciesSHA256() {
+        String checksums = properties.getProperty(APP_DEPENDENCIES_SHA256);
+        if (checksums == null || checksums.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return new ArrayList<>(Arrays.asList(checksums.split(";")));
+    }
+
+    /**
+     * Sets the SHA-256 of each of the App's dependency JARs.
+     *
+     * @param checksums the checksums in the same order as
+     * {@link #getAppDependencies()}; null or empty for none
+     */
+    public void setAppDependenciesSHA256(final List<String> checksums) {
+        if (checksums == null || checksums.isEmpty()) {
+            properties.remove(APP_DEPENDENCIES_SHA256);
+        } else {
+            properties.put(APP_DEPENDENCIES_SHA256, String.join(";", checksums));
+        }
+    }
+
+    /**
      * Returns the App's dependency JARs as a classpath string of absolute paths, resolved
      * against the given shared-libraries folder.
      *
@@ -319,6 +353,8 @@ public class MetadataApp extends Metadata {
      * class, the main jar, the heap sizes and the dependencies. They come from
      * the package, so each one must have the form of its kind, and none can
      * hold a character that a shell or the Windows command line would act on.
+     * If the package lists the SHA-256 of the dependencies, there must be one
+     * for each.
      *
      * @throws IOException if a value is missing or does not have its form
      */
@@ -341,6 +377,12 @@ public class MetadataApp extends Metadata {
                     throw invalid(APP_DEPENDENCIES, dependency, "a list of jar file names, separated by ';'");
                 }
             }
+        }
+        List<String> checksums = getAppDependenciesSHA256();
+        if (!checksums.isEmpty() && (checksums.size() != getAppDependencies().size()
+                || !checksums.stream().allMatch(Metadata::isValidSHA256))) {
+            throw invalid(APP_DEPENDENCIES_SHA256, String.join(";", checksums),
+                    "a list with the SHA-256 of each dependency, separated by ';'");
         }
         for (String permission : getAppPermissions()) {
             if (!Permissions.isValid(permission)) {

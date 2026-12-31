@@ -281,7 +281,7 @@ public class Metadata {
 
             if (bySHA256) {
                 String sha256 = properties.getProperty(FILE_SHA256 + index);
-                if (sha256 == null || !VALID_SHA256.matcher(sha256).matches()) {
+                if (!isValidSHA256(sha256)) {
                     throw new InvalidPackageException("The SHA-256 of the file " + path
                             + " is missing or is not 64 lowercase hexadecimal digits: " + sha256);
                 }
@@ -410,6 +410,11 @@ public class Metadata {
      */
     public static boolean isValidPackageName(final String name) {
         return name != null && VALID_PACKAGE_NAME.matcher(name).matches();
+    }
+
+    /** Returns whether the given value is a SHA-256: 64 lowercase hexadecimal digits. */
+    static boolean isValidSHA256(final String value) {
+        return value != null && VALID_SHA256.matcher(value).matches();
     }
 
     /**

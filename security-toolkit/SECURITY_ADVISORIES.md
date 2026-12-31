@@ -31,6 +31,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
 | [NMF-2026-018](#nmf-2026-018-an-archivesync-provider-can-block-the-ground-software-or-use-up-its-memory) | An ArchiveSync provider can block the ground software or use up its memory | Fixed | < 6.1 | 6.1 | — |
 | [NMF-2026-019](#nmf-2026-019-an-object-with-a-very-high-id-makes-the-archive-lose-other-objects) | An object with a very high id makes the Archive lose other objects | Fixed | < 6.1 | 6.1 | — |
+| [NMF-2026-020](#nmf-2026-020-an-app-is-installed-together-with-packages-that-ground-has-not-approved) | An App is installed together with packages that ground has not approved | Fixed | >= 3.0.0, < 6.1 | 6.1 | — |
 
 ---
 
@@ -1579,3 +1580,69 @@ Objects with negative ids can still be read, but the lost ones cannot be recover
 [1] `FastObjId.getUniqueObjIds` and `ArchiveManager.insertEntries`, in `nmf-core`.
 
 [2] Test: `ArchiveObjectIdTest` (`testbed-area-com`).
+
+---
+
+### NMF-2026-020: An App is installed together with packages that ground has not approved
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` (in earlier versions, `int.esa.nmf.core:nmf-package-lib`) |
+| Affected versions | >= 3.0.0, < 6.1 |
+| Fixed in | 6.1 |
+| Reported | [JahazielLem](https://github.com/JahazielLem), reported privately |
+| Severity | High (the package can replace an installed App or the NMF itself, but it must already be on board) |
+| CVSS | 7.1, `CVSS:3.0/AV:N/AC:H/PR:L/UI:R/S:U/C:H/I:H/A:H` |
+| Weaknesses | CWE-345: Insufficient Verification of Data Authenticity; CWE-862: Missing Authorization |
+
+#### Impact
+
+An App can need libraries, and they are installed with it.
+For each library that the App names, the Supervisor takes the package file with this name from the folder of packages.
+
+Ground approves the package of the App by its SHA-256.
+The packages of the libraries got none of the checks of a package that ground requests:
+
+* The Supervisor did not report them to ground, and did not compare them with anything that ground approved.
+* They could be of any type.
+  The package of another App was installed as well, with all the permissions that it declares, and ground was not asked to acknowledge them.
+* They could replace an installed App, a library that other Apps use, or the NMF and mission software in use, except the factory version.
+
+A package file with the name of a library was therefore enough to install any software together with the next App that needs this library.
+For example, it could replace an installed App and get the permission for the CommandExecutor service.
+
+To exploit this, an attacker must place a file in the folder of packages on board, or supply one of the libraries.
+Ground must then install or update an App that needs this library.
+
+There was a second fault, without any attacker.
+An update looked for the libraries after it had removed the files of the installed App.
+If a library was missing, neither the old nor the new version of the App was left.
+
+#### Workarounds
+
+* Request the packages of the libraries together with the App, before it, each with its SHA-256.
+  A library that is already installed is not installed again with the App.
+* Before an install, compare the SHA-256 of all package files on board with the ones on ground.
+  The `checkPackageIntegrity` operation returns it.
+
+#### Fix
+
+* The package of an App now lists the SHA-256 of each of its libraries.
+  By approving the package of the App, ground approves its libraries too.
+* Only a package of the type `dependency` that has the listed library, and nothing else, is installed with an App.
+* An installed library with another content is not replaced, except for a SNAPSHOT version.
+* All libraries are checked before anything is installed, updated or removed.
+* If the package of an App has no such list, because it was built with an earlier version, its libraries must be installed already.
+  Ground requests their packages before the App, in the same request or in an earlier one.
+
+#### References
+
+[1] `NMFPackageManager.installDependencies`, in `nmf-core`.
+
+[2] The list `pack.app.dependencies-sha256` in the metadata of the package,
+written by the `generate-nmf-package` goal of the `nmf-package-maven-plugin`.
+
+[3] Test: `AppDependenciesTest` (`nmf-core`).

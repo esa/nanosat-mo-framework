@@ -24,6 +24,7 @@ import esa.mo.helpertools.misc.Const;
 import esa.mo.nmf.accesscontrol.Permissions;
 import esa.mo.nmf.nmfpackage.metadata.MetadataApp;
 import esa.mo.nmf.nmfpackage.metadata.MetadataDependency;
+import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
 import esa.mo.nmf.nmfpackage.utils.HelperNMFPackage;
 import java.io.File;
 import java.io.IOException;
@@ -214,6 +215,7 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
         // They must also be packaged as NMF Packages that will be shared libraries
         getLog().info("------\nGenerating shared libraries...\n");
         ArrayList<String> dependencies = new ArrayList<>();
+        List<String> checksums = new ArrayList<>();
 
         for (Object unresolvedArtifact : this.project.getArtifacts()) {
             Artifact artifact = (Artifact) unresolvedArtifact;
@@ -240,11 +242,13 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
                 getLog().info("  >> ArtifactId = " + artifact.getArtifactId());
                 getLog().info("  >> Version = " + artifact.getVersion());
                 dependencies.add(packageJarDependency(artifact, targetFolder));
+                checksums.add(sha256Of(artifact.getFile()));
             }
         }
 
         MetadataApp metadata = new MetadataApp(name, version,
                 mainClass, mainJar, maxHeap, minHeap, dependencies, nmfVersion);
+        metadata.setAppDependenciesSHA256(checksums);
         metadata.setAppPermissions(permissions);
 
         NMFPackageBuilder builder = new NMFPackageBuilder(metadata);
@@ -267,6 +271,14 @@ public class GenerateNMFPackageMojo extends AbstractMojo {
         if (packageFile.exists()) {
             projectHelper.attachArtifact(project, Const.NMF_PACKAGE_SUFFIX, packageFile);
             getLog().info("Attached artifact: " + packageFile.getName());
+        }
+    }
+
+    private static String sha256Of(File library) throws MojoExecutionException {
+        try {
+            return ChecksumGenerator.sha256Hex(library);
+        } catch (IOException ex) {
+            throw new MojoExecutionException("The library could not be read: " + library, ex);
         }
     }
 

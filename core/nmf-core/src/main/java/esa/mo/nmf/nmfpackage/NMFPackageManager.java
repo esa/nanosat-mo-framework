@@ -148,8 +148,9 @@ public class NMFPackageManager {
         rejectIfTargetsFactory(metadata);
 
         if (metadata.isApp()) {
-            refuseIfNotRunnable(metadata.castToApp());
-            installDependencies(metadata.castToApp(), packageLocation, nmfDir);
+            MetadataApp app = metadata.castToApp();
+            refuseIfNotRunnable(app);
+            installDependencies(findMissingDependencies(app, packageLocation, nmfDir), packageLocation, nmfDir);
         }
 
         // Copy the files according to the NMF statement file
@@ -358,8 +359,11 @@ public class NMFPackageManager {
         // The factory baseline is immutable in flight (NMF.BOOT.BMM.03)
         rejectIfTargetsFactory(newPackMetadata);
 
+        Map<String, String> missingDependencies = Map.of();
         if (newPackMetadata.isApp()) {
-            refuseIfNotRunnable(newPackMetadata.castToApp());
+            MetadataApp app = newPackMetadata.castToApp();
+            refuseIfNotRunnable(app);
+            missingDependencies = findMissingDependencies(app, packageLocation, nmfDir);
         }
 
         File receiptsFolder = Deployment.getInstallationsTrackerDir();
@@ -391,6 +395,8 @@ public class NMFPackageManager {
             refuseIfStillRunning(packageName);
         }
 
+        installDependencies(missingDependencies, packageLocation, nmfDir);
+
         Logger.getLogger(NMFPackageManager.class.getName()).log(
                 Level.INFO, "Removing the previous files...");
 
@@ -405,10 +411,6 @@ public class NMFPackageManager {
         Logger.getLogger(NMFPackageManager.class.getName()).log(Level.INFO,
                 "Copying the new files to the locations...");
 
-        if (isApp) {
-            MetadataApp appMetadata = newPackMetadata.castToApp();
-            installDependencies(appMetadata, packageLocation, nmfDir);
-        }
         newPack.extractFiles(nmfDir);
 
         // The receipt is replaced as soon as the new files are in place, so that
@@ -705,41 +707,104 @@ public class NMFPackageManager {
         }
     }
 
-    private void installDependencies(MetadataApp metadata,
+    /**
+     * Finds the dependencies of an App that have to be installed with it, and
+     * checks their packages. Ground approves only the package of the App, so
+     * nothing is installed with it but the libraries that it lists, and an
+     * installed library is not replaced. Nothing is changed here.
+     *
+     * @return The SHA-256 of each dependency to install, by its file name.
+     * @throws IOException if a dependency is not installed and cannot be.
+     */
+    private static Map<String, String> findMissingDependencies(MetadataApp app,
             String packageLocation, File nmfDir) throws IOException {
-        if (!metadata.hasDependencies()) {
-            return;
+        Map<String, String> missing = new LinkedHashMap<>();
+        if (!app.hasDependencies()) {
+            return missing;
         }
 
-        ArrayList<String> dependencies = metadata.getAppDependencies();
-        String parent = (new File(packageLocation)).getParent();
-
+        ArrayList<String> dependencies = app.getAppDependencies();
+        List<String> checksums = app.getAppDependenciesSHA256();
         Logger.getLogger(NMFPackageManager.class.getName()).log(Level.INFO,
                 "The dependencies are: " + dependencies.toString());
 
-        ArrayList<String> toBeInstalled = new ArrayList<>();
+        for (int i = 0; i < dependencies.size(); i++) {
+            String dependency = dependencies.get(i);
+            File installed = new File(new File(nmfDir, Deployment.DIR_JARS_SHARED), dependency);
 
-        for (String dependency : dependencies) {
-            String file = dependency.replace(".jar", "." + Const.NMF_PACKAGE_SUFFIX);
-            String path = parent + File.separator + file;
+            if (checksums.isEmpty()) {
+                if (!installed.isFile()) {
+                    throw new IOException("The library " + dependency + " is not installed, and the package of the "
+                            + "App does not list its SHA-256, as packages built before NMF 6.1 do. "
+                            + "Install the package of the library first");
+                }
+                continue;
+            }
 
-            if (isPackageInstalled(path)) {
-                Logger.getLogger(NMFPackageManager.class.getName()).log(Level.INFO,
-                        "The dependency is already installed: " + dependency);
-            } else {
-                if ((new File(path)).exists()) {
-                    toBeInstalled.add(path);
-                } else {
-                    throw new IOException("The package was not found for "
-                            + "dependency: " + dependency);
+            String sha256 = checksums.get(i);
+            if (installed.isFile()) {
+                if (sha256.equals(ChecksumGenerator.sha256Hex(installed))) {
+                    Logger.getLogger(NMFPackageManager.class.getName()).log(Level.INFO,
+                            "The dependency is already installed: " + dependency);
+                    continue;
+                }
+                if (!dependency.endsWith("-SNAPSHOT.jar")) {
+                    throw new IOException("The installed library " + dependency + " is not the one that the App was "
+                            + "built with. It is not replaced, because other Apps may use it");
                 }
             }
+
+            File file = findPackageOf(dependency, packageLocation);
+            if (!file.isFile()) {
+                throw new IOException("The package of the library " + dependency + " was not found: " + file.getName());
+            }
+            try (NMFPackage pack = new NMFPackage(file.getPath())) {
+                checkDependency(pack, dependency, sha256, nmfDir);
+            }
+            missing.put(dependency, sha256);
         }
 
-        for (String path : toBeInstalled) {
-            this.install(path, nmfDir);
-            // NMFPackage pack = new NMFPackage(path);
-            // pack.extractFiles(nmfDir);
+        return missing;
+    }
+
+    private void installDependencies(Map<String, String> missing,
+            String packageLocation, File nmfDir) throws IOException {
+        for (Map.Entry<String, String> dependency : missing.entrySet()) {
+            String path = findPackageOf(dependency.getKey(), packageLocation).getPath();
+            try (NMFPackage pack = new NMFPackage(path)) {
+                // Checked again, as the file could have changed since
+                checkDependency(pack, dependency.getKey(), dependency.getValue(), nmfDir);
+                install(pack, path, nmfDir, System.currentTimeMillis(), List.of());
+            }
+        }
+    }
+
+    /** The package file of a dependency, which is in the same folder as the one of the App. */
+    private static File findPackageOf(String dependency, String packageLocation) {
+        return new File(new File(packageLocation).getParentFile(),
+                dependency.replace(".jar", "." + Const.NMF_PACKAGE_SUFFIX));
+    }
+
+    /**
+     * Checks that a package holds a dependency of an App, with the SHA-256 that
+     * the App lists, and that installing it adds this library only.
+     */
+    private static void checkDependency(NMFPackage pack, String dependency,
+            String sha256, File nmfDir) throws IOException {
+        Metadata metadata = pack.getMetadata();
+        Path library = nmfDir.getCanonicalFile().toPath().resolve(Deployment.DIR_JARS_SHARED).resolve(dependency);
+        if (!metadata.isDependency() || !pack.placeFiles(nmfDir).equals(List.of(library))
+                || !sha256.equals(metadata.getFiles().get(0).getSHA256())) {
+            throw new IOException("The package of the library " + dependency + " is not the one that the App was "
+                    + "built with: it must be a dependency and hold this library only, with the SHA-256 " + sha256);
+        }
+        pack.verifyPackageIntegrity();
+
+        // The receipt is named after the package, so it could replace the one of an App
+        File receipt = new File(Deployment.getInstallationsTrackerDir(), metadata.getPackageName() + RECEIPT_ENDING);
+        if (receipt.isFile() && !Metadata.load(receipt).isDependency()) {
+            throw new IOException("The package of the library " + dependency + " has the name of an installed "
+                    + "package that is not a dependency: " + metadata.getPackageName());
         }
     }
 

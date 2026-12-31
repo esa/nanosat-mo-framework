@@ -20,9 +20,15 @@
  */
 package esa.mo.nmf.testbed.examples;
 
+import esa.mo.nmf.environment.Deployment;
+import esa.mo.nmf.nmfpackage.NMFPackage;
+import esa.mo.nmf.nmfpackage.metadata.MetadataApp;
+import esa.mo.nmf.nmfpackage.utils.ChecksumGenerator;
+import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -57,5 +63,32 @@ public class ExampleAppsInstalledTest {
         Assert.assertFalse("The example Apps must be found", packaged.isEmpty());
         Assert.assertEquals("Every packaged example App must be in the pom.xml of this testbed",
                 packaged, new TreeSet<>(ExampleAppsTest.installedApps()));
+    }
+
+    @Test
+    public void theLibrariesOfAnAppAreTheOnesThatItsPackageLists() throws IOException {
+        File filesystem = new File(System.getProperty(SupervisorHarness.PROP_FILESYSTEM));
+        File[] packages = new File(filesystem, Deployment.DIR_PACKAGES).listFiles();
+        Assert.assertNotNull("The packages of the Apps must be found", packages);
+
+        int libraries = 0;
+        for (File file : packages) {
+            try (NMFPackage pack = new NMFPackage(file.getPath())) {
+                MetadataApp app = pack.getMetadata().castToApp();
+                if (app == null) {
+                    continue;
+                }
+                List<String> checksums = app.getAppDependenciesSHA256();
+                Assert.assertEquals("The package of " + app.getPackageName() + " must list the SHA-256 of each library",
+                        app.getAppDependencies().size(), checksums.size());
+                for (String library : app.getAppDependencies()) {
+                    File installed = new File(new File(filesystem, Deployment.DIR_JARS_SHARED), library);
+                    Assert.assertEquals("The library of " + app.getPackageName() + " that is installed: " + library,
+                            checksums.get(app.getAppDependencies().indexOf(library)), ChecksumGenerator.sha256Hex(installed));
+                    libraries++;
+                }
+            }
+        }
+        Assert.assertTrue("At least one example App must have libraries", libraries > 0);
     }
 }

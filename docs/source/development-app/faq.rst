@@ -47,10 +47,11 @@ The Supervisor does not read this file; see :doc:`../development-mission/deploym
 How do I add an external dependency to my app?
 ----------------------------------------------
 
-Declare the dependency in the app's ``pom.xml`` as you would for any Maven project. To bundle the dependency
-JAR into the NMF Package, add it under ``<libs>`` in the ``nmf-package-maven-plugin`` configuration (see
-:doc:`packaging`). Alternatively, deploy it once as a separate ``dependency``-type NMF Package shared across
-apps.
+Declare the dependency in the app's ``pom.xml`` as you would for any Maven project.
+The ``nmf-package-maven-plugin`` creates a separate NMF Package of the type ``dependency`` for each one,
+next to the package of the app in ``target/``.
+Put them in the same folder on board as the package of the app: the Supervisor installs them with it.
+A library is installed once and shared across apps (see :doc:`../concepts/packages`).
 
 How do I run an app under a debugger?
 -------------------------------------

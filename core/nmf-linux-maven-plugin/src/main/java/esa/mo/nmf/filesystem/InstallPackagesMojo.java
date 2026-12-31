@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.apache.maven.artifact.Artifact;
@@ -53,10 +54,9 @@ import org.apache.maven.project.MavenProject;
  * <p>For each {@code .nmfpack} artifact the goal reads the package metadata to
  * discover its non-NMF JAR dependencies.  Those JARs are already present in
  * the Maven reactor as resolved {@code jar} artifacts, so the goal builds
- * lightweight dependency {@code .nmfpack} files on-the-fly in a per-app
- * staging directory and then calls {@code NMFPackageManager.install} from
- * that directory, satisfying the co-location requirement of
- * {@code installDependencies}.
+ * lightweight dependency {@code .nmfpack} files on-the-fly in the folder of
+ * packages, and installs them before the App. They must be the JARs that the
+ * App was built with, if its package lists their SHA-256.
  *
  * <p>Intended to run after {@code generate-filesystem} in the same build
  * phase.
@@ -114,6 +114,7 @@ public class InstallPackagesMojo extends AbstractMojo {
         packagesDir.mkdirs();
 
         NMFPackageManager manager = new NMFPackageManager(null);
+        Set<String> installedDeps = new HashSet<>();
         int count = 0;
 
         for (Artifact artifact : resolvedArtifacts) {
@@ -141,6 +142,9 @@ public class InstallPackagesMojo extends AbstractMojo {
             if (metadata.isApp()) {
                 MetadataApp appMeta = metadata.castToApp();
                 for (String depJarName : appMeta.getAppDependencies()) {
+                    if (!installedDeps.add(depJarName)) {
+                        continue; // Another App needs it too
+                    }
                     Artifact depArtifact = jarsByFilename.get(depJarName);
                     if (depArtifact == null) {
                         throw new MojoExecutionException(
@@ -154,13 +158,14 @@ public class InstallPackagesMojo extends AbstractMojo {
                     NMFPackageBuilder depBuilder = new NMFPackageBuilder(depMeta);
                     depBuilder.addFileOrDirectory(depArtifact.getFile());
                     depBuilder.setTimestamp(NMFPackageBuilder.parseOutputTimestamp(outputTimestamp));
-                    depBuilder.createPackage(packagesDir);
+                    File depPackage = depBuilder.createPackage(packagesDir);
                     getLog().info("  Packaged dep: " + depJarName);
+                    // Installed before the App, as a package built before NMF 6.1
+                    // does not list the SHA-256 of its dependencies
+                    install(manager, depPackage, nmfDir);
                 }
             }
 
-            // installDependencies looks for dep packages in the same directory
-            // as the main package; both live in packagesDir.
             File packageInDir = new File(packagesDir, packageFile.getName());
             try {
                 Files.copy(packageFile.toPath(), packageInDir.toPath(),
@@ -171,18 +176,23 @@ public class InstallPackagesMojo extends AbstractMojo {
             }
 
             getLog().info("Installing: " + packageFile.getName());
-            try {
-                manager.install(packageInDir.getAbsolutePath(), nmfDir);
-                count++;
-            } catch (IOException ex) {
-                throw new MojoExecutionException(
-                        "Failed to install package: " + packageFile.getName(), ex);
-            }
+            install(manager, packageInDir, nmfDir);
+            count++;
         }
 
         getLog().info("Installed " + count + " NMF package(s) into " + nmfDir.getAbsolutePath());
         } finally {
             DeploymentTooling.reset();
+        }
+    }
+
+    private static void install(NMFPackageManager manager, File packageFile,
+            File nmfDir) throws MojoExecutionException {
+        try {
+            manager.install(packageFile.getAbsolutePath(), nmfDir);
+        } catch (IOException ex) {
+            throw new MojoExecutionException(
+                    "Failed to install package: " + packageFile.getName(), ex);
         }
     }
 }

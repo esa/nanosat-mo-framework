@@ -63,6 +63,13 @@ and one entry per included file with its installed path and SHA-256 checksum:
    zipped.file.sha256.1=60303ae22b998861...
 
 An ``app`` package also has ``pack.app.*`` entries, such as the main class and the heap sizes.
+If the App needs libraries, two of them list the JARs and the SHA-256 of each one, in the same order:
+
+.. code-block:: properties
+
+   pack.app.dependencies=orekit-11.3.2.jar;hipparchus-core-2.3.jar
+   pack.app.dependencies-sha256=2c26b46b68ffc68f...;fcde2b2edba56bf4...
+
 The start script and the ``provider.properties`` file of an App are not in the package:
 the Supervisor generates them when it installs the App.
 
@@ -105,6 +112,17 @@ An installed App is replaced with ``update``.
 An install or update can also carry the SHA-256 that the package file is expected to have
 (see `Checking the package file against ground`_ below).
 
+**Libraries of an App.** The libraries that an App needs are installed with it.
+A library that is already installed needs no package.
+For any other, its ``dependency`` package must be in the same folder as the package of the App.
+All libraries are checked before anything on board is changed:
+
+- Each one must have the SHA-256 that the package of the App lists.
+- An installed library with another content is not replaced, except for a SNAPSHOT version.
+
+The package of an App built with an earlier version of the ``nmf-package-maven-plugin`` does not list the SHA-256.
+Its libraries must be installed first: request their packages before the one of the App, for example in the same request.
+
 **Run.** Once installed, an app is started via ``AppsLauncher.runApp`` (see :doc:`lifecycle`).
 
 **Package files and Apps.** The two services name what they work on differently.
@@ -142,6 +160,8 @@ the ``install`` and ``update`` requests carry, for each package file, the SHA-25
    with the CLI.
 3. The Supervisor computes the SHA-256 of the package file it holds and refuses the request if they differ,
    with the ``Checksum Mismatch`` error.
+
+The SHA-256 of an App's package also covers its libraries, because the package lists the SHA-256 of each one.
 
 The ``checkPackageIntegrity`` operation returns the SHA-256 of a package file on board,
 so that ground can also compare it before deciding to install.
