@@ -43,7 +43,7 @@ import org.testcontainers.utility.MountableFile;
  * Each test runs the real Supervisor in a container, has it install and run the
  * dos App with one load, and measures the Supervisor before the load, while it
  * runs and after it. In every test, the calls from ground must be answered, and
- * the log of the App must not exceed its maximum.
+ * the Supervisor must not run out of memory.
  * <p>
  * Prerequisites (otherwise the test is skipped, not failed):
  * <ul>
@@ -63,6 +63,8 @@ public class DenialOfServiceTest {
     private static final File APP_TARGET = new File("../app-dos/target");
     private static final File CLI_TARGET = new File("../../sdk/cli-tool/target");
 
+    /** The maximum heap of the Supervisor in MB, which it has by default with 128 MB of memory. */
+    private static final int MAX_HEAP_MB = 64;
     /** The maximum size of the log of an App in a day that the tests set, in KB. */
     private static final int MAX_APP_LOG_KB = 100;
     /** For the last line, and for what the App writes before it applies the maximum. */
@@ -74,6 +76,7 @@ public class DenialOfServiceTest {
         Measurements measured = run("refused-calls", 5_000);
         // One in a minute, and the load can cross into the next one
         measured.assertAtMost(2, "after.refused_calls_in_the_archive");
+        measured.assertAppLogIsLimited();
         measured.assertGrowsAtMost(20_000, "supervisor_log_bytes");
     }
 
@@ -86,6 +89,7 @@ public class DenialOfServiceTest {
     public void theSameDirectoryEntryIsStoredOnce() throws Exception {
         Measurements measured = run("directory-add", 5_000);
         measured.assertGrowsAtMost(10, "archive_objects");
+        measured.assertAppLogIsLimited();
     }
 
     /** Case 3: all that an App prints is in its log. */
@@ -93,6 +97,19 @@ public class DenialOfServiceTest {
     public void theOutputOfAnAppIsLimited() throws Exception {
         Measurements measured = run("stdout-flood", 100_000);
         measured.assertGrowsAtMost(20_000, "supervisor_log_bytes");
+        measured.assertAppLogIsLimited();
+    }
+
+    /**
+     * Case 3: a line of 20 MB. The Supervisor kept a line in its memory until it
+     * ended. Once the memory was full, it refused calls from ground, and did not
+     * read the output of the App any more, so the log of the App ended there.
+     */
+    @Test
+    public void aVeryLongLineDoesNotFillTheMemory() throws Exception {
+        Measurements measured = run("endless-line", 20_000);
+        Assert.assertTrue("What the App prints after the line must still be in its log, which ends with:\n"
+                + measured.endOfAppLog, measured.endOfAppLog.contains("The App goes on after the line"));
     }
 
     /** Runs one load in a fresh container, and checks what must hold for every load. */
@@ -120,17 +137,18 @@ public class DenialOfServiceTest {
                             MountableFile.forClasspathResource("dos/dos-load-e2e.sh", 0755), "/tmp/e2e.sh");
             supervisor.start();
             Container.ExecResult result = supervisor.execInContainer("sh", "/tmp/e2e.sh", load,
-                    Integer.toString(count), Integer.toString(MAX_APP_LOG_KB));
+                    Integer.toString(count), Integer.toString(MAX_APP_LOG_KB), Integer.toString(MAX_HEAP_MB));
             Assert.assertTrue("The '" + load + "' run did not get as far as the measurements.\nstdout:\n"
                     + result.getStdout() + "\nstderr:\n" + result.getStderr(),
                     result.getStdout().contains("---MEASURE---"));
 
-            Measurements measured = new Measurements(section(result.getStdout(), "---MEASURE---"));
+            Measurements measured = new Measurements(section(result.getStdout(), "---MEASURE---"),
+                    section(result.getStdout(), "---APP-LOG---"));
             System.out.println("=== " + load + ", " + count + " times ===\n" + measured);
-            System.out.println("The end of the log of the App:\n" + section(result.getStdout(), "---APP-LOG---"));
+            System.out.println("The end of the log of the App:\n" + measured.endOfAppLog);
             Assert.assertEquals("The App must finish its load.\n" + measured, "yes", measured.get("app.LOAD_DONE"));
             measured.assertGroundWasAnswered();
-            measured.assertAtMost(MAX_APP_LOG_KB * 1024L + MARGIN, "after.app_log_bytes");
+            measured.assertAtMost(0, "after.out_of_memory_errors");
             return measured;
         }
     }
@@ -156,9 +174,11 @@ public class DenialOfServiceTest {
     private static final class Measurements {
 
         private final String text;
+        private final String endOfAppLog;
 
-        Measurements(final String text) {
+        Measurements(final String text, final String endOfAppLog) {
             this.text = text;
+            this.endOfAppLog = endOfAppLog;
         }
 
         /** Returns the value of a measurement that was made once. */
@@ -192,6 +212,10 @@ public class DenialOfServiceTest {
             long growth = this.number("after." + name) - this.number("before." + name);
             Assert.assertTrue(name + " grew by " + growth + ", but must grow by at most " + maximum + ":\n" + text,
                     growth <= maximum);
+        }
+
+        void assertAppLogIsLimited() {
+            this.assertAtMost(MAX_APP_LOG_KB * 1024L + MARGIN, "after.app_log_bytes");
         }
 
         void assertGroundWasAnswered() {

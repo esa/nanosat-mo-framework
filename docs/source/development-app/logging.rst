@@ -65,3 +65,6 @@ Observing logs from the ground
 
 A ground consumer can subscribe to an app's log output by invoking ``AppsLauncher.monitorExecution`` on the
 Supervisor with the target app's identifier. The CTT exposes this through the Apps Launcher Service tab.
+
+The Supervisor publishes the output of an app once per second, and at most 1 MB of it each time.
+An app that prints more than that has to wait until the Supervisor has published it.

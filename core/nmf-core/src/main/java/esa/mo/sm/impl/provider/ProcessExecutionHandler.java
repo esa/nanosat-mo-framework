@@ -20,9 +20,7 @@
  */
 package esa.mo.sm.impl.provider;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -67,9 +65,10 @@ public class ProcessExecutionHandler {
 
     private final TaskScheduler timer = new TaskScheduler(1);
     private static final int PERIOD_PUB = 1 * 1000; // Publish every 1 seconds
+    private static final int LONGEST_WAIT = 10 * 1000; // The process waits at most 10 seconds
     private final Long objId;
-    private Thread stdoutReader;
-    private Thread stderrReader;
+    private ProcessOutput stdout;
+    private ProcessOutput stderr;
     private Thread shutdownHook;
     private Process process = null;
     private Callbacks callbacks = null;
@@ -150,6 +149,8 @@ public class ProcessExecutionHandler {
         }
 
         timer.stopLast();
+        stdout.stopWaiting();
+        stderr.stopWaiting();
     }
 
     /**
@@ -195,11 +196,11 @@ public class ProcessExecutionHandler {
      */
     public void monitorProcess(final Process process) {
         this.process = process;
+        stdout = new ProcessOutput(process.getInputStream(), objId, LONGEST_WAIT);
+        stderr = new ProcessOutput(process.getErrorStream(), objId, LONGEST_WAIT);
         installShutdownHook();
-        final StringBuffer stdoutBuf = new StringBuffer();
-        final StringBuffer stderrBuf = new StringBuffer();
         // Every PERIOD_PUB seconds, publish the String data
-        timer.scheduleTask(new TimerTaskImpl(stdoutBuf, stderrBuf), 0,
+        timer.scheduleTask(new TimerTaskImpl(), 0,
                 PERIOD_PUB, TimeUnit.MILLISECONDS, false);
         long pid;
         try {
@@ -208,12 +209,8 @@ public class ProcessExecutionHandler {
             LOGGER.log(Level.WARNING, "PID not found!");
             pid = -1;
         }
-        stdoutReader = createReaderThread(stdoutBuf, new BufferedReader(
-                new InputStreamReader(process.getInputStream())), "STDOUT_" + pid);
-        stderrReader = createReaderThread(stderrBuf, new BufferedReader(
-                new InputStreamReader(process.getErrorStream())), "STDERR_" + pid);
-        stdoutReader.start();
-        stderrReader.start();
+        createReaderThread(stdout, "STDOUT_" + pid).start();
+        createReaderThread(stderr, "STDERR_" + pid).start();
         new Thread(() -> {
             try {
                 int exitCode = process.waitFor();
@@ -229,19 +226,13 @@ public class ProcessExecutionHandler {
         }).start();
     }
 
-    private Thread createReaderThread(final StringBuffer buf, final BufferedReader br, final String name) {
+    private Thread createReaderThread(final ProcessOutput output, final String name) {
         return new Thread() {
             @Override
             public void run() {
                 this.setName("ProcessExecutionHandler_ReaderThread_" + name);
-                // The thread owns the reader, and closes it at the end of the stream
-                try (BufferedReader reader = br) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        synchronized (buf) {
-                            buf.append(line).append("\n");
-                        }
-                    }
+                try {
+                    output.read();
                 } catch (IOException ex) {
                     LOGGER.log(Level.INFO,
                             "The stream of the process (objId: {0}) has been closed.",
@@ -254,38 +245,19 @@ public class ProcessExecutionHandler {
 
     private class TimerTaskImpl extends Thread {
 
-        private final StringBuffer stdoutBuf;
-        private final StringBuffer stderrBuf;
-
-        public TimerTaskImpl(StringBuffer stdoutBuf, StringBuffer stderrBuf) {
-            this.stdoutBuf = stdoutBuf;
-            this.stderrBuf = stderrBuf;
-        }
-
         @Override
         public void run() {
-            String data = getBufferData(stdoutBuf);
-            if (data != null) {
+            String data = stdout.take();
+            if (!data.isEmpty()) {
                 callbacks.flushStdout(objId, data);
                 LOGGER.log(Level.FINE, data);
             }
-            data = getBufferData(stderrBuf);
-            if (data != null) {
+            data = stderr.take();
+            if (!data.isEmpty()) {
                 callbacks.flushStderr(objId, data);
                 LOGGER.log(Level.FINE, data);
             }
 
-        }
-
-        private String getBufferData(StringBuffer buffer) {
-            synchronized (buffer) {
-                if (buffer.length() != 0) {
-                    String data = buffer.toString();
-                    buffer.setLength(0);
-                    return data;
-                }
-            }
-            return null;
         }
     }
 

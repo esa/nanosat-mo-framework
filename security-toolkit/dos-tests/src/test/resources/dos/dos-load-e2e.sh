@@ -9,14 +9,16 @@
 # ---END--- markers, for the test to check.
 #
 # Arguments:
-#   $1  the load: refused-calls, directory-add or stdout-flood
+#   $1  the load: refused-calls, directory-add, stdout-flood or endless-line
 #   $2  how many times the App does it
 #   $3  the maximum size of the log of an App in a day, in KB
+#   $4  the maximum heap of the Supervisor, in MB
 # =============================================================================
 set -e
 LOAD=$1
 COUNT=$2
 MAX_APP_LOG_KB=$3
+MAX_HEAP_MB=$4
 NMF=/nanosat-mo-framework
 CLI="$NMF/security-tools/cli-tool.jar"
 APP_NAME=dos
@@ -48,7 +50,7 @@ fi
 printf '\nesa.mo.nmf.apps.maxLogSizePerDayKb=%s\n' "$MAX_APP_LOG_KB" >> "$NMF/etc/logging.properties"
 
 echo "=== start the Supervisor as nmf-admin ==="
-su - nmf-admin -c "cd $NMF && ./start_supervisor.sh" > /tmp/boot.log 2>&1 &
+su - nmf-admin -c "cd $NMF && JDK_JAVA_OPTIONS=-Xmx${MAX_HEAP_MB}m ./start_supervisor.sh" > /tmp/boot.log 2>&1 &
 i=0
 while [ $i -lt 90 ]; do [ -f "$NMF/bootloader/boot-confirmed" ] && break; i=$((i+1)); sleep 1; done
 SUPLOG=$(ls -t "$NMF"/logs/supervisor/*.log 2>/dev/null | head -1)
@@ -61,15 +63,15 @@ SUP_PID=$(pgrep -u nmf-admin java | head -1)
 
 # $1 is the prefix of the names: before, during or after.
 # The time of a call from ground, which lists the packages as an operator would.
-# Most of it is the start of the CLI.
+# Most of it is the start of the CLI. It must be answered within 20 seconds.
 ground() {
     _start=$(date +%s%N)
-    _out=$(java -jar "$CLI" software-management findPackage "*" $CRED -p nanosat-mo-supervisor -r "$URI" 2>&1 || true)
+    _out=$(timeout 20 java -jar "$CLI" software-management findPackage "*" $CRED -p nanosat-mo-supervisor -r "$URI" 2>&1 || true)
     _end=$(date +%s%N)
     if echo "$_out" | grep -q "Package name: "; then
         echo "$1.ground_ms=$(( (_end - _start) / 1000000 ))"
     else
-        echo "$1.ground_ms=ERROR: $(echo "$_out" | grep -i "error\|exception" | head -1)"
+        echo "$1.ground_ms=ERROR after $(( (_end - _start) / 1000000 )) ms: $(echo "$_out" | grep -i "error\|exception" | head -1)"
     fi
 }
 
@@ -81,6 +83,7 @@ resources() {
     echo "$1.supervisor_threads=$(awk '/Threads/{print $2}' "/proc/$SUP_PID/status")"
     echo "$1.supervisor_log_bytes=$(bytes_of "$NMF"/logs/supervisor/*.log)"
     echo "$1.app_log_bytes=$(bytes_of "$NMF"/logs/app_$APP_NAME/*.log)"
+    echo "$1.out_of_memory_errors=$(cat "$NMF"/logs/supervisor/*.log | grep -c OutOfMemoryError)"
     # The Supervisor's Archive is read from its database file, so that no MO call is needed
     _db=$(find /home -path "*nanosat-mo-supervisor*" -name "comArchive*.db" 2>/dev/null | head -1)
     rm -f /tmp/archive.json
@@ -105,8 +108,8 @@ echo "---MEASURE---"
 ground before
 resources before
 java -jar "$CLI" apps-launcher run "$APP_NAME" $CRED -r "$URI" 2>&1 | grep -i "error\|severe" | head -5 || true
-i=0
-while [ $i -lt 60 ] && [ ! -f "$REPORT" ]; do ground during; i=$((i+1)); done
+LAST=$(( $(date +%s) + 60 ))
+while [ "$(date +%s)" -lt "$LAST" ] && [ ! -f "$REPORT" ]; do ground during; done
 ground after
 resources after
 sed 's/^/app./' "$REPORT" 2>/dev/null || echo "app.NO_REPORT=yes"

@@ -27,6 +27,8 @@ import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.NMFConsumer;
 import esa.mo.nmf.SimpleMonitorAndControlAdapter;
 import esa.mo.nmf.composites.NanoSatMOConnectorImpl;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
@@ -67,6 +69,8 @@ import org.ccsds.moims.mo.mal.structures.UShort;
  * own name, which the App is allowed to add.</li>
  * <li>{@code stdout-flood} — write to stdout, which goes into the App's log, and
  * which the Supervisor publishes to the ground.</li>
+ * <li>{@code endless-line} — write to stdout without a line break, one KB each
+ * time, and past the limit that Java's output has.</li>
  * </ul>
  */
 public class DosLoadApp {
@@ -156,6 +160,9 @@ public class DosLoadApp {
             case "stdout-flood":
                 done = stdoutFlood(count);
                 break;
+            case "endless-line":
+                done = endlessLine(count);
+                break;
             default:
                 report.append("LOAD_ERROR=unknown load '").append(name).append("'\n");
                 return;
@@ -220,6 +227,24 @@ public class DosLoadApp {
             System.out.println("dos-load stdout line " + i
                     + " ----------------------------------------------------------------");
         }
+        return count;
+    }
+
+    /**
+     * Writes one line of the given number of KB. Not with System.out, which is
+     * limited, but as a native library or a program that the App starts would do
+     * it. A normal line follows once the Supervisor had the time to read it all.
+     */
+    private int endlessLine(int count) throws IOException, InterruptedException {
+        byte[] kilobyte = "x".repeat(1024).getBytes(StandardCharsets.US_ASCII);
+        // Not closed, as this would close the output of the process
+        FileOutputStream output = new FileOutputStream(FileDescriptor.out);
+        for (int i = 0; i < count; i++) {
+            output.write(kilobyte);
+        }
+        output.write('\n');
+        Thread.sleep(3_000);
+        System.out.println("The App goes on after the line");
         return count;
     }
 

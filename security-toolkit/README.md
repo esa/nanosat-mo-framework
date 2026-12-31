@@ -39,9 +39,10 @@ before, during and after it.
 | The app calls a service without the permission for it, 5,000 times | It leaves two records at most |
 | The app adds its own Directory entry again, 5,000 times | The Archive does not grow |
 | The app prints 100,000 lines | Its log stays below its maximum size |
+| The app prints a line of 20 MB | What it prints after that line is still in its log |
 
-In all of them, the calls from ground must be answered, and the log of the app must not exceed its
-maximum.
+In all of them, the calls from ground must be answered, and the Supervisor must not run out of memory
+with a heap of 64 MB.
 These tests have their own CI job, [`dos.yml`](../.github/workflows/dos.yml): a new case can fail there
 until its defence is in place.
 
