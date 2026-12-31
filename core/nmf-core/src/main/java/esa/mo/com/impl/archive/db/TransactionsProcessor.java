@@ -38,6 +38,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.com.structures.ArchiveQuery;
 import org.ccsds.moims.mo.com.structures.QueryFilter;
+import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.structures.IntegerList;
 import org.ccsds.moims.mo.mal.structures.LongList;
 
@@ -239,6 +240,34 @@ public class TransactionsProcessor {
         }
 
         return null;
+    }
+
+    /**
+     * Returns the highest id, up to a limit, of the COM objects with the given
+     * type and domain. The objects that are still to be written count too.
+     *
+     * @param objTypeId the object type id
+     * @param domainId the domain id
+     * @param limit the limit
+     * @return the highest id, or 0 if no object has an id from 1 to the limit
+     * @throws MALException if the database cannot be read
+     */
+    public long getHighestCOMObjectId(final Integer objTypeId, final Integer domainId,
+            final long limit) throws MALException {
+        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
+
+        Future<Long> future = dbTransactionsExecutor.submit(
+                new CallableGetHighestCOMObjectId(this, domainId, objTypeId, limit)
+        );
+
+        try {
+            return future.get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new MALException("The thread was interrupted while reading the highest object id!", ex);
+        } catch (ExecutionException ex) {
+            throw new MALException("The highest object id could not be read!", ex);
+        }
     }
 
     /**

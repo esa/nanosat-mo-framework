@@ -54,7 +54,8 @@ public class PreparedStatements {
         "SET objectTypeId = ?, objId = ?, domainId = ?, objBody = ?, " +
         "providerURI = ?, relatedLink = ?, timestampArchiveDetails = ? " +
         "WHERE (((objectTypeId = ?) AND (domainId = ?) AND (objId = ?)));";
-    private final static String SELECT_MAX_OBJ_ID = "SELECT MAX(objId) FROM COMObjectEntity WHERE ((objectTypeId = ?) AND (domainId = ?))";
+    private final static String SELECT_MAX_OBJ_ID = "SELECT MAX(objId) FROM COMObjectEntity " +
+        "WHERE ((objectTypeId = ?) AND (domainId = ?) AND (objId BETWEEN 1 AND ?))";
 
     private PreparedStatement selectAllCOMObjectIds;
     // select com objects prepared statement is available only for postgres because sqlite

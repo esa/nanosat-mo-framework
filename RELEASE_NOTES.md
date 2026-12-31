@@ -9,6 +9,7 @@ The different versions and respective updates are the following:
 * Adds the NMF Package Delta (beta): only the differences between two versions of an NMF Package are uploaded, and the Supervisor generates the new package from them and the old one
 * Extends the MCP adapter (prototype) to all operations of the services: for example, an AI assistant can now install packages, execute actions and see the pictures of the camera
 * Fixes the ArchiveSync service: what gets lost on the way is requested again, and the provider no longer deletes objects that did not reach the ground
+* Fixes the ids of new objects in the Archive service: an object with a given id, such as a very high one, no longer makes the Archive lose others
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException

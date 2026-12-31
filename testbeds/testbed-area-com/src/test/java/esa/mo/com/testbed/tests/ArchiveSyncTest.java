@@ -127,7 +127,7 @@ public class ArchiveSyncTest {
     }
 
     @Before
-    public void storeObjects() {
+    public void storeObjects() throws MALException {
         provider.reset();
         archive.damagedObject = null;
         bodies = new HeterogeneousList();
@@ -211,7 +211,7 @@ public class ArchiveSyncTest {
      * are only known once its area is loaded.
      */
     @Test(timeout = 20000)
-    public void theBodiesOfAllTheAreasOfTheNmfAreDecoded() {
+    public void theBodiesOfAllTheAreasOfTheNmfAreDecoded() throws MALException {
         NearbyPosition position = new NearbyPosition(new Identifier("Darmstadt"), "ESOC", 100f,
                 new Position(49.87f, 8.62f, 144f));
         HeterogeneousList body = new HeterogeneousList();
@@ -243,7 +243,7 @@ public class ArchiveSyncTest {
      * cannot decode them, so the archive has the only copy of their values.
      */
     @Test(timeout = 20000)
-    public void theObjectsStayInTheArchiveWhenABodyCannotBeDecoded() {
+    public void theObjectsStayInTheArchiveWhenABodyCannotBeDecoded() throws MALException {
         HeterogeneousList body = new HeterogeneousList();
         body.add(new TypeOfAMission());
         Long unknown = store(body).get(0);
@@ -336,7 +336,7 @@ public class ArchiveSyncTest {
         return collected;
     }
 
-    private static LongList store(HeterogeneousList bodies) {
+    private static LongList store(HeterogeneousList bodies) throws MALException {
         ArchiveDetailsList details = new ArchiveDetailsList();
 
         for (int i = 0; i < bodies.size(); i++) {

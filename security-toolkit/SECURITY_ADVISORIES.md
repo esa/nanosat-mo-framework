@@ -30,6 +30,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-016](#nmf-2026-016-a-credential-sent-to-the-supervisor-can-be-captured-and-replayed) | A credential sent to the Supervisor can be captured and replayed | Fixed | 6.0 development snapshots | 6.0 | — |
 | [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
 | [NMF-2026-018](#nmf-2026-018-an-archivesync-provider-can-block-the-ground-software-or-use-up-its-memory) | An ArchiveSync provider can block the ground software or use up its memory | Fixed | < 6.1 | 6.1 | — |
+| [NMF-2026-019](#nmf-2026-019-an-object-with-a-very-high-id-makes-the-archive-lose-other-objects) | An object with a very high id makes the Archive lose other objects | Fixed | < 6.1 | 6.1 | — |
 
 ---
 
@@ -1520,3 +1521,61 @@ and `ArchiveSyncFaultyProviderTest` (`testbed-area-com`), whose provider gives t
 [3] The same change fixes the loss of objects without any attacker:
 the consumer also told the provider to delete the objects when some of them had not arrived.
 `ArchiveSyncTest` (`testbed-area-com`) covers it.
+
+---
+
+### NMF-2026-019: An object with a very high id makes the Archive lose other objects
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` (in earlier versions, `int.esa.nmf.core:nmf-services-impl` or the COM services module) |
+| Affected versions | < 6.1 |
+| Fixed in | 6.1 |
+| Reported | [RomThpt](https://github.com/RomThpt), issue [#195](https://github.com/esa/nanosat-mo-framework/issues/195) |
+| Severity | Medium (records in the Archive get lost, the services themselves continue) |
+| CVSS | 5.4, `CVSS:3.0/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:L` |
+| Weaknesses | CWE-190: Integer Overflow or Wraparound; CWE-694: Use of Multiple Resources with Duplicate Identifier |
+
+#### Impact
+
+The Archive service gives an id to each new object, one higher than the last one of the same type and domain.
+A consumer of its `store` operation can also give an object an id of its own, and the Archive then continued from that one.
+
+After an object with the highest possible id, 9223372036854775807, the ids of the next objects were negative.
+After a restart, the Archive gave the same negative ids again.
+The database refuses a second object with the same id, but only after the operation has returned:
+the consumer got the ids as if all were well, and the objects were lost.
+In this way, a consumer that can store a single object makes a provider lose others of the same type,
+such as parameter values, alerts or executions of actions, after each restart.
+
+The same loss also happened without any attacker, when:
+
+* a consumer stored an object with an id of its own after a deletion or a restart, below the highest id in use;
+* one call stored objects with and without ids of their own;
+* objects were deleted while the last new one was still to be written.
+
+#### Workarounds
+
+* Grant `Supervisor.COM.Archive` only to Apps that need it.
+* Store objects with the id 0, so that the Archive selects the id.
+* If the Archive already has an object with a very high id, delete that object.
+
+#### Fix
+
+* A new id is always positive, and never the id of another object:
+  the objects that are still to be written count too, and so do the ids that the same call gives.
+* An object with a very high id is still accepted, and the new ids continue below it.
+* The same id twice in one call is always refused.
+  Before, only the lower 32 bits of the ids were compared.
+
+The fix also works for an Archive that already has such an object.
+Objects with negative ids can still be read, but the lost ones cannot be recovered.
+
+#### References
+
+[1] `FastObjId.getUniqueObjIds` and `ArchiveManager.insertEntries`, in `nmf-core`.
+
+[2] Test: `ArchiveObjectIdTest` (`testbed-area-com`).

@@ -37,6 +37,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.ccsds.moims.mo.com.structures.*;
+import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.structures.*;
@@ -69,7 +70,7 @@ public class ArchiveManager {
         // Start the separate lists for the "fast" generation of objIds
         this.fastDomain = new FastDomain(dbBackend);
         this.fastProviderURI = new FastProviderURI(dbBackend);
-        this.fastObjId = new FastObjId(dbBackend);
+        this.fastObjId = new FastObjId(dbProcessor);
         this.fastObjectType = new FastObjectType(dbBackend);
     }
 
@@ -304,9 +305,11 @@ public class ArchiveManager {
      * @param lArchiveDetails the l archive details
      * @param objects the objects
      * @param interaction the MAL interaction context
+     * @throws MALException if no ids can be assigned
      */
     public void insertEntriesFast(final ObjectType objType, final IdentifierList domain,
-            final ArchiveDetailsList lArchiveDetails, final ElementList objects, final MALInteraction interaction) {
+            final ArchiveDetailsList lArchiveDetails, final ElementList objects,
+            final MALInteraction interaction) throws MALException {
         // It is quite hard to improve this method...
         insertEntries(objType, domain, lArchiveDetails, objects, interaction);
     }
@@ -320,27 +323,33 @@ public class ArchiveManager {
      * @param objects the objects
      * @param interaction the MAL interaction context
      * @return the assigned object ids
+     * @throws MALException if no ids can be assigned
      */
     public synchronized LongList insertEntries(final ObjectType objType, final IdentifierList domain,
-            final ArchiveDetailsList lArchiveDetails, final ElementList objects, final MALInteraction interaction) {
-        final LongList objIds = new LongList(lArchiveDetails.size());
+            final ArchiveDetailsList lArchiveDetails, final ElementList objects,
+            final MALInteraction interaction) throws MALException {
+        final LongList givenIds = new LongList(lArchiveDetails.size());
         final ArrayList<COMObjectEntity> perObjsEntities = new ArrayList<>(lArchiveDetails.size());
         final int domainId = this.fastDomain.getDomainId(domain);
         final int objTypeId = this.fastObjectType.getObjectTypeId(objType);
 
+        for (ArchiveDetails details : lArchiveDetails) {
+            givenIds.add(details.getId());
+        }
+
+        final LongList objIds = this.fastObjId.getUniqueObjIds(objTypeId, domainId, givenIds);
+
         for (int i = 0; i < lArchiveDetails.size(); i++) {
             ArchiveDetails details = lArchiveDetails.get(i);
             final int providerURIId = this.fastProviderURI.getProviderURIId(details.getProvider());
-            final Long objId = this.fastObjId.getUniqueObjId(objTypeId, domainId, details.getId());
 
             // If there are no objects in the list, inject null...
             final Object objBody = (objects == null) ? null : ((objects.get(i) == null) ? null : objects.get(i));
 
-            perObjsEntities.add(new COMObjectEntity(objTypeId, domainId, objId,
+            perObjsEntities.add(new COMObjectEntity(objTypeId, domainId, objIds.get(i),
                     details.getTimestamp().getValue(), providerURIId,
                     details.getRelatedLink(),
                     objBody));
-            objIds.add(objId);
         }
 
         this.dbProcessor.insert(perObjsEntities, null);
@@ -395,7 +404,6 @@ public class ArchiveManager {
         final Integer objTypeId = this.fastObjectType.getObjectTypeId(objType);
         final int domainId = this.fastDomain.getDomainId(domain);
         this.dbProcessor.remove(objTypeId, domainId, objIds, null);
-        this.fastObjId.delete(objTypeId, domainId);
         return objIds;
     }
 
@@ -601,12 +609,12 @@ public class ArchiveManager {
         for (int i = 0; i < details.size() - 1; i++) {
             Long instId = details.get(i).getId();
 
-            if (instId.intValue() == 0) { // Wildcard? Then jump over it
+            if (instId == 0) { // Wildcard? Then jump over it
                 continue;
             }
 
             for (int j = i + 1; j < details.size(); j++) {
-                if (instId.intValue() == details.get(j).getId().intValue()) {
+                if (instId.equals(details.get(j).getId())) {
                     dupList.add(new UInteger(j));
                 }
             }
