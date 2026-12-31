@@ -27,10 +27,15 @@ import esa.mo.com.impl.provider.ArchiveManager;
 import esa.mo.com.impl.util.COMObjectStructure;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.GZIPInputStream;
@@ -75,72 +80,49 @@ public class EncodeDecode {
 
             return output;
         } catch (Exception ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
+            LOGGER.log(Level.SEVERE, "The object could not be encoded: " + entity, ex);
         }
 
         return new byte[0]; // Return an empty byte array
     }
 
     /**
-     * Decodes a list of COM objects from a list of byte arrays.
-     *
-     * @param chunks The list of byte arrays
-     * @param dictionary Local dictionary mapping integers to strings
-     * @param archiveSyncService ArchiveSync provider to fetch strings missing
-     * in the local dictionary
-     * @param domain The domain of the COM objects to decode
-     * @return The list of decoded COM objects
-     */
-    public static ArrayList<COMObjectStructure> decodeFromByteArrayList(List<byte[]> chunks,
-            Dictionary dictionary, ArchiveSyncStub archiveSyncService, IdentifierList domain) {
-        if (chunks.isEmpty()) {
-            return null;
-        }
-
-        int chunkSize = chunks.get(0).length; // We assume all chunks have the same size
-        int totalSize = chunkSize * (chunks.size() - 1) + chunks.get(chunks.size() - 1).length;
-        byte[] bytes = new byte[totalSize];
-
-        for (int i = 0; i < totalSize; i++) {
-            int slot = i % chunkSize;
-            int chunkNumber = i / chunkSize;
-            bytes[i] = chunks.get(chunkNumber)[slot];
-        }
-
-        return decodeFromByteArray(dictionary, archiveSyncService, domain, bytes);
-    }
-
-    /**
      * Encodes and compresses the given COM object entities into a byte array.
+     * An entity that cannot be encoded is left out.
      *
      * @param entities the entities
      * @param manager the manager
      * @param dictionary the dictionary
+     * @param encoded receives the entities that are in the byte array
      * @return the encode to compressed byte array
      */
     public static byte[] encodeToCompressedByteArray(final List<COMObjectEntity> entities,
-            ArchiveManager manager, Dictionary dictionary) {
-        if (entities.isEmpty()) {
+            ArchiveManager manager, Dictionary dictionary, List<COMObjectEntity> encoded) {
+        ByteArrayOutputStream bytesOutputStream = new ByteArrayOutputStream();
+
+        for (COMObjectEntity entity : entities) {
+            byte[] bytes = encodeToByteArray(entity, manager, dictionary);
+
+            if (bytes.length != 0) {
+                bytesOutputStream.writeBytes(bytes);
+                encoded.add(entity);
+            }
+        }
+
+        if (encoded.isEmpty()) {
             return new byte[0];
         }
         try {
-            ByteArrayOutputStream bytesOutputStream = new ByteArrayOutputStream();
-            BinaryEncoder encoder = new BinaryEncoder(bytesOutputStream);
-
-            for (COMObjectEntity entity : entities) {
-                encodeEntity(entity, manager, dictionary, encoder);
-            }
-
             byte[] uncompressedOutput = bytesOutputStream.toByteArray();
-            encoder.close();
             LOGGER.log(Level.FINE, "Uncompressed objects size: " + uncompressedOutput.length + " bytes");
 
             byte[] output = compress(uncompressedOutput);
             LOGGER.log(Level.FINE, "Compressed objects size: " + (output.length - 4) + " bytes");
 
             return output;
-        } catch (Exception ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE, "The objects could not be compressed", ex);
+            encoded.clear();
         }
 
         return new byte[0]; // Return an empty byte array
@@ -149,14 +131,17 @@ public class EncodeDecode {
     /**
      * Decodes and decompresses the given chunks into a list of COM object structures.
      *
-     * @param chunks the chunks
+     * @param chunks the chunks, in their order
      * @param dictionary the dictionary
      * @param archiveSyncService the archive sync service
      * @param domain the domain
-     * @return the decode from compressed byte array list
+     * @param undecodedTypes receives the types of the objects that are not in the
+     * list, because their body could not be decoded
+     * @return the objects, or null if the data is damaged
      */
     public static ArrayList<COMObjectStructure> decodeFromCompressedByteArrayList(List<byte[]> chunks,
-            Dictionary dictionary, ArchiveSyncStub archiveSyncService, IdentifierList domain) {
+            Dictionary dictionary, ArchiveSyncStub archiveSyncService, IdentifierList domain,
+            Set<ObjectType> undecodedTypes) {
         if (chunks.isEmpty()) {
             return new ArrayList<>();
         }
@@ -166,7 +151,7 @@ public class EncodeDecode {
             return null;
         }
 
-        return decodeFromByteArray(dictionary, archiveSyncService, domain, bytes);
+        return decodeFromByteArray(dictionary, archiveSyncService, domain, bytes, undecodedTypes);
     }
 
     /**
@@ -193,55 +178,49 @@ public class EncodeDecode {
 
     /**
      * Decompresses the bytes that {@link #compress(byte[])} produced, received
-     * in chunks of the same size, except for the last one.
+     * in chunks.
      *
-     * @param chunks the chunks, at least one
+     * @param chunks the chunks, in their order
      * @return the decompressed bytes, or null if they cannot be decompressed
      */
     static byte[] decompress(List<byte[]> chunks) {
-        int chunkSize = chunks.get(0).length; // We assume all chunks have the same size
-        int totalCompressedSize = chunkSize * (chunks.size() - 1) + chunks.get(chunks.size() - 1).length;
+        List<InputStream> streams = new ArrayList<>(chunks.size());
 
-        byte[] compressedBytes = new byte[totalCompressedSize - 4];
-
-        byte[] uncompressedSizeBytes = new byte[4]; // first 4 bytes are the size of uncompressed data
-        System.arraycopy(chunks.get(0), 0, uncompressedSizeBytes, 0, 4);
-        int uncompressedSize = ByteBuffer.wrap(uncompressedSizeBytes).getInt();
-
-        for (int i = 0; i < totalCompressedSize - 4; i++) {
-            int slot = (i + 4) % chunkSize;
-            int chunkNumber = (i + 4) / chunkSize;
-            compressedBytes[i] = chunks.get(chunkNumber)[slot];
+        for (byte[] chunk : chunks) {
+            streams.add(new ByteArrayInputStream(chunk));
         }
 
-        ByteArrayInputStream bytesInputStream = new ByteArrayInputStream(compressedBytes);
-        byte[] bytes = new byte[uncompressedSize];
-        try (GZIPInputStream gzip = new GZIPInputStream(bytesInputStream, uncompressedSize)) {
-            // A single read returns as soon as some of the data is inflated:
-            // with little or no compression, that is before the end of it
-            int read = gzip.readNBytes(bytes, 0, uncompressedSize);
-            if (read != uncompressedSize) {
-                LOGGER.log(Level.SEVERE, "The compressed data holds {0} bytes instead of {1}",
-                        new Object[]{read, uncompressedSize});
-                return null;
+        DataInputStream data = new DataInputStream(new SequenceInputStream(Collections.enumeration(streams)));
+
+        try {
+            int uncompressedSize = data.readInt(); // first 4 bytes are the size of uncompressed data
+
+            try (GZIPInputStream gzip = new GZIPInputStream(data)) {
+                // The memory is reserved as the data is inflated: the declared size can be wrong
+                byte[] bytes = gzip.readNBytes(Math.max(0, uncompressedSize));
+
+                // The checksum is verified when the end of the stream is read
+                if (bytes.length != uncompressedSize || gzip.read() != -1) {
+                    throw new IOException("The size of the data is not the declared one: " + uncompressedSize);
+                }
+
+                return bytes;
             }
         } catch (IOException ex) {
-            LOGGER.log(Level.SEVERE, null, ex);
+            LOGGER.log(Level.SEVERE, "The objects could not be decompressed", ex);
             return null;
         }
-
-        return bytes;
     }
 
     private static void encodeEntity(COMObjectEntity entity, ArchiveManager manager,
             Dictionary dictionary, BinaryEncoder encoder) throws Exception {
         URI providerURI = manager.getFastProviderURI().getProviderURI(entity.getProviderURI());
-        Integer providerURIId = dictionary.getWordId(providerURI.getValue());
-        encoder.encodeShort(providerURIId.shortValue());
+        // An object can be stored without a provider
+        Integer providerURIId = dictionary.getWordId((providerURI == null) ? "" : providerURI.getValue());
         if (providerURIId.shortValue() != providerURIId) {
-            LOGGER.log(Level.SEVERE, "providerURI {0} shortValue {1} mismatch networkId full {2}",
-                    new Object[]{providerURI.getValue(), providerURIId.shortValue(), providerURIId});
+            throw new MALException("The dictionary is full: the id " + providerURIId + " is not a Short");
         }
+        encoder.encodeShort(providerURIId.shortValue());
 
         ObjectType objType = manager.getFastObjectType().getObjectType(entity.getObjectTypeId());
         encoder.encodeElement(objType);
@@ -258,12 +237,12 @@ public class EncodeDecode {
     }
 
     private static ArrayList<COMObjectStructure> decodeFromByteArray(Dictionary dictionary,
-            ArchiveSyncStub archiveSyncService, IdentifierList domain, byte[] bytes) {
+            ArchiveSyncStub archiveSyncService, IdentifierList domain, byte[] bytes,
+            Set<ObjectType> undecodedTypes) {
         ArrayList<COMObjectStructure> objs = new ArrayList<>();
         final BinaryDecoder decoder = new BinaryDecoder(bytes);
-        boolean stillDecoding = true;
 
-        while (stillDecoding) {
+        while (!decoder.isAtEnd()) {
             try {
                 Short providerURIId = decoder.decodeShort();
                 ObjectType objType = (ObjectType) decoder.decodeElement(new ObjectType());
@@ -271,6 +250,7 @@ public class EncodeDecode {
                 Long relatedLink = decoder.decodeNullableLong();
                 Blob blob = decoder.decodeNullableBlob();
                 Element element = null;
+                boolean bodyIsDecoded = true;
 
                 if (blob != null) {
                     try {
@@ -278,20 +258,22 @@ public class EncodeDecode {
                         final Long sfp = binDec.decodeLong();
                         Element newEle = MALContextFactory.getElementsRegistry().createElement(sfp);
                         element = binDec.decodeNullableElement((Element) newEle);
-                    } catch (MALException ex) {
-                        LOGGER.log(Level.SEVERE, "The object body could not be decoded! "
-                                + "Usually happens when there's an update in the APIs. (1) ", ex);
-                    } catch (IllegalArgumentException ex) {
-                        LOGGER.log(Level.SEVERE, "The object body could not be decoded! "
-                                + "Usually happens when there's an update in the APIs. (2) ", ex);
                     } catch (Exception ex) {
-                        LOGGER.log(Level.SEVERE, "The object body could not be decoded! "
-                                + "Usually happens when there's an update in the APIs. (3) ", ex);
+                        bodyIsDecoded = false;
+
+                        if (undecodedTypes.add(objType)) { // Logged once per type: there can be thousands of objects
+                            LOGGER.log(Level.SEVERE, "The object body could not be decoded! "
+                                    + "Usually happens when there's an update in the APIs. " + objType, ex);
+                        }
                     }
                 }
 
                 Long objId = decoder.decodeLong();
                 Time timestamp = decoder.decodeTime();
+
+                if (!bodyIsDecoded) {
+                    continue;
+                }
 
                 IntegerList ids = new IntegerList();
 
@@ -314,10 +296,9 @@ public class EncodeDecode {
                 ArchiveDetails archDetails = new ArchiveDetails(objId, relatedLink, timestamp, providerURI);
 
                 objs.add(new COMObjectStructure(domain, objType, archDetails, element));
-            } catch (IndexOutOfBoundsException ex) {
-                stillDecoding = false;
             } catch (Exception ex) {
-                LOGGER.log(Level.SEVERE, null, ex);
+                LOGGER.log(Level.SEVERE, "The objects could not be decoded", ex);
+                return null; // It is not known where the next object starts
             }
         }
 

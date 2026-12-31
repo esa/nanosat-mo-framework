@@ -43,6 +43,7 @@ import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import org.ccsds.moims.mo.com.archivesync.body.GetTimeResponse;
 import org.ccsds.moims.mo.com.structures.*;
@@ -439,6 +440,12 @@ public class ArchiveSyncConsumerManagerPanel extends javax.swing.JPanel {
 
         ArrayList<COMObjectStructure> objs
                 = serviceCOMArchiveSync.retrieveCOMObjects(from, until, objTypes);
+
+        if (objs == null) {
+            JOptionPane.showMessageDialog(null, "The objects could not be retrieved. The log shows why.",
+                    "Error", JOptionPane.PLAIN_MESSAGE);
+            return;
+        }
 
         ArchiveSyncTab newTab = new ArchiveSyncTab("Synchronized!");
 

@@ -120,3 +120,54 @@ or of one App, is a query on its definition id:
            });
 
 The ``log list`` and ``log get`` commands of the :doc:`../tooling/cli` read the history of the Apps this way.
+
+Copying the COM Archive to the ground
+-------------------------------------
+
+The ArchiveSync service sends the objects of a time range to the ground, compressed and split into chunks.
+Chunks that get lost on the way are requested again:
+
+.. code-block:: java
+
+   UShort all = new UShort(0);
+   ObjectTypeList types = new ObjectTypeList();
+   types.add(new ObjectType(all, all, new UOctet((short) 0), all));   // the objects of all types
+
+   List<COMObjectStructure> objects = gma.getCOMServices().getArchiveSyncService()
+           .retrieveCOMObjects(from, until, types);
+
+.. warning::
+
+   Once the ground has all the objects, the provider deletes them from its COM Archive.
+   The returned objects can be the only copy, so store them.
+
+The method returns ``null`` if the retrieval fails.
+An object is left out if the ground software does not know the data type of its body, and the log shows this type.
+In both cases, the provider keeps all the objects.
+
+These system properties configure the service:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Set on
+     - Default
+     - Description
+   * - ``esa.nmf.archive.sync.timeout``
+     - Ground
+     - 60
+     - Seconds without a new chunk before the missing ones are requested again.
+       The retrieval fails after three requests in a row that bring no new chunk.
+   * - ``esa.mo.nanosatmoframework.archivesync.purgearchive``
+     - Provider
+     - true
+     - Whether the provider deletes the objects that the ground has received.
+   * - ``esa.nmf.archive.sync.objects.limit``
+     - Provider
+     - 30000
+     - The largest number of objects in one retrieval, the oldest first.
+   * - ``esa.nmf.archive.sync.chunk.size``
+     - Provider
+     - 200
+     - The size of a chunk in bytes.

@@ -234,6 +234,14 @@ public class GroundMOProxySwarmsImpl extends GroundMOProxy {
             // This value should be obtained from the getCurrent timestamp!
             ArrayList<COMObjectStructure> comObjects = archiveSync.retrieveCOMObjects(lastSyncTime, until, objTypes);
 
+            if (comObjects == null) {
+                Logger.getLogger(GroundMOProxySwarmsImpl.class.getName()).log(
+                        Level.SEVERE,
+                        "Synchronizing provider {0} failed",
+                        archiveSync.getConnectionDetails().getDomain());
+                continue;
+            }
+
             for (COMObjectStructure comObject : comObjects) {
                 ArchiveDetailsList detailsList = new ArchiveDetailsList();
                 detailsList.add(comObject.getArchiveDetails());

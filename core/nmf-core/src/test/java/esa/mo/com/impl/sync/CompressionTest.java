@@ -21,8 +21,11 @@
 package esa.mo.com.impl.sync;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import org.junit.Assert;
@@ -40,6 +43,7 @@ public class CompressionTest {
 
     private static final int[] SIZES = {1, 10, 100, 1000, 100000};
     private static final int[] CHUNK_SIZES = {5, 64, 4096};
+    private static final byte[] DATA = "the objects of the Archive".getBytes();
 
     @Test
     public void dataThatDoesNotCompressComesBackWhole() throws IOException {
@@ -60,6 +64,64 @@ public class CompressionTest {
             }
             assertRoundTrip(data);
         }
+    }
+
+    @Test
+    public void chunksOfDifferentSizesAreJoined() throws IOException {
+        byte[] compressed = EncodeDecode.compress(DATA);
+        List<byte[]> chunks = new ArrayList<>();
+        chunks.add(Arrays.copyOfRange(compressed, 0, 3));
+        chunks.add(Arrays.copyOfRange(compressed, 3, 10));
+        chunks.add(Arrays.copyOfRange(compressed, 10, compressed.length));
+
+        Assert.assertArrayEquals(DATA, EncodeDecode.decompress(chunks));
+    }
+
+    /**
+     * The uncompressed size is part of the data, and 27 bytes that declare
+     * 2 GB used to reserve 4 GB: twice the declared size.
+     */
+    @Test
+    public void theMemoryForADeclaredSizeIsNotReserved() throws IOException {
+        long before = allocatedBytes();
+
+        Assert.assertNull(decompress(100_000_000, EncodeDecode.compress(DATA)));
+        Assert.assertTrue("The declared size was reserved", allocatedBytes() - before < 1_000_000);
+    }
+
+    @Test
+    public void dataOfAnotherSizeIsRefused() throws IOException {
+        for (int size : new int[]{0, DATA.length - 1, DATA.length + 1, -1, Integer.MIN_VALUE}) {
+            Assert.assertNull("size " + size, decompress(size, EncodeDecode.compress(DATA)));
+        }
+    }
+
+    @Test
+    public void dataThatIsTooShortIsRefused() {
+        for (int length = 0; length < 10; length++) {
+            Assert.assertNull("length " + length, EncodeDecode.decompress(Collections.singletonList(new byte[length])));
+        }
+    }
+
+    /**
+     * The checksum comes after the data: a decoder that stops once it has the
+     * size that it expects never gets to it.
+     */
+    @Test
+    public void damagedDataIsNoticed() throws IOException {
+        byte[] compressed = EncodeDecode.compress(DATA);
+        compressed[compressed.length - 8] ^= 1; // The first byte of the checksum
+
+        Assert.assertNull(EncodeDecode.decompress(Collections.singletonList(compressed)));
+    }
+
+    private static byte[] decompress(int declaredSize, byte[] compressed) {
+        ByteBuffer.wrap(compressed).putInt(declaredSize);
+        return EncodeDecode.decompress(Collections.singletonList(compressed));
+    }
+
+    private static long allocatedBytes() {
+        return ((com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean()).getCurrentThreadAllocatedBytes();
     }
 
     private static void assertRoundTrip(byte[] data) throws IOException {

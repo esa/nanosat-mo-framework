@@ -69,6 +69,10 @@ public class Const {
     public static final String ARCHIVESYNC_OBJECTS_LIMIT_PROPERTY = "esa.nmf.archive.sync.objects.limit";
     /** The archivesync objects limit default. */
     public static final String ARCHIVESYNC_OBJECTS_LIMIT_DEFAULT = "30000";
+    /** The archivesync timeout property. */
+    public static final String ARCHIVESYNC_TIMEOUT_PROPERTY = "esa.nmf.archive.sync.timeout";
+    /** The archivesync timeout default, in seconds. */
+    public static final String ARCHIVESYNC_TIMEOUT_DEFAULT = "60";
     /** The store in archive property. */
     public static final String STORE_IN_ARCHIVE_PROPERTY = "esa.nmf.parameters.storeInArchive";
 }

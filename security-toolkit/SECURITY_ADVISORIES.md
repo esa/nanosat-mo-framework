@@ -29,6 +29,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-015](#nmf-2026-015-an-app-container-can-change-the-nmf-root-and-has-no-resource-limits) | An App container can change the NMF root, and has no resource limits | Fixed | >= 5.0, < 6.0 | 6.0 | — |
 | [NMF-2026-016](#nmf-2026-016-a-credential-sent-to-the-supervisor-can-be-captured-and-replayed) | A credential sent to the Supervisor can be captured and replayed | Fixed | 6.0 development snapshots | 6.0 | — |
 | [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
+| [NMF-2026-018](#nmf-2026-018-an-archivesync-provider-can-block-the-ground-software-or-use-up-its-memory) | An ArchiveSync provider can block the ground software or use up its memory | Fixed | < 6.1 | 6.1 | — |
 
 ---
 
@@ -1457,3 +1458,65 @@ It failed on 6.0: the Supervisor answered a call before it was ready.
 `RequestsWhileTheSupervisorStartsTest` (`nmf-core`) checks that an authority that is not ready refuses every call in every mode, and lets the Supervisor's own requests and the replies to them through.
 
 [3] The same window let `runApp` start an App before the Supervisor has listed its services in its Directory, so that the App does not find them (old NMF issue #1203).
+
+---
+
+### NMF-2026-018: An ArchiveSync provider can block the ground software or use up its memory
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-core` (in earlier versions, `int.esa.nmf.core:nmf-services-impl` or the COM services module) |
+| Affected versions | < 6.1 |
+| Fixed in | 6.1 |
+| Reported | [RomThpt](https://github.com/RomThpt), reported privately |
+| Severity | Medium (the ground software that asks for the objects stops, the spacecraft is not affected) |
+| CVSS | 6.5, `CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H` |
+| Weaknesses | CWE-789: Memory Allocation with Excessive Size Value; CWE-835: Loop with Unreachable Exit Condition ('Infinite Loop') |
+
+#### Impact
+
+The ArchiveSync service copies the objects of a COM Archive from its provider, the Supervisor or an App, to the ground.
+Its consumer on the ground, `ArchiveSyncConsumerServiceImpl`, trusted every answer of the provider:
+
+* It reserved the memory for the objects by the size that the provider declares, before it had any of them.
+  An answer of 27 bytes was enough to reserve 4 GB, twice the declared size, and to end in an `OutOfMemoryError`.
+* It asked for the missing chunks again and again, with no pause and no limit, for as long as they did not come.
+  A provider that declared four billion chunks also made it collect the indexes of all of them, until its memory was used up.
+* It ignored the errors of the provider, and waited without a limit for an answer that never came.
+
+A provider that has been taken over can therefore block the ground software, or make it run out of memory.
+So can anyone who is able to change the provider's answers on their way to the ground.
+
+The ground software must first ask this provider for its objects:
+from the Consumer Test Tool, for example, or when the proxy of the Swarms mission copies the archives of its satellites.
+
+#### Workarounds
+
+* Read the objects with the `query` operation of the Archive service instead.
+* Run the retrieval in a process of its own, so that nothing else on the ground stops with it.
+
+#### Fix
+
+* The memory for the objects is reserved as they arrive, whatever size is declared, and their checksum is verified.
+* The consumer asks for at most 1,000 chunks at a time, and gives up after three requests in a row that bring no new chunk.
+* An error of the provider ends the retrieval.
+* The consumer waits for a limited time: 60 seconds by default, set with the property `esa.nmf.archive.sync.timeout`.
+
+A retrieval that fails returns `null`, and the provider keeps its objects.
+
+A provider can still send many objects, and a retrieval goes on for as long as new chunks arrive.
+The objects are compressed, so a few megabytes can become up to 2 GB in the memory of the ground software.
+
+#### References
+
+[1] `EncodeDecode.decompress`, `ArchiveSyncConsumerServiceImpl.retrieveCOMObjects` and `ArchiveSyncGenAdapter`, in `nmf-core`.
+
+[2] Tests: `CompressionTest`, `DecodeObjectsTest` and `BinaryDecoderTest` (`nmf-core`),
+and `ArchiveSyncFaultyProviderTest` (`testbed-area-com`), whose provider gives the wrong answers on purpose.
+
+[3] The same change fixes the loss of objects without any attacker:
+the consumer also told the provider to delete the objects when some of them had not arrived.
+`ArchiveSyncTest` (`testbed-area-com`) covers it.

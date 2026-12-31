@@ -8,6 +8,7 @@ The different versions and respective updates are the following:
 * Applies the heap limits of an App (128 MB by default) when the Supervisor starts it: Apps that need more memory must set maxHeap in their package
 * Adds the NMF Package Delta (beta): only the differences between two versions of an NMF Package are uploaded, and the Supervisor generates the new package from them and the old one
 * Extends the MCP adapter (prototype) to all operations of the services: for example, an AI assistant can now install packages, execute actions and see the pictures of the camera
+* Fixes the ArchiveSync service: what gets lost on the way is requested again, and the provider no longer deletes objects that did not reach the ground
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException

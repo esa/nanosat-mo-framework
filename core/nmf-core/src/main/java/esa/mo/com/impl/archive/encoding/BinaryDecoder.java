@@ -142,6 +142,16 @@ public class BinaryDecoder extends GENDecoder {
         return Arrays.copyOfRange(dSourceBuffer.buf.buf, dSourceBuffer.buf.offset, dSourceBuffer.buf.contentLength);
     }
 
+    /**
+     * Returns whether all the data of the byte array has been decoded.
+     *
+     * @return {@code true} if there is nothing left to decode
+     */
+    public boolean isAtEnd() {
+        InputReader reader = ((BinaryBufferHolder) sourceBuffer).buf;
+        return reader.offset == reader.contentLength;
+    }
+
     @Override
     public Element decodeAbstractElement() throws MALException {
         Long sfp = decodeLong();
@@ -526,6 +536,9 @@ public class BinaryDecoder extends GENDecoder {
                         throw new MALException("Unable to read required amount from source stream", ex);
                     }
                 }
+            } else if (requiredLength > this.contentLength - this.offset) {
+                throw new MALException("Unable to read " + requiredLength + " bytes: only "
+                        + (this.contentLength - this.offset) + " are left");
             }
         }
 
