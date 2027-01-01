@@ -73,6 +73,11 @@ mvn clean deploy -P release
     * Attach the NMF Package of the released version (example: nmf-6.0.nmfpack)
     * Take it from `core/nmf-core-package/target/`, as built in step 2, or download it from Maven Central. Do not build it again: the file would not be the same as the published one
     * On Maven Central, the file is named after the Maven module (example: nmf-core-package-6.0.nmfpack). If you take it from there, rename it to nmf-X.Y.nmfpack
+    * Attach the generated API documents of the four NMF areas (COM, MC, SM and Platform), with the commands below. They download the files from the run of the workflow "Generate MO API Docs" for the tag, and add them to the release. The run must be finished, and GitHub deletes its files after 90 days
+```
+gh run download $(gh run list --workflow generate-docs.yml --branch release-X.Y --limit 1 --json databaseId --jq '.[0].databaseId') --dir target/docx
+gh release upload release-X.Y target/docx/*/Service_Specification_area05[1-4]-*.docx
+```
 
 7. Create a new branch from master:
 ```
