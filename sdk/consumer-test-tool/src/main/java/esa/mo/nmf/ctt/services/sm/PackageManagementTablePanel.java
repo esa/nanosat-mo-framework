@@ -84,9 +84,10 @@ public class PackageManagementTablePanel extends SharedTablePanel {
         }
 
         boolean known = content != null && content.getName() != null;
+        // As a String, because the column is sorted as Strings
+        String type = (known && content.getType() != null) ? content.getType().toString() : "";
         tableData.addRow(new Object[]{name, isInstalled,
-            known ? content.getName().getValue() : "", known ? content.getVersion() : "",
-            known ? content.getType() : ""});
+            known ? content.getName().getValue() : "", known ? content.getVersion() : "", type});
 
         semaphore.release();
     }
