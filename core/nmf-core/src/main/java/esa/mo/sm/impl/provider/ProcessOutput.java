@@ -96,13 +96,6 @@ final class ProcessOutput {
         return taken;
     }
 
-    /**
-     * Ends the wait of the process, because nobody takes its output any more.
-     */
-    void stopWaiting() {
-        space.release(MAX_KEPT);
-    }
-
     private void keep(final String text) throws InterruptedIOException {
         try {
             while (!space.tryAcquire(text.length(), longestWaitMs, TimeUnit.MILLISECONDS)) {

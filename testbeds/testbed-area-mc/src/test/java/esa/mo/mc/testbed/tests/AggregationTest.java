@@ -20,6 +20,7 @@
  */
 package esa.mo.mc.testbed.tests;
 
+import esa.mo.mc.testbed.PeriodicThreads;
 import esa.mo.mc.testbed.SetUpProvidersAndConsumers;
 import esa.mo.mc.testbed.backends.MutableParameterBackend;
 import java.io.IOException;
@@ -68,8 +69,8 @@ import org.junit.Test;
  * Tests for the reports of the MC Aggregation service, received through the
  * monitorValue PUB-SUB operation.
  * <p>
- * Each test uses its own aggregation, with a report interval of one second,
- * and removes it at the end. Note: when an aggregation is added, the provider
+ * Each test uses its own aggregation, usually with a report interval of one
+ * second, and removes it at the end. Note: when an aggregation is added, the provider
  * publishes a first report at once, and its stored values are then reset. So
  * the first two reports never compare their values with a previous report.
  */
@@ -272,6 +273,99 @@ public class AggregationTest {
         }
     }
 
+    // Test — Nothing is left of the reports and the samples of an aggregation that is switched off
+
+    @Test
+    public void testReportsSwitchedOnAndOffManyTimes() throws Exception {
+        LOGGER.info("Running: testReportsSwitchedOnAndOffManyTimes()");
+        long threads = PeriodicThreads.count();
+        LongList paramIds = new LongList();
+        paramIds.add(addParameter("Switched_Fixed", 0));
+        ThresholdFilter filter = new ThresholdFilter(ThresholdType.DELTA, new Union(5));
+
+        LongList aggIds = new LongList();
+        aggIds.add(addAggregation("Switched", true, true, 60, filter, paramIds, 60, 30));
+        for (int i = 0; i < 50; i++) {
+            stub().enableReporting(false, aggIds);
+            stub().enableReporting(true, aggIds);
+        }
+        removeAggregation(aggIds.get(0));
+        Assert.assertEquals("The threads of the reports must end with them",
+                0, PeriodicThreads.countLeft(threads));
+    }
+
+    // Test — Nothing is left of the reports that an App pushes between the periodic ones
+
+    @Test
+    public void testPushedReportsLeaveNoThread() throws Exception {
+        LOGGER.info("Running: testPushedReportsLeaveNoThread()");
+        long threads = PeriodicThreads.count();
+        LongList paramIds = new LongList();
+        paramIds.add(addParameter("Pushed_Fixed", 0));
+
+        Long aggId = addAggregation("Pushed", true, false, 0, null, paramIds, 60, 0);
+        for (int i = 0; i < 50; i++) {
+            Assert.assertTrue("The report must be pushed",
+                    harness.getAggregationProvider().pushAggregationAdhocUpdate(new Identifier("Pushed"), null));
+        }
+        removeAggregation(aggId);
+        Assert.assertEquals("The thread of a report must end when a pushed one replaces it",
+                0, PeriodicThreads.countLeft(threads));
+    }
+
+    // Test — A filter that is crossed again and again starts its timeout again each time
+
+    @Test
+    public void testFilterCrossedManyTimesLeavesNoThread() throws Exception {
+        LOGGER.info("Running: testFilterCrossedManyTimesLeavesNoThread()");
+        long threads = PeriodicThreads.count();
+        BACKEND.counter("Crossed_Counter");
+        LongList paramIds = new LongList();
+        paramIds.add(addParameter("Crossed_Counter", 0));
+        ThresholdFilter filter = new ThresholdFilter(ThresholdType.DELTA, new Union(1));
+
+        Long aggId = addAggregation("Crossed", true, true, 60, filter, paramIds, 0.2, 0);
+        long periodic = collect("Crossed", 2).stream()
+                .filter(report -> report.getGenerationMode() == GenerationMode.PERIODIC).count();
+        Assert.assertTrue("Each crossed filter must trigger a report, but there were only " + periodic,
+                periodic >= 5);
+        Assert.assertTrue("The aggregation needs at most one thread for its reports, and one for its timeout",
+                PeriodicThreads.count() <= threads + 2);
+        removeAggregation(aggId);
+        Assert.assertEquals("The threads of the reports must end with them",
+                0, PeriodicThreads.countLeft(threads));
+    }
+
+    // Test — Reports that are switched off while they start do not go on
+
+    @Test
+    public void testReportsSwitchedOffWhileTheyStart() throws Exception {
+        LOGGER.info("Running: testReportsSwitchedOffWhileTheyStart()");
+        long threads = PeriodicThreads.count();
+        LongList paramIds = new LongList();
+        paramIds.add(addParameter("Slow_Fixed", 0));
+        ThresholdFilter filter = new ThresholdFilter(ThresholdType.DELTA, new Union(5));
+        LongList aggIds = new LongList();
+        aggIds.add(addAggregation("Slow", true, true, 60, filter, paramIds, 60, 30));
+        stub().enableReporting(false, aggIds);
+
+        BACKEND.delay("Slow_Fixed", 300);
+        Thread switchedOn = new Thread(() -> {
+            try {
+                harness.getAggregationProvider().enableReporting(true, aggIds, null);
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        switchedOn.start(); // Starts to read the values of the first report
+        Thread.sleep(100);
+        harness.getAggregationProvider().enableReporting(false, aggIds, null);
+        switchedOn.join();
+        Assert.assertEquals("The reports must not go on once they are switched off",
+                0, PeriodicThreads.countLeft(threads));
+        removeAggregation(aggIds.get(0));
+    }
+
     private static AggregationStub stub() {
         return harness.getAggregationConsumerStub().getAggregationStub();
     }
@@ -325,10 +419,16 @@ public class AggregationTest {
      */
     private static Long addAggregation(String name, boolean sendUnchanged, boolean filterEnabled,
             double filteredTimeoutSeconds, ThresholdFilter filter, LongList paramIds) throws Exception {
+        return addAggregation(name, sendUnchanged, filterEnabled, filteredTimeoutSeconds, filter, paramIds, 1, 0);
+    }
+
+    private static Long addAggregation(String name, boolean sendUnchanged, boolean filterEnabled,
+            double filteredTimeoutSeconds, ThresholdFilter filter, LongList paramIds,
+            double reportIntervalSeconds, double sampleIntervalSeconds) throws Exception {
         AggregationParameterSetList sets = new AggregationParameterSetList();
-        sets.add(new AggregationParameterSet(null, paramIds, new Duration(0), filter));
+        sets.add(new AggregationParameterSet(null, paramIds, new Duration(sampleIntervalSeconds), filter));
         AggregationDefinition def = new AggregationDefinition(new Identifier(name),
-                "A test aggregation", AggregationCategory.GENERAL, new Duration(1),
+                "A test aggregation", AggregationCategory.GENERAL, new Duration(reportIntervalSeconds),
                 sendUnchanged, filterEnabled, new Duration(filteredTimeoutSeconds), true, sets);
         AggregationDefinitionList defs = new AggregationDefinitionList();
         defs.add(def);

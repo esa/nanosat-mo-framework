@@ -22,11 +22,12 @@ package esa.mo.sm.impl.provider;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
-import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 
 /**
  * Process Execution Handler.
@@ -63,10 +64,10 @@ public class ProcessExecutionHandler {
         void processStopped(Long objId, int exitCode);
     }
 
-    private final TaskScheduler timer = new TaskScheduler(1);
     private static final int PERIOD_PUB = 1 * 1000; // Publish every 1 seconds
     private static final int LONGEST_WAIT = 10 * 1000; // The process waits at most 10 seconds
     private final Long objId;
+    private final CountDownLatch outputsToRead = new CountDownLatch(2); // stdout and stderr
     private ProcessOutput stdout;
     private ProcessOutput stderr;
     private Thread shutdownHook;
@@ -147,10 +148,6 @@ public class ProcessExecutionHandler {
             Logger.getLogger(ProcessExecutionHandler.class.getName()).log(
                     Level.SEVERE, "The process is still alive...  :S");
         }
-
-        timer.stopLast();
-        stdout.stopWaiting();
-        stderr.stopWaiting();
     }
 
     /**
@@ -199,9 +196,6 @@ public class ProcessExecutionHandler {
         stdout = new ProcessOutput(process.getInputStream(), objId, LONGEST_WAIT);
         stderr = new ProcessOutput(process.getErrorStream(), objId, LONGEST_WAIT);
         installShutdownHook();
-        // Every PERIOD_PUB seconds, publish the String data
-        timer.scheduleTask(new TimerTaskImpl(), 0,
-                PERIOD_PUB, TimeUnit.MILLISECONDS, false);
         long pid;
         try {
             pid = ProcessExecutionHandler.getProcessPid(process);
@@ -211,9 +205,11 @@ public class ProcessExecutionHandler {
         }
         createReaderThread(stdout, "STDOUT_" + pid).start();
         createReaderThread(stderr, "STDERR_" + pid).start();
+        new Thread(this::publishOutput, "ProcessExecutionHandler_PublisherThread_" + pid).start();
         new Thread(() -> {
             try {
                 int exitCode = process.waitFor();
+                removeShutdownHook(); // There is no process to stop any more
                 if (callbacks != null) {
                     callbacks.processStopped(objId, exitCode);
                 }
@@ -238,26 +234,41 @@ public class ProcessExecutionHandler {
                             "The stream of the process (objId: {0}) has been closed.",
                             new Object[]{objId});
                     close();
+                } finally {
+                    outputsToRead.countDown();
                 }
             }
         };
     }
 
-    private class TimerTaskImpl extends Thread {
-
-        @Override
-        public void run() {
-            String data = stdout.take();
-            if (!data.isEmpty()) {
-                callbacks.flushStdout(objId, data);
-                LOGGER.log(Level.FINE, data);
+    /**
+     * Publishes what was read every PERIOD_PUB milliseconds, and what is left
+     * once both outputs have ended.
+     */
+    private void publishOutput() {
+        boolean ended = false;
+        while (!ended) {
+            try {
+                ended = outputsToRead.await(PERIOD_PUB, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ex) {
+                return; // Nobody interrupts this thread
             }
-            data = stderr.take();
-            if (!data.isEmpty()) {
-                callbacks.flushStderr(objId, data);
-                LOGGER.log(Level.FINE, data);
-            }
+            publish(stdout, callbacks::flushStdout);
+            publish(stderr, callbacks::flushStderr);
+        }
+    }
 
+    private void publish(final ProcessOutput output, final BiConsumer<Long, String> callback) {
+        String data = output.take();
+        if (data.isEmpty()) {
+            return;
+        }
+        LOGGER.log(Level.FINE, data);
+        try {
+            callback.accept(objId, data);
+        } catch (RuntimeException ex) { // The output that follows must still be published
+            LOGGER.log(Level.WARNING, "Some output of the process (objId: " + objId
+                    + ") could not be published", ex);
         }
     }
 

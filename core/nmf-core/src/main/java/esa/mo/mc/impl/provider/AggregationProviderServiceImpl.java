@@ -24,11 +24,7 @@ import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.reconfigurable.service.ConfigurationChangeListener;
 import esa.mo.reconfigurable.service.ReconfigurableService;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -41,7 +37,6 @@ import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.UnknownException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConfigurationProviderSingleton;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
-import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.provider.MALProvider;
 import org.ccsds.moims.mo.mal.provider.MALPublishInteractionListener;
@@ -137,6 +132,13 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
      * Closes all running threads and releases the MAL resources.
      */
     public void close() {
+        if (periodicReportingManager != null) {
+            periodicReportingManager.close();
+        }
+        if (periodicSamplingManager != null) {
+            periodicSamplingManager.close();
+        }
+
         try {
             if (null != aggregationServiceProvider) {
                 aggregationServiceProvider.close();
@@ -820,15 +822,10 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
 
     private class PeriodicReportingManager {
 
-        private HashMap<Long, TaskScheduler> updateTimerList; // updateInterval Timers list
-        private HashMap<Long, TaskScheduler> filterTimeoutTimerList; // filterTimeout Timers list
+        private final PeriodicTasks<Long> updateTimers = new PeriodicTasks<>("AggregationReport");
+        private final PeriodicTasks<Long> filterTimeoutTimers = new PeriodicTasks<>("AggregationFilterTimeout");
         private boolean active = false; // Flag that determines if the Manager is on or off
         private volatile boolean held = false; // While true, nothing periodic is started
-
-        public PeriodicReportingManager() {
-            updateTimerList = new HashMap<>();
-            filterTimeoutTimerList = new HashMap<>();
-        }
 
         public void refreshAll() {
             this.refreshList(manager.listAllDefinitions());
@@ -847,6 +844,12 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             this.refreshAll();
         }
 
+        public void close() {
+            held = true;
+            updateTimers.stopIf(id -> true);
+            filterTimeoutTimers.stopIf(id -> true);
+        }
+
         public void start() {
             active = true;
         }
@@ -860,12 +863,8 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             // get Aggregation Definition
             AggregationDefinition aDef = manager.getAggregationDefinition(id);
 
-            if (updateTimerList.containsKey(id)) { // Does it exist in the Periodic Reporting Manager?
-                this.removePeriodicReporting(id);
-            }
-            if (filterTimeoutTimerList.containsKey(id)) { // Does it exist in the filter-timeout timerlist already?
-                this.removeFilteredTimeoutReporting(id);
-            }
+            updateTimers.stop(id);
+            filterTimeoutTimers.stop(id);
             if (held) {
                 return; // It is started once the reporting is released
             }
@@ -873,13 +872,11 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             if (aDef != null) { // Does it exist in the Aggregation Definitions List?
                 if (aDef.getReportingEnabled()) { //requirement: Aggregation#3
                     manager.populateAggregationValues(id); // Reset the Sampling Values
-                    if (aDef.getReportInterval().getInSeconds() != 0) { // Is the periodic reporting active? (requirement: Aggregation#5)
+                    if (this.isReported(aDef)) {
                         this.addPeriodicReporting(id);
                     }
                     //AD-HOC aggregations can also have a filter and must be added to the filtered-timeout-list in this case
-                    if (aDef.getFilterEnabled() && aDef.getFilteredTimeout().getInSeconds() != 0) { // requirement: Aggregation#12
-                        this.addFilteredTimeoutReporting(id);
-                    }
+                    this.addFilteredTimeoutReporting(id);
                 }
             } else { //aggregation was removed
                 manager.removeAggregationValues(id);
@@ -906,41 +903,42 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
         private void addPeriodicReporting(Long id) {
             //requirement: Aggregation.enableReporting#8
             publishImmediatePeriodicUpdate(id);
-            TaskScheduler timer = new TaskScheduler(1);
-            updateTimerList.put(id, timer);
+            synchronized (updateTimers) {
+                final AggregationDefinition aggrDef = manager.getAggregationDefinition(id);
+                if (this.isReported(aggrDef)) { // It can have been switched off during the first update
+                    this.startUpdatesTimer(id, aggrDef.getReportInterval());  // requirement: Aggregation.enableReporting#9
+                }
+            }
+        }
 
-            final AggregationDefinition aggrDef = manager.getAggregationDefinition(id);
-            this.startUpdatesTimer(id, aggrDef.getReportInterval());  // requirement: Aggregation.enableReporting#9
+        private boolean isReported(AggregationDefinition aDef) {
+            return !held && aDef != null && aDef.getReportingEnabled()
+                    && aDef.getReportInterval().getInSeconds() != 0; // Is the periodic reporting active? (requirement: Aggregation#5)
+        }
 
+        private boolean hasFilterTimeout(AggregationDefinition aDef) {
+            return !held && aDef != null && aDef.getReportingEnabled()
+                    // Is the filter enabled? If so, do we have a filter Timeout set?
+                    && aDef.getFilterEnabled() && aDef.getFilteredTimeout().getInSeconds() != 0; // requirement: Aggregation#12
         }
 
         /**
-         * starts the filtered timeout-timer, if enabled
+         * starts the filtered timeout-timer, or starts it again, if enabled
          *
          * @param id
          */
         private void addFilteredTimeoutReporting(Long id) {
-            final AggregationDefinition aggrDef = manager.getAggregationDefinition(id);
-            // Is the filter enabled? If so, do we have a filter Timeout set?
-            // if (aggrDef.getFilterEnabled() && aggrDef.getFilteredTimeout().getValue() != 0) {
-            TaskScheduler timer2 = new TaskScheduler(1);
-            filterTimeoutTimerList.put(id, timer2);
-            this.startFilterTimeoutTimer(id, aggrDef.getFilteredTimeout());
-        }
-
-        private void removePeriodicReporting(Long objId) {
-            this.stopUpdatesTimer(objId);
-            updateTimerList.remove(objId);
-        }
-
-        private void removeFilteredTimeoutReporting(Long id) {
-            this.stopFilterTimeoutTimer(id);
-            filterTimeoutTimerList.remove(id);
+            synchronized (filterTimeoutTimers) {
+                final AggregationDefinition aggrDef = manager.getAggregationDefinition(id);
+                if (this.hasFilterTimeout(aggrDef)) {
+                    this.startFilterTimeoutTimer(id, aggrDef.getFilteredTimeout());
+                }
+            }
         }
 
         private void startUpdatesTimer(final Long id, final Duration interval) {
             // the time is being converted to milliseconds by multiplying by 1000
-            updateTimerList.get(id).scheduleTask(new Thread(() -> {  // requirement: Aggregation#4
+            updateTimers.start(id, () -> {  // requirement: Aggregation#4
                 if (active) {
                     AggregationDefinition def = manager.getAggregationDefinition(id);
                     checkSampleIntervalAndSampleParam(id);
@@ -956,35 +954,17 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
                                 publishPeriodicAggregationUpdate(id, manager.getAggregationValue(id,
                                         GenerationMode.PERIODIC)); //requirement: Aggregation#6
                                 manager.resetAggregationSampleHelperVariables(id);
-                                resetFilterTimeoutTimer(id);        // Reset the timer
+                                addFilteredTimeoutReporting(id);    // Reset the timer
                             }
                         }
                     }
                 }
-            }), (int) (interval.getInSeconds() * 1000), (int) (interval.getInSeconds() * 1000), TimeUnit.MILLISECONDS, true);
-        }
-
-        private void stopUpdatesTimer(final Long objId) {
-            updateTimerList.get(objId).stopLast();
-        }
-
-        private void resetFilterTimeoutTimer(Long objId) {
-            if (!updateTimerList.containsKey(objId)) {
-                return;  // Get out if it didn't find the objId
-            }
-            if (filterTimeoutTimerList.get(objId) == null) {
-                return;  // Get out if the timer was not set
-            }
-            this.stopFilterTimeoutTimer(objId);
-            // Should be unnecessary since the TaskScheduler does not need to be re-initialized to start the timer again.
-            //TaskScheduler timer2 = new TaskScheduler(1);
-            //filterTimeoutTimerList.put(objId, timer2);
-            this.startFilterTimeoutTimer(objId, manager.getAggregationDefinition(objId).getFilteredTimeout());
+            }, (int) (interval.getInSeconds() * 1000), (int) (interval.getInSeconds() * 1000));
         }
 
         private void startFilterTimeoutTimer(final Long id, final Duration interval) {
             // the time is being converted to milliseconds by multiplying by 1000
-            filterTimeoutTimerList.get(id).scheduleTask(new Thread(() -> {  // requirement: Aggregation#12
+            filterTimeoutTimers.start(id, () -> {  // requirement: Aggregation#12
                 if (active) {
                     manager.setFilterTriggered(id, true);
                     //get the new samples and update the aggregation in the internal list
@@ -998,13 +978,7 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
                             GenerationMode.FILTERED_TIMEOUT));
                     manager.resetAggregationSampleHelperVariables(id);
                 }
-            }), 0, (int) (interval.getInSeconds() * 1000), TimeUnit.MILLISECONDS, true);
-        }
-
-        private void stopFilterTimeoutTimer(final Long objId) {
-            if (filterTimeoutTimerList.get(objId) != null) { // Does it exist?
-                filterTimeoutTimerList.get(objId).stopLast();
-            }
+            }, 0, (int) (interval.getInSeconds() * 1000));
         }
 
     }
@@ -1024,17 +998,10 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
      */
     private class PeriodicSamplingManager {
 
-        private final List<TaskScheduler> sampleTimerList; // Timer List. One timer for each parameterSet of each aggregation that needs to be sampled
-        private final LongList aggregationObjIdList; // ids of the aggregations whiches parameterSet started the timer above. first index here belongs to the first timer abode. 
-        private final List<Integer> parameterSetIndexList; // index of the parameter set in the aggregation above, that belongs to the timer. first index here belngs to the first  aggregation id above and belongs to the first timer above.
+        // One timer for each parameterSet of each aggregation that needs to be sampled
+        private final PeriodicTasks<SampledParameterSet> sampleTimers = new PeriodicTasks<>("AggregationSample");
         private boolean active = false; // Flag that determines if the Manager is on or off
         private volatile boolean held = false; // While true, nothing periodic is started
-
-        public PeriodicSamplingManager() {
-            sampleTimerList = new ArrayList<>();
-            aggregationObjIdList = new LongList();
-            parameterSetIndexList = new ArrayList<>();
-        }
 
         public void refreshAll() {
             this.refreshList(manager.listAllDefinitions());
@@ -1053,6 +1020,11 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             this.refreshAll();
         }
 
+        public void close() {
+            held = true;
+            sampleTimers.stopIf(parameterSet -> true);
+        }
+
         public void start() {
             active = true;
         }
@@ -1063,16 +1035,14 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
         }
 
         public void refresh(Long id) {
-            final int index = aggregationObjIdList.indexOf(id);
-
-            if (index != -1) { // Does it exist in the PeriodicSamplingManager?
-                this.removePeriodicSampling(id);
-            }
+            sampleTimers.stopIf(parameterSet -> parameterSet.aggregationId().equals(id));
 
             if (manager.existsDef(id)) { // Does it exist in the Aggregation Definitions List?
                 manager.populateAggregationValues(id); // Reset the Sampled Values
-                if (!held) { // It is started once the reporting is released
-                    this.addPeriodicSampling(id);
+                synchronized (sampleTimers) { // It cannot be switched off in between
+                    if (!held) { // It is started once the reporting is released
+                        this.addPeriodicSampling(id);
+                    }
                 }
             } else { //aggregation was removed
                 manager.removeAggregationValues(id);
@@ -1091,11 +1061,10 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
 
         private void addPeriodicSampling(Long defId) {
             final AggregationDefinition aggrDef = manager.getAggregationDefinition(defId);
-            if (!aggrDef.getReportingEnabled()) {
+            if (aggrDef == null || !aggrDef.getReportingEnabled()) {
                 return; // Periodic Sampling shall not occur if the generation is not enabled at the definition level
             }
             final int parameterSetsTotal = aggrDef.getParameterSets().size();
-            int index = sampleTimerList.size();
 
             for (int indexOfParameterSet = 0; indexOfParameterSet < parameterSetsTotal; indexOfParameterSet++) {
                 Duration sampleInterval = aggrDef.getParameterSets().get(indexOfParameterSet).getSampleInterval();
@@ -1106,32 +1075,13 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
                 }
                 // Add to the Periodic Sampling Manager only if there's a sampleInterval selected for the parameterSet
                 if (sampleInterval.getInSeconds() != 0) {
-                    aggregationObjIdList.add(index, defId);
-                    parameterSetIndexList.add(index, indexOfParameterSet);
-                    TaskScheduler timer = new TaskScheduler(1);  // Take care of adding a new timer
-                    sampleTimerList.add(index, timer);
-                    startTimer(index, sampleInterval);
-                    index++;
+                    startTimer(defId, indexOfParameterSet, sampleInterval);
                 }
             }
         }
 
-        private void removePeriodicSampling(Long objId) {
-            for (int index = aggregationObjIdList.indexOf(objId);
-                    index != -1;
-                    index = aggregationObjIdList.indexOf(objId)) {
-                this.stopTimer(index);
-                aggregationObjIdList.remove(index);
-                sampleTimerList.remove(index);
-                parameterSetIndexList.remove(index);
-            }
-        }
-
-        private void startTimer(final int index, Duration interval) {
-            final Long defId = aggregationObjIdList.get(index);
-            final int indexOfparameterSet = parameterSetIndexList.get(index);
-
-            sampleTimerList.get(index).scheduleTask(new Thread(() -> {
+        private void startTimer(final Long defId, final int indexOfparameterSet, Duration interval) {
+            sampleTimers.start(new SampledParameterSet(defId, indexOfparameterSet), () -> {
                 if (active) {
                     // To prevent race conditions with the other timer
                     synchronized (lock) {
@@ -1139,13 +1089,15 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
                         manager.sampleAndFilterParam(defId, indexOfparameterSet);
                     }
                 }
-            }), 0, (int) (interval.getInSeconds() * 1000), TimeUnit.MILLISECONDS, true); // the time has to be converted to milliseconds by multiplying by 1000
+            }, 0, (int) (interval.getInSeconds() * 1000)); // the time has to be converted to milliseconds by multiplying by 1000
         }
 
-        private void stopTimer(int index) {
-            sampleTimerList.get(index).stopLast();
-        }
+    }
 
+    /**
+     * A parameter set of an aggregation, which is sampled with its own interval.
+     */
+    private record SampledParameterSet(Long aggregationId, int indexOfParameterSet) {
     }
 
     /**

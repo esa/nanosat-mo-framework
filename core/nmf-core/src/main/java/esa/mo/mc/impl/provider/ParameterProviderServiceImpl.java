@@ -25,10 +25,8 @@ import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.reconfigurable.service.ConfigurationChangeListener;
 import esa.mo.reconfigurable.service.ReconfigurableService;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -41,7 +39,6 @@ import org.ccsds.moims.mo.mal.MALInteractionException;
 import org.ccsds.moims.mo.mal.UnknownException;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConfigurationProviderSingleton;
 import org.ccsds.moims.mo.mal.helpertools.connections.ConnectionProvider;
-import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.provider.MALInteraction;
 import org.ccsds.moims.mo.mal.provider.MALProvider;
 import org.ccsds.moims.mo.mal.provider.MALPublishInteractionListener;
@@ -122,6 +119,10 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
      * Closes all running threads and releases the MAL resources.
      */
     public void close() {
+        if (periodicReportingManager != null) {
+            periodicReportingManager.close();
+        }
+
         try {
             if (null != parameterServiceProvider) {
                 parameterServiceProvider.close();
@@ -686,13 +687,9 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
 
     private class PeriodicReportingManager {
 
-        private HashMap<Long, TaskScheduler> timerList; // Timers list
+        private final PeriodicTasks<Long> timers = new PeriodicTasks<>("ParameterReport");
         boolean active = false; // Flag that determines if the Manager publishes or not
         private volatile boolean held = false; // While true, no periodic reporting is started
-
-        public PeriodicReportingManager() {
-            timerList = new HashMap<>();
-        }
 
         public void start() {
             active = true;
@@ -711,6 +708,11 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
             this.refreshAll();
         }
 
+        public void close() {
+            held = true;
+            timers.stopIf(id -> true);
+        }
+
         public void init() {   // Refresh all the Parameter Definitions on the Manager
             this.refreshList(manager.listAllDefinitions());
             active = true; // set active flag to true
@@ -724,21 +726,18 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
          *
          */
         public void refresh(Long id) {
-            if (timerList.containsKey(id)) { // Does it exist in the Periodic Manager?
-                this.removePeriodicReporting(id);
+            timers.stop(id);
+            if (this.isReported(manager.getParameterDefinition(id))) {
+                this.addPeriodicReporting(id);
             }
-            if (held) {
-                return; // It is started once the reporting is released
-            }
-            // get parameter definition
-            ParameterDefinition pDef = manager.getParameterDefinition(id);
-            if (pDef != null) { // Does it exist in the Parameter Definitions List?
-                //requirement: Parameter#6
-                if (pDef.getReportInterval().getInSeconds() != 0
-                        && pDef.getReportingEnabled()) { // Is the periodic reporting active?
-                    this.addPeriodicReporting(id);
-                }
-            }
+        }
+
+        private boolean isReported(ParameterDefinition pDef) {
+            //requirement: Parameter#6
+            return !held // It is started once the reporting is released
+                    && pDef != null // Does it exist in the Parameter Definitions List?
+                    && pDef.getReportInterval().getInSeconds() != 0
+                    && pDef.getReportingEnabled(); // Is the periodic reporting active?
         }
 
         public void refreshList(LongList defIds) {
@@ -763,16 +762,14 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
          * periodically
          */
         private void addPeriodicReporting(Long defId) {
-            TaskScheduler timer = new TaskScheduler(1);
-            timerList.put(defId, timer);
             publishPeriodicParameterUpdate(defId);
-            //requirement: Parameter#5
-            startTimer(defId, manager.getParameterDefinition(defId).getReportInterval());
-        }
-
-        private void removePeriodicReporting(Long defId) {
-            this.stopTimer(defId);
-            timerList.remove(defId);
+            synchronized (timers) {
+                ParameterDefinition pDef = manager.getParameterDefinition(defId);
+                if (this.isReported(pDef)) { // It can have been switched off during the first update
+                    //requirement: Parameter#5
+                    startTimer(defId, pDef.getReportInterval());
+                }
+            }
         }
 
         /**
@@ -781,7 +778,7 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
          * @param interval
          */
         private void startTimer(final Long defId, final Duration interval) {
-            timerList.get(defId).scheduleTask(new Thread(() -> {
+            timers.start(defId, () -> {
                 if (active) {
                     if (defId == -1) {
                         return;
@@ -790,12 +787,8 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
                         publishPeriodicParameterUpdate(defId);
                     }
                 }
-            }), 0, (int) (interval.getInSeconds() * 1000), TimeUnit.MILLISECONDS, true);
+            }, 0, (int) (interval.getInSeconds() * 1000));
             // the time has to be converted to milliseconds by multiplying by 1000
-        }
-
-        private void stopTimer(final Long defId) {
-            timerList.get(defId).stopLast();
         }
 
     }

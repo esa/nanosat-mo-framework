@@ -14,6 +14,7 @@ The different versions and respective updates are the following:
 * Logs and records a repeated call without permission only once in a minute, and limits the logs of the Supervisor and of each App to 50 MB per day, so that a flood of messages cannot fill the storage
 * Limits how much of the output of an App the Supervisor keeps in its memory: a very long line no longer fills it, and an App that prints more than 1 MB per second has to wait
 * Fixes the storing of objects in the Archive service: a write that fails, for example with a full disk, no longer makes the Archive lose other objects
+* Fixes the threads that stayed in memory after each App, each command and each change of a periodic report, and the last value of a report that could get lost when it was switched off
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException

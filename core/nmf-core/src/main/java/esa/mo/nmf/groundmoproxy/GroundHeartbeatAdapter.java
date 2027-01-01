@@ -22,12 +22,13 @@ package esa.mo.nmf.groundmoproxy;
 
 import org.ccsds.moims.mo.mal.MOErrorException;
 import esa.mo.sm.impl.consumer.HeartbeatConsumerServiceImpl;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
-import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.sm.heartbeat.consumer.BeatSubscriptionKeys;
 import org.ccsds.moims.mo.sm.heartbeat.consumer.HeartbeatAdapter;
@@ -46,7 +47,7 @@ public class GroundHeartbeatAdapter extends HeartbeatAdapter {
     /** The measured round-trip delay to the provider, in milliseconds. */
     protected long lag; // In milliseconds
     /** Scheduler running the periodic heartbeat-refresh task. */
-    protected final TaskScheduler timer;
+    protected final ScheduledExecutorService timer;
     /** Ground timestamp of the last received beat. */
     protected Time lastBeatAt = Time.now();
     /** On-board timestamp of the last received beat; {@code null} until the first beat. */
@@ -75,7 +76,7 @@ public class GroundHeartbeatAdapter extends HeartbeatAdapter {
         period = (long) (value * 1000);
         LOGGER.log(Level.INFO, "The provider is reachable! Beat period: {0} seconds", value);
         moProxy.setNmsAliveStatus(true);
-        timer = new TaskScheduler(1);
+        timer = Executors.newSingleThreadScheduledExecutor();
         startHeartbeatRefreshTask();
     }
 
@@ -84,14 +85,14 @@ public class GroundHeartbeatAdapter extends HeartbeatAdapter {
      * remeasures the lag.
      */
     public void startHeartbeatRefreshTask() {
-        timer.scheduleTask(new HeartbeatRefreshTask(moProxy, heartbeat), period, period, TimeUnit.MILLISECONDS, true);
+        timer.scheduleAtFixedRate(new HeartbeatRefreshTask(moProxy, heartbeat), period, period, TimeUnit.MILLISECONDS);
     }
 
     /**
-     * Stops the heartbeat-refresh task and releases the scheduler.
+     * Stops the heartbeat-refresh task and releases the scheduler. The task cannot be started again.
      */
     public void stop() {
-        timer.resetScheduler();
+        timer.shutdown();
     }
 
     @Override

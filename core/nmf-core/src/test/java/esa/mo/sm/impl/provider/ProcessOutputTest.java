@@ -107,7 +107,7 @@ public class ProcessOutputTest {
             Assert.assertEquals("x".repeat(ProcessOutput.MAX_KEPT), output.take());
         }
         line.close();
-        output.stopWaiting();
+        output.take();
         reading.join();
     }
 
@@ -136,20 +136,6 @@ public class ProcessOutputTest {
         String kept = output.take();
         Assert.assertTrue("The newest output is kept: " + kept.length() + " characters",
                 !kept.isEmpty() && kept.length() <= ProcessOutput.MAX_KEPT && text.endsWith(kept));
-    }
-
-    @Test
-    public void theWaitEndsWhenTheProcessIsClosed() throws Exception {
-        EndlessLine line = new EndlessLine();
-        ProcessOutput output = new ProcessOutput(line, 1L, A_LONG_TIME_MS);
-        Thread reading = startToRead(output);
-        while (reading.getState() != Thread.State.TIMED_WAITING) {
-            Thread.sleep(1);
-        }
-        line.close();
-        output.stopWaiting();
-        reading.join(5_000);
-        Assert.assertFalse("The thread that reads must end", reading.isAlive());
     }
 
     private static ProcessOutput outputOf(final String text, final long longestWaitMs) {

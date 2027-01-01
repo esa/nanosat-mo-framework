@@ -22,6 +22,9 @@ package esa.mo.mc.testbed.backends;
 
 import esa.mo.mc.impl.interfaces.ActionInvocationListener;
 import esa.mo.mc.impl.interfaces.ParameterStatusListener;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.ccsds.moims.mo.mal.structures.Identifier;
 
 /**
  * Default no-op implementation of all MC service listener interfaces. Tests
@@ -30,5 +33,28 @@ import esa.mo.mc.impl.interfaces.ParameterStatusListener;
  * @author Cesar Coelho
  */
 public abstract class Backend implements ActionInvocationListener, ParameterStatusListener {
+
+    private final Map<String, Long> delays = new ConcurrentHashMap<>();
+
+    /**
+     * Makes a parameter take some time to read, as if it came from a device.
+     *
+     * @param name The name of the parameter.
+     * @param milliseconds How long each read takes from now on.
+     */
+    public void delay(String name, long milliseconds) {
+        delays.put(name, milliseconds);
+    }
+
+    /**
+     * Waits for as long as the read of the parameter takes.
+     */
+    protected void waitForDelay(Identifier name) {
+        try {
+            Thread.sleep(delays.getOrDefault(name.getValue(), 0L));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
 }

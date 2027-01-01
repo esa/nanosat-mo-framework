@@ -62,6 +62,7 @@ public class MutableParameterBackend extends Backend {
 
     @Override
     public Attribute onGetValue(Identifier identifier) {
+        waitForDelay(identifier);
         String name = identifier.getValue();
         AtomicInteger counter = counters.get(name);
         if (counter != null) {

@@ -30,6 +30,9 @@ import esa.mo.nmf.composites.GroundMOAdapterImpl;
 import esa.mo.sm.impl.consumer.HeartbeatConsumerServiceImpl;
 import esa.mo.sm.impl.util.SMServicesConsumer;
 import java.awt.Color;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,7 +40,6 @@ import javax.swing.JTabbedPane;
 import org.ccsds.moims.mo.com.structures.Provider;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.mal.MALInteractionException;
-import org.ccsds.moims.mo.mal.helpertools.misc.TaskScheduler;
 import org.ccsds.moims.mo.mal.structures.Blob;
 import org.ccsds.moims.mo.mal.structures.Time;
 import org.ccsds.moims.mo.mal.transport.MALMessageHeader;
@@ -54,6 +56,9 @@ public class ProviderTabPanel extends javax.swing.JPanel {
     private static final Logger LOGGER = Logger.getLogger(ProviderTabPanel.class.getName());
     /** The ground adapter connected to the provider. */
     protected final GroundMOAdapterImpl services;
+    /** Checks the heartbeat of the provider. Once the tab is closed, it runs nothing more. */
+    private final ScheduledExecutorService heartbeatTimer
+            = new ScheduledThreadPoolExecutor(1, new ThreadPoolExecutor.DiscardPolicy());
 
     /**
      * Creates a new tab for a Provider and populates it.
@@ -247,7 +252,6 @@ public class ProviderTabPanel extends javax.swing.JPanel {
         private static final long DELTA_ERROR = 2 * 1000; // 2 seconds = 2000 milliseconds
         private final long period; // In seconds
         private long lag; // In milliseconds
-        private final TaskScheduler timer;
         private Time lastBeatAt = Time.now();
 
         public ProviderStatusAdapter(final HeartbeatConsumerServiceImpl heartbeat)
@@ -258,8 +262,7 @@ public class ProviderTabPanel extends javax.swing.JPanel {
             period = (long) (value * 1000);
             status.setText("The provider is reachable! Beat period: " + value + " seconds");
 
-            timer = new TaskScheduler(1);
-            timer.scheduleTask(new Thread() {
+            heartbeatTimer.scheduleAtFixedRate(new Thread() {
                 int tryNumber = 0;
 
                 @Override
@@ -291,7 +294,7 @@ public class ProviderTabPanel extends javax.swing.JPanel {
                         tryNumber++;
                     }
                 }
-            }, period, period, TimeUnit.MILLISECONDS, true);
+            }, period, period, TimeUnit.MILLISECONDS);
         }
 
         @Override
@@ -322,6 +325,7 @@ public class ProviderTabPanel extends javax.swing.JPanel {
     @Override
     public void removeNotify() {
         super.removeNotify();
+        heartbeatTimer.shutdown();
         if (getServices().getAuthenticationId() != null) {
             try {
                 getServices().getCOMServices().getLoginService().getLoginStub().logout();

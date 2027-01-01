@@ -47,6 +47,7 @@ public class SimpleParameterBackend extends Backend {
 
     @Override
     public Attribute onGetValue(Identifier identifier) {
+        waitForDelay(identifier);
         return new Union(value);
     }
 
