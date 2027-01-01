@@ -111,5 +111,5 @@ The NanoSat MO Framework is **licensed** under the **[European Space Agency Publ
 [ESAImage]: http://www.esa.int/esalogo/images/logotype/img_colorlogo_darkblue.gif
 [European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]: https://github.com/esa/nanosat-mo-framework/blob/master/LICENCE.md
 [GitHub]: https://github.com/esa
-[Issues]: https://gitlab.com/esa/NMF/nmf-issues/-/issues
+[Issues]: https://github.com/esa/nanosat-mo-framework/issues
 [website]: http://www.esa.int/
