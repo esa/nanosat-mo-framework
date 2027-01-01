@@ -41,9 +41,12 @@ import esa.mo.nmf.ctt.utils.TableUtils;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
+import org.ccsds.moims.mo.mal.MALException;
+import org.ccsds.moims.mo.mal.MOErrorException;
 import org.ccsds.moims.mo.mal.helpertools.helpers.HelperDomain;
 import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.Element;
+import org.ccsds.moims.mo.mal.structures.LongList;
 
 /**
  * Table panel showing the raw COM objects returned by a COM Archive query.
@@ -52,6 +55,7 @@ import org.ccsds.moims.mo.mal.structures.Element;
  */
 public final class ArchiveTablePanel extends javax.swing.JPanel {
 
+    private final ArchiveConsumerServiceImpl archiveService;
     private final DefaultTableModel archiveTableData;
     private List<ArchivePersistenceObject> comObjects;
     private Semaphore semaphore = new Semaphore(1);
@@ -66,6 +70,7 @@ public final class ArchiveTablePanel extends javax.swing.JPanel {
             final ArchiveConsumerServiceImpl archiveService) {
         initComponents();
 
+        this.archiveService = archiveService;
         comObjects = new ArrayList<>();
 
         String[] archiveTableCol = new String[]{"Timestamp", "Domain", "Object Type",
@@ -93,7 +98,7 @@ public final class ArchiveTablePanel extends javax.swing.JPanel {
         archiveTable.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
+                if (e.getClickCount() == 2 && getSelectedRow() != -1) {
                     // Get from the list of objects the one we want and display
                     ArchivePersistenceObject comObject = getSelectedCOMObject();
                     try {
@@ -217,16 +222,44 @@ public final class ArchiveTablePanel extends javax.swing.JPanel {
     }
 
     /**
-     * Removes the selected row.
+     * Deletes the COM object in the selected row from the Archive. The row is removed only if the
+     * Archive deleted the object. Without a selected row, nothing is deleted.
      */
-    public void removeSelectedEntry() {
-        archiveTableData.removeRow(archiveTable.convertRowIndexToModel(this.getSelectedRow()));
+    public void deleteSelectedObject() {
+        if (getSelectedRow() == -1) {
+            return;
+        }
+
+        ArchivePersistenceObject comObject = getSelectedCOMObject();
+        LongList objIds = new LongList();
+        objIds.add(comObject.getObjectId());
+
+        try {
+            archiveService.getArchiveStub().delete(comObject.getObjectType(), comObject.getDomain(), objIds);
+            removeSelectedEntry();
+        } catch (MOErrorException ex) {
+            Logger.getLogger(ArchiveTablePanel.class.getName()).log(Level.SEVERE,
+                    "The Archive refused to delete the object " + comObject.getObjectId(), ex);
+        } catch (MALException ex) {
+            Logger.getLogger(ArchiveTablePanel.class.getName()).log(Level.SEVERE,
+                    "The object could not be deleted: " + comObject.getObjectId(), ex);
+        }
     }
 
     /**
-     * Removes all rows.
+     * Removes the selected row and its COM object from the table.
+     */
+    public void removeSelectedEntry() {
+        int modelRow = archiveTable.convertRowIndexToModel(this.getSelectedRow());
+        comObjects.remove(modelRow);
+        archiveTableData.removeRow(modelRow);
+    }
+
+    /**
+     * Removes all rows and their COM objects.
      */
     public void removeAllEntries() {
+        comObjects.clear();
         while (archiveTableData.getRowCount() != 0) {
             archiveTableData.removeRow(archiveTableData.getRowCount() - 1);
         }

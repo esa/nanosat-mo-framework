@@ -581,22 +581,12 @@ public class ArchiveConsumerManagerPanel extends javax.swing.JPanel {
     }//GEN-LAST:event_jButtonQueryActionPerformed
 
     private void jButtonDeleteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButtonDeleteActionPerformed
+        Component selected = tabs.getSelectedComponent();
 
-        ArchivePersistenceObject comObject = ((ArchiveTablePanel) tabs.getSelectedComponent()).getSelectedCOMObject();
-
-        LongList objIds = new LongList();
-        objIds.add(comObject.getObjectId());
-
-        try {
-            serviceCOMArchive.getArchiveStub().delete(comObject.getObjectType(),
-                    comObject.getDomain(), objIds);
-        } catch (MOErrorException | MALException ex) {
-            Logger.getLogger(ArchiveConsumerManagerPanel.class.getName()).log(
-                    Level.SEVERE, null, ex);
+        // The Home tab has no objects
+        if (selected instanceof ArchiveTablePanel) {
+            ((ArchiveTablePanel) selected).deleteSelectedObject();
         }
-
-        ((ArchiveTablePanel) tabs.getSelectedComponent()).removeSelectedEntry();
-
     }//GEN-LAST:event_jButtonDeleteActionPerformed
 
     private void jButtonRetrieveActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButtonRetrieveActionPerformed
