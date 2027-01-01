@@ -37,7 +37,6 @@ General configuration (``_SIMULATOR-header.txt``)
 - Internal model processing on/off
 - Simulated time advancement and real-time factor
 - Keplerian orbital elements
-- Use of the Orekit library
 - Updating GPS constellation TLEs from the Internet
 - Connection to the :doc:`celestia` visualisation
 - Simulation start and end dates

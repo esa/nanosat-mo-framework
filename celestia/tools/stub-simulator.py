@@ -9,17 +9,10 @@
 # ---------------------------------------------------------------------------
 # Licensed under European Space Agency Public License (ESA-PL) Weak Copyleft - v2.4
 # ---------------------------------------------------------------------------
-"""Stands in for the simulator's Celestia server.
+"""Replaces the simulator in tests of Celestia.
 
-Speaks the same line protocol as CelestiaIf, so that the Celestia side can be
-worked on without starting a Supervisor, an Orekit propagator and a mission.
-It flies a circle rather than an orbit: the point is to move the spacecraft
-predictably, not to be right.
-
-    ./stub-simulator.py [--host 127.0.0.1] [--port 5909] [--period 90]
-
-It dials Celestia, greets it, and then sends a sample every
-half second, waiting for the acknowledgement that the real server waits for.
+Connects to Celestia, like the CelestiaIf class of the Orekit simulator, and sends the
+positions of a circular orbit. After each message, it waits for the answer of Celestia.
 """
 
 import argparse
@@ -34,14 +27,14 @@ STOP = "connection_stop"
 PROTOCOL_VERSION = "1.1"
 
 SPACECRAFT = "cubesat"
-ALTITUDE_KM = 6871.0  # Earth radius plus about 500 km
+ALTITUDE_KM = 6871.0  # From the centre of the Earth, so about 500 km above the surface
 
 
 def sample(elapsed, period_s):
-    """Position and attitude at a moment, as the real server would report them."""
+    """Returns the position (km), the velocity (km/s) and the attitude (a quaternion)."""
     angle = 2.0 * math.pi * (elapsed % period_s) / period_s
 
-    # A circle in the equatorial plane, tilted so it is not edge on.
+    # A circular orbit
     inclination = math.radians(97.5)
     x = ALTITUDE_KM * math.cos(angle)
     y = ALTITUDE_KM * math.sin(angle) * math.cos(inclination)
@@ -52,7 +45,7 @@ def sample(elapsed, period_s):
     vy = speed * math.cos(angle) * math.cos(inclination)
     vz = speed * math.cos(angle) * math.sin(inclination)
 
-    # Turning slowly about one axis, so that the attitude visibly changes.
+    # One rotation about the Z axis in each orbit
     half = angle / 2.0
     q = (math.cos(half), 0.0, 0.0, math.sin(half))
 
@@ -60,7 +53,7 @@ def sample(elapsed, period_s):
 
 
 def build_message(now, position, velocity, q):
-    """The message format of CelestiaIf.buildMessage."""
+    """Returns a message in the format of CelestiaIf.buildMessage()."""
     names, values, units = [], [], []
 
     def add(name, value, unit):
@@ -94,13 +87,11 @@ def build_message(now, position, velocity, q):
 
 def serve(host, port, period_s, interval_s):
     while True:
-        # Celestia listens; the simulator dials in, as CelestiaIf does. A
-        # Celestia which is not up yet is the normal case at startup, so this
-        # retries rather than giving up.
+        # Celestia may not run yet.
         try:
             connection = socket.create_connection((host, port), timeout=2)
         except OSError as err:
-            print("Celestia not reachable at %s:%d (%s). Retrying."
+            print("Cannot connect to Celestia at %s:%d (%s). Retrying."
                   % (host, port, err), flush=True)
             time.sleep(RECONNECT_INTERVAL)
             continue
@@ -114,10 +105,10 @@ def serve(host, port, period_s, interval_s):
             connection.sendall((HANDSHAKE + "\n").encode())
             reply = reader.readline().strip()
             if not reply:
-                print("No answer to the greeting, dropping.", flush=True)
+                print("Celestia did not answer the greeting.", flush=True)
                 connection.close()
                 continue
-            print("Greeting answered with '%s'" % reply, flush=True)
+            print("Celestia answered the greeting with '%s'" % reply, flush=True)
 
             started = time.time()
             sent = 0
@@ -130,18 +121,20 @@ def serve(host, port, period_s, interval_s):
 
                 reply = reader.readline().strip()
                 if not reply:
-                    print("Client went away after %d messages." % sent, flush=True)
+                    print("Celestia closed the connection after %d messages." % sent,
+                          flush=True)
                     break
                 if STOP in reply:
-                    print("Client asked to stop after %d messages." % sent, flush=True)
+                    print("Celestia ended the connection after %d messages." % sent,
+                          flush=True)
                     break
                 if sent % 10 == 0:
-                    print("%d messages sent, last answered with '%s'"
+                    print("%d messages sent, last answer: '%s'"
                           % (sent, reply), flush=True)
 
                 time.sleep(interval_s)
         except (BrokenPipeError, ConnectionResetError):
-            print("Connection lost.", flush=True)
+            print("The connection was lost.", flush=True)
         finally:
             connection.close()
             time.sleep(RECONNECT_INTERVAL)
@@ -150,12 +143,13 @@ def serve(host, port, period_s, interval_s):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1",
-                        help="where Celestia is listening")
-    parser.add_argument("--port", type=int, default=5909)
+                        help="machine that Celestia runs on (default: %(default)s)")
+    parser.add_argument("--port", type=int, default=5909,
+                        help="port that Celestia listens on (default: %(default)s)")
     parser.add_argument("--period", type=float, default=90.0,
-                        help="seconds for one turn around the Earth")
+                        help="duration of one orbit in seconds (default: %(default)s)")
     parser.add_argument("--interval", type=float, default=0.5,
-                        help="seconds between messages")
+                        help="seconds between two messages (default: %(default)s)")
     args = parser.parse_args()
 
     try:

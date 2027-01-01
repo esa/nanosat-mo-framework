@@ -34,9 +34,8 @@
     Mesh "OPS-SAT.3ds"
     NormalizeMesh false
     MeshCenter [ 0 -0.29 0 ]
-    # The model is in metres, so a true scale would be 0.001 and the spacecraft
-    # would be 0.7 m across: invisible beside a 12742 km Earth. It is drawn far
-    # larger than life so that it can be seen at all, at 0.7 x 300 = 210 km.
+    # The model is in metres, so the real size is 0.001 (0.7 m), which would not be
+    # visible. With 300, the spacecraft is 210 km wide.
     MeshScale 300 # 3d model is in [km/1000]
 
     Orientation [ -90 1 0 0 ] # to compensate for the rotation in the 3ds model ...
@@ -103,11 +102,10 @@
 
 #--------------------------------------------------------------------------------
 #
-# Spacecraft 2 of a constellation. One Celestia draws them all: each is driven by
-# whichever simulator took slot 2, and stands inside the Earth, out of sight,
-# until one does. The name here is fixed when this file is read, so it says the
-# slot rather than the spacecraft; what the spacecraft is called is written on
-# the screen, from the name the simulator gives.
+# The spacecraft of the simulator in slot 2. If there is none, it is at the centre
+# of the Earth, where it is not visible. Its name is fixed, because Celestia reads
+# this file only when it starts. The text in the window shows the name that the
+# simulator sends.
 #
 #--------------------------------------------------------------------------------
 "cubesat-2" "Sol/Earth"
@@ -152,11 +150,10 @@
 
 #--------------------------------------------------------------------------------
 #
-# Spacecraft 3 of a constellation. One Celestia draws them all: each is driven by
-# whichever simulator took slot 3, and stands inside the Earth, out of sight,
-# until one does. The name here is fixed when this file is read, so it says the
-# slot rather than the spacecraft; what the spacecraft is called is written on
-# the screen, from the name the simulator gives.
+# The spacecraft of the simulator in slot 3. If there is none, it is at the centre
+# of the Earth, where it is not visible. Its name is fixed, because Celestia reads
+# this file only when it starts. The text in the window shows the name that the
+# simulator sends.
 #
 #--------------------------------------------------------------------------------
 "cubesat-3" "Sol/Earth"
@@ -201,11 +198,10 @@
 
 #--------------------------------------------------------------------------------
 #
-# Spacecraft 4 of a constellation. One Celestia draws them all: each is driven by
-# whichever simulator took slot 4, and stands inside the Earth, out of sight,
-# until one does. The name here is fixed when this file is read, so it says the
-# slot rather than the spacecraft; what the spacecraft is called is written on
-# the screen, from the name the simulator gives.
+# The spacecraft of the simulator in slot 4. If there is none, it is at the centre
+# of the Earth, where it is not visible. Its name is fixed, because Celestia reads
+# this file only when it starts. The text in the window shows the name that the
+# simulator sends.
 #
 #--------------------------------------------------------------------------------
 "cubesat-4" "Sol/Earth"

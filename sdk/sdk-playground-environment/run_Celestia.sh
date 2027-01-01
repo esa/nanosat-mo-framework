@@ -1,28 +1,9 @@
 #!/bin/sh
 #
-# Starts Celestia and shows the spacecraft the Supervisor Simulator is flying.
+# Starts Celestia, which shows the spacecraft of the Supervisor Simulator.
+# Start the Supervisor Simulator with ./run_Supervisor.sh, before or after this script.
 #
-# Celestia runs in a container, so nothing has to be installed on this machine.
-# The image is built the first time this is run, which takes a few minutes and
-# downloads about a gigabyte; after that it starts straight away.
-#
-# Order of events:
-#
-#   1. Nothing to enable. The Celestia link is on by default, to port 5909 on
-#      this machine, as is the Orekit propagator it needs. Both live in
-#          _SIMULATOR-header.txt
-#      in the directory the Supervisor runs from, which for the playground is
-#      under target/ and so is discarded by a rebuild.
-#
-#   2. Start the Supervisor Simulator, from this directory:
-#          ./run_Supervisor.sh
-#
-#   3. Run this script. Celestia takes the port, the simulator dials in, and
-#      Celestia opens looking at the spacecraft.
-#
-# Celestia is the server and the simulator the client, so either can be started
-# and stopped while the other keeps running: a simulator that finds nobody
-# listening retries every three seconds.
+# The options are the ones of celestia/run.sh. See also celestia/README.md.
 #
 set -eu
 
@@ -31,26 +12,21 @@ CELESTIA_DIR=$(cd "$HERE/../../celestia" 2>/dev/null && pwd || true)
 PORT=${CELESTIA_PORT:-5909}
 
 if [ -z "$CELESTIA_DIR" ] || [ ! -x "$CELESTIA_DIR/run.sh" ]; then
-    echo "Could not find celestia/run.sh from $HERE." >&2
-    echo "This script expects to be run from inside the NMF source tree." >&2
+    echo "celestia/run.sh was not found from $HERE." >&2
+    echo "This script only works inside the source tree of the NMF." >&2
     exit 1
 fi
 
 if ! command -v docker > /dev/null 2>&1; then
-    echo "Docker is not installed, and Celestia runs in a container so that it" >&2
-    echo "does not have to be installed on this machine." >&2
-    echo "See celestia/README.md." >&2
+    echo "Docker is not installed. Celestia runs in a container, see celestia/README.md." >&2
     exit 1
 fi
 
-# Celestia is the one that listens now, so something already on the port is the
-# thing worth reporting: another Celestia, or a tap-simulator.py left running.
-# Not fatal, because Celestia retries and will take the port when it frees up.
+# Celestia starts in any case, and tries again until the port is free.
 if command -v ss > /dev/null 2>&1; then
     if ss -ltn 2>/dev/null | grep -q ":${PORT}[[:space:]]"; then
-        echo "Something is already listening on port ${PORT}. Celestia needs it to"
-        echo "accept the simulator, and will keep retrying until it is free."
-        echo "See the notes at the top of this script."
+        echo "Another program listens on port ${PORT}, for example another Celestia or"
+        echo "tap-simulator.py. The simulator cannot connect to Celestia until it ends."
         echo
     fi
 fi

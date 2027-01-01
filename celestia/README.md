@@ -1,4 +1,4 @@
-## NanoSat MO Framework - Mission - Simulator - Celestia
+## Celestia for the NanoSat MO Framework
 
 This project shows the simulated spacecraft in [Celestia], a 3D viewer of space.
 It works with the Orekit simulator, which the playground environment runs, and with the lite simulator.
@@ -58,9 +58,9 @@ celestiaPort=5909
 - `celestiaHost` is the machine that Celestia runs on.
   The container uses the network of its host, so `127.0.0.1` is correct if the simulator runs on the same machine.
   The environment variable `CELESTIA_HOST` of the Supervisor has priority over this setting.
-- `celestiaPort` is the port that Celestia listens on.
-  Celestia always uses port 5909, on all network interfaces.
-  This number is set in `orbitattitude-realtime.lua` (`PORT`).
+- `celestiaPort` is the port that Celestia listens on, on all network interfaces.
+  To use another port, also set the environment variable `CELESTIA_PORT` when you start Celestia:
+  `CELESTIA_PORT=5910 ./run_Celestia.sh`.
 
 In the playground environment, the file is in
 `sdk/sdk-playground-environment/target/space-filesystem/nanosat-mo-framework/`, so a clean build deletes it.
@@ -227,8 +227,6 @@ Notes about Celestia 1.6:
 
 - The violet arrow on the first spacecraft should show the velocity, but it points in a wrong direction.
   The Lua function that it needs, `RealTimePropOrbit`, does not exist.
-- `run.sh` gives all local users access to the X display (`xhost +local:`), and this access remains after Celestia ends.
-  To remove it, run `xhost -local:`.
 - `darmstadt.ssc` shows the coverage of the Kiruna station, because there is no 3D model for Darmstadt.
 - The axes of the ground stations cannot be shown, because their 3D models are missing
   (`x-vector.3ds`, `y-vector.3ds` and `z-vector.3ds`).
@@ -251,7 +249,7 @@ The NanoSat MO Framework is **licensed** under the **[European Space Agency Publ
 [ESAImage]: http://www.esa.int/esalogo/images/logotype/img_colorlogo_darkblue.gif
 [European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]: https://github.com/esa/nanosat-mo-framework/blob/master/LICENCE.md
 [GitHub]: https://github.com/esa
-[Issues]: https://gitlab.com/esa/NMF/nmf-issues/-/issues
+[Issues]: https://github.com/esa/nanosat-mo-framework/issues
 [website]: http://www.esa.int/
 [NanoSat MO Framework]: https://nanosat-mo-framework.github.io/
 [Celestia]: https://celestiaproject.space/

@@ -1,26 +1,26 @@
 ## NanoSat MO Framework - Mission - Simulator - Lite
 
-A spacecraft simulator without the orbital mechanics library: the orbit is
-worked out analytically, so there is no Orekit and none of the data it carries.
+This project contains a Supervisor with a simple spacecraft simulator.
+The simulator calculates the orbit analytically, with the Earth and the spacecraft as the only two bodies.
+It does not need the Orekit library or its data.
 
-It reports position only. There is no attitude, no magnetic field and no sun
-vector, which is the price of leaving the propagator out. If any of those are
-needed, use `nmf-mission-simulator-orekit` instead.
+Of the Platform services, only the GPS service is available.
+For the other services, or if an App needs the attitude, the magnetic field or the direction to the Sun,
+use `nmf-mission-simulator-orekit`.
 
-### Showing it in Celestia
+### Celestia
 
-The spacecraft can be flown in Celestia, the same viewer the Orekit mission
-uses.
-Start Celestia with `celestia/run.sh` and give the
-lite Supervisor these in its environment:
+The simulator can show the spacecraft in [Celestia](../celestia), a 3D viewer of space.
+Start Celestia with `celestia/run.sh`, and set these environment variables for the Supervisor:
 
 ```
-CELESTIA=true          # off by default
-CELESTIA_HOST=127.0.0.1  # where Celestia is listening; the loopback by default
-CELESTIA_PORT=5909       # its usual port by default
-SPACECRAFT_NAME=cubesat  # the name the spacecraft shows under in Celestia
+CELESTIA=true              # turns the connection on (default: false)
+CELESTIA_HOST=127.0.0.1    # the machine that Celestia runs on
+CELESTIA_PORT=5909         # the port that Celestia listens on
+SPACECRAFT_NAME=cubesat    # the name that Celestia shows
 ```
 
-Only the position and the velocity are sent, so the spacecraft follows its orbit
-with a fixed orientation: the lite simulator has no attitude to show.
-The motion is in real time, so at a low orbit the spacecraft moves slowly.
+The values of the last three variables are the default values.
+
+The simulator sends the position and the velocity, but no attitude.
+The spacecraft therefore has a fixed orientation in Celestia.

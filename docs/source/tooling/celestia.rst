@@ -37,8 +37,8 @@ the simulator tries to connect to Celestia every three seconds.
 
 ``run_Celestia.sh`` accepts these options:
 
-- ``--fullscreen`` takes over the whole screen.
-- ``--windowed`` opens a small window. By default, the window has the size of the desktop.
+- ``--fullscreen`` starts Celestia in full screen.
+  Otherwise, its window has the size that it had the last time.
 - ``--rebuild`` builds the container image again first.
 
 Configuration
@@ -49,12 +49,10 @@ It is set in the ``_SIMULATOR-header.txt`` file of the simulator (see :doc:`simu
 
 .. code-block:: properties
 
-   orekit=true
    celestia=true
    celestiaHost=127.0.0.1
    celestiaPort=5909
 
-- ``orekit`` must be ``true``: without the Orekit propagator, there is no position to show.
 - ``celestiaHost`` is the machine that Celestia runs on.
 - ``celestiaPort`` is the port that Celestia listens on. To use another one, also set the ``CELESTIA_PORT`` environment variable for ``run_Celestia.sh``.
 
