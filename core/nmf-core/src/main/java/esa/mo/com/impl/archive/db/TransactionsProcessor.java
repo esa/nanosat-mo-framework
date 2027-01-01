@@ -32,10 +32,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
@@ -49,9 +48,9 @@ import org.ccsds.moims.mo.mal.structures.LongList;
 /**
  * The Transactions Processor is responsible for executing the transactions with
  * the database. It has a single thread executor for orderly executing the
- * interactions with the database. It includes an optimization for batch stores,
- * basically, if many stores are received sequentially, they will be
- * consolidated and executed in one single transaction.
+ * interactions with the database. All the writes that wait for the database are
+ * executed in one single transaction, because a transaction takes about as long
+ * for one object as for a thousand.
  */
 public class TransactionsProcessor {
 
@@ -64,6 +63,12 @@ public class TransactionsProcessor {
     private static final long MAXIMUM_LOCK_TIME = TimeUnit.SECONDS.toNanos(60);
     private static final long LOCK_RETRY_TIME = TimeUnit.MILLISECONDS.toNanos(100);
 
+    /**
+     * How much may wait for the database, in bytes. Who writes more has to wait
+     * too, so that the objects cannot fill the memory.
+     */
+    private static final int MAXIMUM_WAITING_SIZE = 4 * 1024 * 1024;
+
     private final FastObjectType objectTypes;
     private final FastDomain domains;
     private final FastProviderURI providers;
@@ -73,9 +78,10 @@ public class TransactionsProcessor {
     private final ExecutorService dbTransactionsExecutor = Executors.newSingleThreadExecutor(new DBThreadFactory(
         "Archive_DBTransactionsProcessor"));
 
-    private final AtomicBoolean sequencialStoring;
-
-    final LinkedBlockingQueue<StoreCOMObjectsContainer> storeQueue;
+    private final Semaphore space = new Semaphore(MAXIMUM_WAITING_SIZE, true);
+    private final Object lock = new Object();
+    /** The last task of the executor, if it writes objects and has not started yet. Guarded by the lock. */
+    private WaitingWrites waitingWrites;
 
     /**
      * Creates a new {@code TransactionsProcessor}.
@@ -91,8 +97,6 @@ public class TransactionsProcessor {
         this.objectTypes = objectTypes;
         this.domains = domains;
         this.providers = providers;
-        this.storeQueue = new LinkedBlockingQueue<>();
-        this.sequencialStoring = new AtomicBoolean(false);
     }
 
     /**
@@ -101,8 +105,10 @@ public class TransactionsProcessor {
      * @param task the task
      */
     public void submitExternalTaskDBTransactions(final Runnable task) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-        dbTransactionsExecutor.execute(task);
+        synchronized (lock) {
+            waitingWrites = null;
+            dbTransactionsExecutor.execute(task);
+        }
     }
 
     /**
@@ -113,8 +119,60 @@ public class TransactionsProcessor {
      * @return a future holding the task result
      */
     public <T> Future<T> submitExternalTransactionExecutorTask(final Callable<T> task) {
-        this.sequencialStoring.set(false);
-        return dbTransactionsExecutor.submit(task);
+        return this.submit(task);
+    }
+
+    /**
+     * Submits a task that is no write. The writes that come after it go into
+     * another transaction, so that the order is kept.
+     */
+    private <T> Future<T> submit(final Callable<T> task) {
+        synchronized (lock) {
+            waitingWrites = null;
+            return dbTransactionsExecutor.submit(task);
+        }
+    }
+
+    /**
+     * Hands objects over to the thread that writes them to the database, and
+     * waits if too much is waiting there already.
+     */
+    private void write(final List<ObjectWrite> writes) {
+        if (writes.isEmpty()) {
+            return;
+        }
+
+        long size = 0;
+        for (ObjectWrite write : writes) {
+            size += write.getSize();
+        }
+
+        // A list that is larger than the maximum waits until nothing else does
+        final int neededSpace = (int) Math.min(size, MAXIMUM_WAITING_SIZE);
+        space.acquireUninterruptibly(neededSpace);
+
+        synchronized (lock) {
+            if (waitingWrites == null) {
+                final WaitingWrites newWrites = new WaitingWrites(this);
+                dbTransactionsExecutor.execute(() -> this.run(newWrites));
+                waitingWrites = newWrites;
+            }
+            waitingWrites.add(writes, neededSpace);
+        }
+    }
+
+    private void run(final WaitingWrites writes) {
+        synchronized (lock) {
+            if (waitingWrites == writes) {
+                waitingWrites = null; // Nothing can be added any more
+            }
+        }
+
+        try {
+            writes.write();
+        } finally {
+            space.release(writes.getSize());
+        }
     }
 
     /**
@@ -205,11 +263,9 @@ public class TransactionsProcessor {
      * @return the com object
      */
     public COMObjectEntity getCOMObject(final Integer objTypeId, final Integer domainId, final Long objId) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
         LongList ids = new LongList();
         ids.add(objId);
-        Future<List<COMObjectEntity>> future = dbTransactionsExecutor.submit(new CallableGetCOMObjects(this, ids,
+        Future<List<COMObjectEntity>> future = this.submit(new CallableGetCOMObjects(this, ids,
             domainId, objTypeId));
 
         try {
@@ -247,9 +303,7 @@ public class TransactionsProcessor {
      * @return the com objects
      */
     public List<COMObjectEntity> getCOMObjects(final Integer objTypeId, final Integer domainId, final LongList ids) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
-        Future<List<COMObjectEntity>> future = dbTransactionsExecutor.submit(new CallableGetCOMObjects(this, ids,
+        Future<List<COMObjectEntity>> future = this.submit(new CallableGetCOMObjects(this, ids,
             domainId, objTypeId));
 
         try {
@@ -269,15 +323,13 @@ public class TransactionsProcessor {
      * @return all the COM objects
      */
     public List<COMObjectEntity> getAllCOMObjects(final Integer objTypeId, final Integer domainId) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
         IntegerList types = new IntegerList();
         types.add(objTypeId);
         IntegerList domains = new IntegerList();
         domains.add(domainId);
         ArchiveQuery archiveQuery = new ArchiveQuery(null, null, 0L, null, null, null, null);
         CallableSelectQuery query = new CallableSelectQuery(this, types, archiveQuery, domains, null, null);
-        Future<ArrayList<COMObjectEntity>> future = dbTransactionsExecutor.submit(query);
+        Future<ArrayList<COMObjectEntity>> future = this.submit(query);
 
         try {
             return future.get();
@@ -296,9 +348,7 @@ public class TransactionsProcessor {
      * @return all the COM object ids
      */
     public LongList getAllCOMObjectsIds(final Integer objTypeId, final Integer domainId) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
-        Future<LongList> future = dbTransactionsExecutor.submit(
+        Future<LongList> future = this.submit(
                 new CallableGetAllCOMObjectIds(this, domainId, objTypeId)
         );
 
@@ -323,9 +373,7 @@ public class TransactionsProcessor {
      */
     public long getHighestCOMObjectId(final Integer objTypeId, final Integer domainId,
             final long limit) throws MALException {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
-        Future<Long> future = dbTransactionsExecutor.submit(
+        Future<Long> future = this.submit(
                 new CallableGetHighestCOMObjectId(this, domainId, objTypeId, limit)
         );
 
@@ -340,47 +388,47 @@ public class TransactionsProcessor {
     }
 
     /**
-     * Inserts the given COM objects.
+     * Inserts the given COM objects. They are written later; if too much is
+     * waiting for the database, this method waits too.
      *
      * @param perObjs the per objs
      */
     public void insert(final ArrayList<COMObjectEntity> perObjs) {
-        final boolean isSequential = this.sequencialStoring.get();
-        final StoreCOMObjectsContainer container = new StoreCOMObjectsContainer(perObjs, isSequential);
-
-        this.sequencialStoring.set(true);
-
-        try { // Insert into queue
-            storeQueue.put(container);
-        } catch (InterruptedException ex) {
-            Logger.getLogger(TransactionsProcessor.class.getName()).log(Level.SEVERE, "Something went wrong...", ex);
+        final List<ObjectWrite> writes = new ArrayList<>(perObjs.size());
+        for (COMObjectEntity obj : perObjs) {
+            writes.add(new ObjectWrite.Insert(obj));
         }
-
-        dbTransactionsExecutor.execute(new RunnableInsert(this));
+        this.write(writes);
     }
 
     /**
-     * Removes the COM objects with the given ids.
+     * Removes the COM objects with the given ids. They are removed later; if too
+     * much is waiting for the database, this method waits too.
      *
      * @param objTypeId the object type id
      * @param domainId the domain id
      * @param objIds the object ids
      */
     public void remove(final Integer objTypeId, final Integer domainId, final LongList objIds) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
-        dbTransactionsExecutor.execute(new RunnableRemove(this, objTypeId, domainId, objIds));
+        final List<ObjectWrite> writes = new ArrayList<>(objIds.size());
+        for (Long objId : objIds) {
+            writes.add(new ObjectWrite.Remove(objTypeId, domainId, objId));
+        }
+        this.write(writes);
     }
 
     /**
-     * Updates the given COM objects.
+     * Updates the given COM objects. They are written later; if too much is
+     * waiting for the database, this method waits too.
      *
      * @param newObjs the new objs
      */
     public void update(final ArrayList<COMObjectEntity> newObjs) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-
-        dbTransactionsExecutor.execute(new RunnableUpdate(this, newObjs));
+        final List<ObjectWrite> writes = new ArrayList<>(newObjs.size());
+        for (COMObjectEntity obj : newObjs) {
+            writes.add(new ObjectWrite.Update(obj));
+        }
+        this.write(writes);
     }
 
     /**
@@ -396,11 +444,10 @@ public class TransactionsProcessor {
     public ArrayList<COMObjectEntity> query(final IntegerList objTypeIds,
             final ArchiveQuery archiveQuery, final IntegerList domainIds,
             final Integer providerURIId, final QueryFilter filter) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
         final CallableSelectQuery task = new CallableSelectQuery(this, objTypeIds, archiveQuery,
                 domainIds, providerURIId, filter);
 
-        Future<ArrayList<COMObjectEntity>> future = dbTransactionsExecutor.submit(task);
+        Future<ArrayList<COMObjectEntity>> future = this.submit(task);
 
         try {
             return future.get();
@@ -424,11 +471,10 @@ public class TransactionsProcessor {
     public int delete(final IntegerList objTypeIds,
             final ArchiveQuery archiveQuery, final IntegerList domainIds,
             final Integer providerURIId, final QueryFilter filter) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
         final CallableDeleteQuery task = new CallableDeleteQuery(this, objTypeIds, archiveQuery,
                 domainIds, providerURIId, filter);
 
-        Future<Integer> future = dbTransactionsExecutor.submit(task);
+        Future<Integer> future = this.submit(task);
 
         try {
             return future.get();
@@ -445,8 +491,7 @@ public class TransactionsProcessor {
      * @param task the task
      */
     public void resetMainTable(final Callable<?> task) {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-        Future<?> f = dbTransactionsExecutor.submit(task);
+        Future<?> f = this.submit(task);
         LOGGER.info("Reset table submitted!");
 
         try {
@@ -461,8 +506,7 @@ public class TransactionsProcessor {
      * Waits until the database interactions so far are done.
      */
     public void stopInteractions() {
-        this.sequencialStoring.set(false); // Sequential stores can no longer happen otherwise we break order
-        Future<?> future = dbTransactionsExecutor.submit(() -> null);
+        Future<?> future = this.submit(() -> null);
 
         try {
             future.get();

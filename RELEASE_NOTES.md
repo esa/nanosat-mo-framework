@@ -13,6 +13,7 @@ The different versions and respective updates are the following:
 * Installs with an App only the libraries that its package lists with their SHA-256: for a package built with an earlier version, install its libraries first
 * Logs a repeated call without permission and a repeated Directory entry only once in a minute, and limits the logs of the Supervisor and of each App to 50 MB per day, so that a flood of messages cannot fill the storage
 * Limits how much of the output of an App the Supervisor keeps in its memory: a very long line no longer fills it, and an App that prints more than 1 MB per second has to wait
+* Writes all the objects that wait for the Archive in one transaction and limits them to 4 MB: many quick changes, such as a repeated Directory entry, no longer fill the memory or delay the queries from ground
 * Fixes the storing of objects in the Archive service: a write that fails, for example with a full disk, no longer makes the Archive lose other objects
 * Fixes the threads that stayed in memory after each App, each command and each change of a periodic report, and the last value of a report that could get lost when it was switched off
 

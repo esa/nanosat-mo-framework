@@ -71,6 +71,8 @@ public class DenialOfServiceTest {
     private static final int MARGIN = 2_000;
     /** What a load may add to the log of the Supervisor, in bytes: among others the lines about the start of the App. */
     private static final int MAX_SUPERVISOR_LOG_GROWTH = 20_000;
+    /** How long the Supervisor may still write into its database after a load: one second of it is the measurement. */
+    private static final int MAX_DATABASE_BUSY_MS = 5_000;
 
     /** Case 1: each refused call was stored in the Archive and logged. */
     @Test
@@ -84,14 +86,14 @@ public class DenialOfServiceTest {
 
     /**
      * Case 2: each entry replaces the one before it, also in the Archive, and was
-     * logged. The Supervisor answers the calls faster than its database can write
-     * the entries, and keeps those that wait in its memory. There is no limit for
-     * them yet, so the time that they need is only reported, as database_busy_ms.
+     * logged. The entries came faster than the database could write them, so they
+     * waited in the memory, and so did every query for the Archive.
      */
     @Test
     public void theSameDirectoryEntryIsStoredAndLoggedOnce() throws Exception {
         Measurements measured = run("directory-add", 5_000);
         measured.assertGrowsAtMost(10, "archive_objects");
+        measured.assertAtMost(MAX_DATABASE_BUSY_MS, "after.database_busy_ms");
         measured.assertAppLogIsLimited();
         measured.assertSupervisorLogIsShort();
     }

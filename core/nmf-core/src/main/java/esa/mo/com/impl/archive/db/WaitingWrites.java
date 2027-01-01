@@ -22,52 +22,54 @@ package esa.mo.com.impl.archive.db;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Writes a list of items to the database. If the database refuses one of them,
- * the others are still written.
- *
- * @param <T> the type of the items
+ * The writes that wait for the database, which are written in one transaction.
+ * If the database refuses one of them, the others are still written.
  */
-abstract class RunnableWrite<T> implements Runnable {
+final class WaitingWrites {
 
-    private static final Logger LOGGER = Logger.getLogger(RunnableWrite.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(WaitingWrites.class.getName());
     private static final int BATCH_SIZE = 1000;
 
-    protected final TransactionsProcessor transactionsProcessor;
+    private final TransactionsProcessor transactionsProcessor;
+    private final List<ObjectWrite> writes = new ArrayList<>();
+    private int size = 0;
     private int lost = 0;
 
-    RunnableWrite(final TransactionsProcessor transactionsProcessor) {
+    WaitingWrites(final TransactionsProcessor transactionsProcessor) {
         this.transactionsProcessor = transactionsProcessor;
     }
 
-    /** Returns the statement that writes one item. */
-    abstract PreparedStatement getStatement();
+    void add(final List<ObjectWrite> more, final int sizeOfMore) {
+        writes.addAll(more);
+        size += sizeOfMore;
+    }
 
-    /** Sets the parameters of the statement for an item. */
-    abstract void setParameters(PreparedStatement statement, T item) throws SQLException;
+    /** Returns the space that the writes take while they wait. */
+    int getSize() {
+        return size;
+    }
 
-    /** Returns the text that describes an item in the log. */
-    abstract String describe(T item);
-
-    /** Writes the items, and logs how many could not be written. */
-    final void write(final List<T> items) {
-        this.writeInTransaction(items);
+    /** Writes the objects, and logs how many could not be written. */
+    void write() {
+        this.writeInTransaction(writes);
 
         if (lost > 1) {
             LOGGER.log(Level.SEVERE, "{0} of {1} objects could not be written to the Archive",
-                    new Object[]{lost, items.size()});
+                    new Object[]{lost, writes.size()});
         }
     }
 
     /**
-     * Writes the items in one transaction. If this fails, each half of them is
+     * Writes the objects in one transaction. If this fails, each half of them is
      * written in a transaction of its own, until only the refused ones are left.
      */
-    private void writeInTransaction(final List<T> items) {
+    private void writeInTransaction(final List<ObjectWrite> items) {
         try {
             transactionsProcessor.runInTransaction(() -> this.execute(items));
         } catch (SQLException ex) {
@@ -79,26 +81,35 @@ abstract class RunnableWrite<T> implements Runnable {
             }
             if (lost == 0) {
                 LOGGER.log(Level.SEVERE, "This object could not be written to the Archive: "
-                        + this.describe(items.get(0)), ex);
+                        + items.get(0).describe(transactionsProcessor), ex);
             }
             lost += items.size();
         }
     }
 
-    private void execute(final List<T> items) throws SQLException {
-        final PreparedStatement statement = this.getStatement();
-        statement.clearBatch();
+    private void execute(final List<ObjectWrite> items) throws SQLException {
+        final PreparedStatements statements = transactionsProcessor.dbBackend.getPreparedStatements();
+        PreparedStatement batch = null;
+        int batchSize = 0;
 
-        for (int i = 0; i < items.size(); i++) {
-            this.setParameters(statement, items.get(i));
-            statement.addBatch();
+        for (ObjectWrite item : items) {
+            final PreparedStatement statement = item.getStatement(statements);
 
-            // Flush every 1k objects...
-            if (i != 0 && (i % BATCH_SIZE) == 0) {
-                statement.executeBatch();
+            // The writes keep their order, so another kind of write ends the batch
+            if (statement != batch || batchSize == BATCH_SIZE) {
+                if (batch != null) {
+                    batch.executeBatch();
+                }
+                batch = statement;
+                batch.clearBatch();
+                batchSize = 0;
             }
+
+            item.setParameters(statement, transactionsProcessor);
+            statement.addBatch();
+            batchSize++;
         }
 
-        statement.executeBatch();
+        batch.executeBatch();
     }
 }

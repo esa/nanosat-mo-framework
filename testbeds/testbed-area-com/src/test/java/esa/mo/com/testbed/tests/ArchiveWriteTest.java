@@ -23,16 +23,22 @@ package esa.mo.com.testbed.tests;
 import esa.mo.com.impl.provider.ArchiveManager;
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import java.io.File;
+import java.io.RandomAccessFile;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 import org.ccsds.moims.mo.com.structures.ArchiveQuery;
 import org.ccsds.moims.mo.com.structures.ArchiveDetails;
 import org.ccsds.moims.mo.com.structures.ArchiveDetailsList;
@@ -57,18 +63,22 @@ import org.junit.rules.TemporaryFolder;
 import org.junit.rules.Timeout;
 
 /**
- * Tests that a write that fails takes no other objects with it,
- * and that every stored object stays in its domain, with its type and its
- * provider. What is stored is read with a second connection, as another process
- * or the next start of the Archive sees it.
+ * Tests that the writes of the Archive do not pile up in its memory when they
+ * come faster than the database can write them, that a write that fails takes
+ * no other objects with it, and that every stored object stays in its domain,
+ * with its type and its provider. What is stored is read with a second
+ * connection, as another process or the next start of the Archive sees it.
  */
-public class ArchiveFailedWriteTest {
+public class ArchiveWriteTest {
 
     private static final String DATABASE_PROPERTY = "esa.nmf.archive.persistence.jdbc.url";
     private static final ObjectType TYPE = type(1);
     private static final ObjectType OTHER_TYPE = type(2);
     private static final URI PROVIDER = new URI("rmi://localhost/provider");
     private static final URI OTHER_PROVIDER = new URI("rmi://localhost/other");
+    /** An object with this name needs 10 KB, so 1,000 of them need more than the 4 MB that may wait. */
+    private static final String LARGE = "n".repeat(10_000);
+    private static final int MANY = 1_000;
 
     /** For the clean-up as well: it waits for the database too. */
     @Rule
@@ -102,6 +112,101 @@ public class ArchiveFailedWriteTest {
         }
     }
 
+    /** An entry that replaces the one before it, such as in the Directory service, needs several writes. */
+    @Test
+    public void allThatWaitsIsWrittenInOneTransaction() throws Exception {
+        store(TYPE, domain, PROVIDER, "entry", 1);
+        int before = transactions();
+        inOneTransaction(() -> {
+            for (int id = 2; id <= 200; id++) {
+                store(TYPE, domain, PROVIDER, "entry", id);
+                update(PROVIDER, "updated", id);
+                archive.removeEntries(TYPE, domain, ids(id - 1), null);
+            }
+        });
+        Assert.assertEquals("The transactions", 1, transactions() - before);
+        assertStored(200);
+        Assert.assertEquals("updated 200", body(TYPE, domain, 200));
+    }
+
+    @Test
+    public void theWritesKeepTheirOrder() throws Exception {
+        inOneTransaction(() -> {
+            store(TYPE, domain, PROVIDER, "first", 1, 2);
+            update(PROVIDER, "second", 1);
+            archive.removeEntries(TYPE, domain, ids(1), null);
+            store(TYPE, domain, PROVIDER, "third", 1);
+            update(PROVIDER, "fourth", 2);
+            store(TYPE, domain, PROVIDER, "fifth", 3);
+            archive.removeEntries(TYPE, domain, ids(3), null);
+        });
+        assertStored(1, 2);
+        Assert.assertEquals("third 1", body(TYPE, domain, 1));
+        Assert.assertEquals("fourth 2", body(TYPE, domain, 2));
+    }
+
+    @Test
+    public void theWritesAfterAnotherTaskWaitForIt() throws Exception {
+        List<Future<Integer>> found = new ArrayList<>();
+        inOneTransaction(() -> {
+            store(TYPE, domain, PROVIDER, "first", 1);
+            found.add(archive.getTransactionsProcessor().submitExternalTransactionExecutorTask(
+                    () -> count(archive.getDbBackend().getConnection(), "COMObjectEntity")));
+            store(TYPE, domain, PROVIDER, "second", 2);
+        });
+        Assert.assertEquals("The objects that the task found", 1, (int) found.get(0).get());
+        assertStored(1, 2);
+    }
+
+    @Test
+    public void aCallerWaitsWhenTooMuchIsToBeWritten() throws Exception {
+        store(TYPE, domain, PROVIDER, "first", MANY + 1);
+        AtomicInteger stores = new AtomicInteger();
+        Thread caller = caller(stores);
+        inOneTransaction(() -> {
+            caller.start();
+            waitUntilBlockedOrDone(caller);
+            Assert.assertTrue(stores + " objects of 10 KB wait for the database", stores.get() < MANY / 2);
+        });
+        caller.join();
+        Assert.assertEquals("The stored objects", MANY + 1, count("COMObjectEntity"));
+    }
+
+    @Test
+    public void anInterruptedCallerStillStoresItsObjects() throws Exception {
+        store(TYPE, domain, PROVIDER, "first", MANY + 1);
+        AtomicInteger stores = new AtomicInteger();
+        AtomicBoolean interrupted = new AtomicBoolean();
+        Thread caller = new Thread(() -> {
+            caller(stores).run();
+            interrupted.set(Thread.interrupted());
+        });
+        inOneTransaction(() -> {
+            caller.start();
+            waitUntilBlockedOrDone(caller);
+            caller.interrupt();
+        });
+        caller.join();
+        Assert.assertEquals("The stored objects", MANY + 1, count("COMObjectEntity"));
+        Assert.assertTrue("The thread must still know that it was interrupted", interrupted.get());
+    }
+
+    /** One list can need more than what may wait in all. */
+    @Test
+    public void aListOfAnySizeIsStored() throws Exception {
+        store(TYPE, domain, PROVIDER, LARGE, LongStream.rangeClosed(1, MANY).toArray());
+        store(TYPE, domain, PROVIDER, LARGE, LongStream.rangeClosed(MANY + 1, 2 * MANY).toArray());
+        Assert.assertEquals("The stored objects", 2 * MANY, count("COMObjectEntity"));
+    }
+
+    @Test
+    public void whatCouldNotBeWrittenDoesNotWaitAnyLonger() throws Exception {
+        store(TYPE, domain, PROVIDER, "first", MANY + 1);
+        whileTheDatabaseIsReadOnly(() -> caller(new AtomicInteger()).run());
+        store(TYPE, domain, PROVIDER, LARGE, MANY + 2);
+        assertStored(MANY + 1, MANY + 2);
+    }
+
     @Test
     public void onlyTheRefusedObjectIsLost() throws Exception {
         store(TYPE, domain, PROVIDER, "first", 1, 2, 3);
@@ -127,6 +232,20 @@ public class ArchiveFailedWriteTest {
         store(type(3), domain("third"), new URI("rmi://localhost/third"), "fifth", 5);
         Assert.assertEquals(ids(4), archive.getAllObjIds(OTHER_TYPE, otherDomain));
         Assert.assertEquals(OTHER_PROVIDER, archive.getArchiveDetails(OTHER_TYPE, otherDomain, 4L).getProvider());
+    }
+
+    @Test
+    public void theOtherWritesOfTheSameTransactionAreNotLost() throws Exception {
+        store(TYPE, domain, PROVIDER, "first", 1, 2, 3);
+        inOneTransaction(() -> {
+            archive.removeEntries(TYPE, domain, ids(1), null);
+            store(TYPE, domain, PROVIDER, "second", 2); // Refused, because there is one already
+            update(PROVIDER, "third", 3);
+            store(TYPE, domain, PROVIDER, "fourth", 4);
+        });
+        assertStored(2, 3, 4);
+        Assert.assertEquals("first 2", body(TYPE, domain, 2));
+        Assert.assertEquals("third 3", body(TYPE, domain, 3));
     }
 
     @Test
@@ -326,7 +445,37 @@ public class ArchiveFailedWriteTest {
         execute("DROP TRIGGER refuse");
     }
 
-    /** The stores that wait for the database are written together, in one transaction. */
+    /** Stores many large objects, one after the other. */
+    private Thread caller(final AtomicInteger stores) {
+        return new Thread(() -> {
+            for (int id = 1; id <= MANY; id++) {
+                try {
+                    store(TYPE, domain, PROVIDER, LARGE, id);
+                } catch (MALException ex) {
+                    throw new IllegalStateException(ex);
+                }
+                stores.incrementAndGet();
+            }
+        });
+    }
+
+    private static void waitUntilBlockedOrDone(final Thread thread) throws InterruptedException {
+        while (thread.isAlive() && thread.getState() != Thread.State.WAITING) {
+            Thread.sleep(10);
+        }
+    }
+
+    /** Returns how many transactions have changed the file, which SQLite counts in its header. */
+    private int transactions() throws Exception {
+        waitForDatabase();
+
+        try (RandomAccessFile file = new RandomAccessFile(new File(folder.getRoot(), "archive.db"), "r")) {
+            file.seek(24);
+            return file.readInt();
+        }
+    }
+
+    /** The writes that wait for the database are written together, in one transaction. */
     private void inOneTransaction(final Write stores) throws Exception {
         CountDownLatch allWait = new CountDownLatch(1);
         archive.getTransactionsProcessor().submitExternalTransactionExecutorTask(() -> {
@@ -397,7 +546,13 @@ public class ArchiveFailedWriteTest {
     private int count(final String table) throws Exception {
         waitForDatabase();
 
-        try (Connection other = DriverManager.getConnection(database); Statement query = other.createStatement();
+        try (Connection other = DriverManager.getConnection(database)) {
+            return count(other, table);
+        }
+    }
+
+    private static int count(final Connection connection, final String table) throws SQLException {
+        try (Statement query = connection.createStatement();
                 ResultSet rows = query.executeQuery("SELECT COUNT(*) FROM " + table)) {
             return rows.getInt(1);
         }
