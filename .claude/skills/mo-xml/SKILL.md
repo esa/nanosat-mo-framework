@@ -518,8 +518,17 @@ The `<mal:dataTypes>` block appears **before** `<mal:errors>` at the end of `<ma
 
 The files in `core/mo-services-xml/` differ from the MPD reference in the following ways — match the existing file style when editing them:
 
-- **Schema namespace**: currently `http://www.ccsds.org/schema/ServiceSchema` (no version suffix) — this is a known gap, pending upgrade to `ServiceSchema-v003`. Do not change the namespace until the XSD and `COMSchema.xsd` are also updated.
-- **COM-area services**: carry `xsi:type="com:ExtendedServiceType"` on `<mal:service>` and require the `xmlns:com="http://www.ccsds.org/schema/COMSchema"` namespace declaration.
-- **Area-level error numbers**: use sequential integers from 1, same as any other area. The NMF COM file historically used large values (`70000`, `70001`) — this was a design mistake, now corrected.
+- **Schema namespace**: currently `http://www.ccsds.org/schema/ServiceSchema` (no version suffix) — this is a known gap, pending upgrade to `ServiceSchema-v003`. Do not change the namespace until the XSD and `COMSchema.xsd` are also updated. Both schemas are in `core/mo-services-xml/src/main/resources/xsd/`.
+- **No diagrams**: the files have no `xmlns:svg` declaration and no `mal:diagram` or `svg` elements. Do not add them.
+- **Areas**: COM is 51, MC 52, SM 53 and Platform 54. The version of each area is the major version of the NMF.
+- **Services**: carry `xsi:type="com:ExtendedServiceType"` on `<mal:service>` and require the `xmlns:com="http://www.ccsds.org/schema/COMSchema"` namespace declaration.
+- **Area-level error numbers**: sequential integers from 1, but from 100 in the COM area. The other areas also use the COM errors, so the numbers must not be the same.
+- **Enumeration names**: have no `Enum` suffix, for example `PackageType` and `Severity`.
+
+### COM objects
+
+- The object name of every COM object matches its object body type, a data type of the same area (for example, the `ExecutionRequest` object of the Action service has the body type `MC::ExecutionRequest`).
+- COM objects have no source link: `ArchiveDetails` has only the `relatedLink`. Do not add a source link or a `com:sourceObject`.
+- Do not write requirements that repeat what the XML declares for a COM object, such as its body type or its related link. What the object stands for goes in the `comment` of its `<com:object>`.
 
 All other conventions (naming, numbering, documentation wording, data types, attribute ordering) are identical to the MPD reference.
