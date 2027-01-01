@@ -82,14 +82,40 @@ public class DoubleClickTest {
     }
 
     /**
-     * A package is not a COM object, so there is none to show. The package is only selected.
+     * The double click on a package shows its content, also after the list was received again.
      */
     @Test
-    public void testPackage() throws Exception {
+    public void testShowsTheContentOfThePackage() throws Exception {
+        SortTablesTest.onSwingThread(() -> {
+            List<String> shown = new ArrayList<>();
+            PackageManagementTablePanel panel = new PackageManagementTablePanel() {
+                @Override
+                protected void showSelectedRow() {
+                    shown.add(getSelectedContent().getName().getValue());
+                }
+            };
+            SortTablesTest.addPackages(panel);
+            panel.removeAllEntries();
+            SortTablesTest.addPackages(panel);
+            doubleClick(panel.getTable(), 2);
+            Assert.assertEquals(Collections.singletonList("hello-world"), shown);
+
+            panel.getTable().getRowSorter().toggleSortOrder(0); // By the name of the file
+            doubleClick(panel.getTable(), 1);
+            Assert.assertEquals(Arrays.asList("hello-world", "nmf"), shown);
+        });
+    }
+
+    /**
+     * Nothing is shown for a package file that the Supervisor could not read.
+     */
+    @Test
+    public void testUnreadablePackage() throws Exception {
         SortTablesTest.onSwingThread(() -> {
             PackageManagementTablePanel panel = SortTablesTest.packages();
-            doubleClick(panel.getTable(), 2);
-            Assert.assertEquals("hello-world-6.1.nmfpack", panel.getSelectedPackage().getValue());
+            doubleClick(panel.getTable(), 1);
+            Assert.assertEquals("unreadable.nmfpack", panel.getSelectedPackage().getValue());
+            Assert.assertNull(panel.getSelectedContent());
         });
     }
 
@@ -110,7 +136,7 @@ public class DoubleClickTest {
         click(table, 2);
     }
 
-    private static void click(final JTable table, final int count) {
+    static void click(final JTable table, final int count) {
         table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
                 0, 1, 1, count, false, MouseEvent.BUTTON1));
     }

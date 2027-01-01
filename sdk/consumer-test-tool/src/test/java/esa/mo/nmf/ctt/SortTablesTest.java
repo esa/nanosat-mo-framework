@@ -171,10 +171,10 @@ public class SortTablesTest {
         return panel;
     }
 
-    private static void addPackages(final PackageManagementTablePanel panel) {
+    static void addPackages(final PackageManagementTablePanel panel) {
         panel.addEntry(new Identifier("nmf-6.1.nmfpack"), true,
                 new PackageContent(new Identifier("nmf"), "6.1", PackageType.NMF, null));
-        panel.addEntry(new Identifier("unreadable.nmfpack"), false, null);
+        panel.addEntry(new Identifier("unreadable.nmfpack"), false, new PackageContent());
         panel.addEntry(new Identifier("hello-world-6.1.nmfpack"), true,
                 new PackageContent(new Identifier("hello-world"), "6.1", PackageType.APP, null));
         panel.addEntry(new Identifier("without-type.nmfpack"), false,

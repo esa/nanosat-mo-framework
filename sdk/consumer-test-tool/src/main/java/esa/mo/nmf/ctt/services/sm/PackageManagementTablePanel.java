@@ -22,6 +22,9 @@ package esa.mo.nmf.ctt.services.sm;
 
 import esa.mo.com.impl.provider.ArchivePersistenceObject;
 import esa.mo.nmf.ctt.utils.SharedTablePanel;
+import esa.mo.nmf.ctt.windows.element.MOWindow;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.table.DefaultTableModel;
@@ -35,6 +38,9 @@ import org.ccsds.moims.mo.sm.structures.PackageContent;
  * @author Cesar Coelho
  */
 public class PackageManagementTablePanel extends SharedTablePanel {
+
+    /** What the metadata of each package file holds, in row order, or null if it is unknown. */
+    private final List<PackageContent> contents = new ArrayList<>();
 
     /**
      * Creates the package-management table panel.
@@ -50,7 +56,10 @@ public class PackageManagementTablePanel extends SharedTablePanel {
 
     @Override
     protected void showSelectedRow() {
-        // A package is not a COM object, so there is none to show
+        PackageContent content = getSelectedContent();
+        if (content != null) {
+            new MOWindow(content, false);
+        }
     }
 
     @Override
@@ -58,6 +67,7 @@ public class PackageManagementTablePanel extends SharedTablePanel {
         // Synchronized as the method it overrides is: the rest of the table is
         // guarded on this panel, and an override that is not takes the rows
         // away while another thread is reading them.
+        contents.clear();
         while (tableData.getRowCount() != 0) {
             tableData.removeRow(tableData.getRowCount() - 1);
         }
@@ -75,6 +85,15 @@ public class PackageManagementTablePanel extends SharedTablePanel {
     }
 
     /**
+     * Returns what the metadata of the package in the selected row holds.
+     *
+     * @return the content of the selected package, or {@code null} if it is unknown
+     */
+    public PackageContent getSelectedContent() {
+        return contents.get(this.getSelectedRow());
+    }
+
+    /**
      * Adds a package row to the table.
      *
      * @param name the name of the package file
@@ -89,6 +108,7 @@ public class PackageManagementTablePanel extends SharedTablePanel {
         }
 
         boolean known = content != null && content.getName() != null;
+        contents.add(known ? content : null);
         // As a String, because the column is sorted as Strings
         String type = (known && content.getType() != null) ? content.getType().toString() : "";
         tableData.addRow(new Object[]{name, isInstalled,
