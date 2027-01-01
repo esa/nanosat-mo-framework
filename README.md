@@ -101,19 +101,12 @@ flowchart LR
         supervisor[Supervisor]
         app1[App]
         app2[App]
-        hardware[Camera, GPS, ADCS,<br/>radio, AI processor, ...]
-    end
-
-    subgraph other [Another satellite]
-        app3[App]
     end
 
     ground <--> app1
     ground <--> supervisor
     supervisor <--> app1
     supervisor <--> app2
-    supervisor <--> hardware
-    app2 <--> app3
 ```
 
 **Supervisor**
@@ -172,7 +165,7 @@ cd nanosat-mo-framework
 mvn clean install
 ```
 
-### Run the Development Environment
+### Run the Playground Environment
 
 Start the Supervisor and spacecraft simulator:
 
@@ -219,17 +212,17 @@ The repository is organised into the following main components:
 
 | Directory                                                    | Description                                                                                          |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [core](core)                                                 | Framework implementation, including services, Supervisor, App interfaces, packages and Maven plugins |
-| [sdk](sdk)                                                   | Ground tools, example Apps, ground software examples and development environment                     |
-| [nmf-mission-simulator-orekit](nmf-mission-simulator-orekit) | Spacecraft simulator with orbit, attitude and payload models, based on Orekit                        |
-| [nmf-mission-simulator-lite](nmf-mission-simulator-lite)     | Spacecraft simulator with a simplified orbit model                                                   |
-| [nmf-mission-raspberry-pi](nmf-mission-raspberry-pi)         | NMF implementation for Raspberry Pi                                                                  |
-| [nmf-mission-swarms](nmf-mission-swarms)                     | Satellite constellation and swarm functionality                                                      |
-| [nmf-mission-barebone](nmf-mission-barebone)                 | Minimal mission implementation and starting point for new missions                                   |
 | [celestia](celestia)                                         | 3D visualisation of simulated spacecraft                                                             |
+| [core](core)                                                 | Framework implementation, including services, Supervisor, App interfaces, packages and Maven plugins |
+| [docs](docs)                                                 | Project documentation                                                                                |
+| [nmf-mission-barebone](nmf-mission-barebone)                 | Minimal mission implementation and starting point for new missions                                   |
+| [nmf-mission-raspberry-pi](nmf-mission-raspberry-pi)         | NMF implementation for Raspberry Pi                                                                  |
+| [nmf-mission-simulator-lite](nmf-mission-simulator-lite)     | Spacecraft simulator with a simplified orbit model                                                   |
+| [nmf-mission-simulator-orekit](nmf-mission-simulator-orekit) | Spacecraft simulator with orbit, attitude and payload models, based on Orekit                        |
+| [nmf-mission-swarms](nmf-mission-swarms)                     | Satellite constellation and swarm functionality                                                      |
+| [sdk](sdk)                                                   | Ground tools, example Apps, ground software examples and development environment                     |
 | [security-toolkit](security-toolkit)                         | Security tests and advisories                                                                        |
 | [testbeds](testbeds)                                         | Integration and system-level tests                                                                   |
-| [docs](docs)                                                 | Project documentation                                                                                |
 
 ## Releases and Support
 
