@@ -1,101 +1,252 @@
 <p align="left">
-  <a href="https://github.com/esa/mo-services-java">
-      <img src="https://nanosat-mo-framework.github.io/img/NMF_logo_1124_63.png" alt="esa logo" title="esa" width="600"/>
+  <a href="https://nanosat-mo-framework.github.io/">
+    <img src="https://nanosat-mo-framework.github.io/img/NMF_logo_1124_63.png" alt="NanoSat MO Framework" title="NanoSat MO Framework" width="600"/>
   </a>
 </p>
 
-NanoSat MO Framework
-========================
+# NanoSat MO Framework
 
 [![Maven Central](https://img.shields.io/maven-central/v/int.esa.nmf/nanosat-mo-framework)](https://central.sonatype.com/artifact/int.esa.nmf/nanosat-mo-framework)
 [![Build Status](https://github.com/esa/nanosat-mo-framework/actions/workflows/testbeds.yml/badge.svg)](https://github.com/esa/nanosat-mo-framework/actions/workflows/testbeds.yml)
+[![Security Tests](https://github.com/esa/nanosat-mo-framework/actions/workflows/security.yml/badge.svg)](https://github.com/esa/nanosat-mo-framework/actions/workflows/security.yml)
 
-The [NanoSat MO Framework] is a software framework for small satellites based on CCSDS Mission Operations services.
+The **NanoSat MO Framework (NMF)** is an open-source software framework
+developed by the European Space Agency (ESA) for building and operating **software-defined satellites**.
 
-It introduces the concept of apps in space that can be started and stopped from ground. Apps can retrieve data from the platform through a set of well-defined MO services. Many possibilities for extensions are available due to its modular and flexible design approach which is not limited to the space segment but extends down to ground by providing all the building blocks for a complete and free end-to-end solution.
+**NMF pioneered the concept of Apps in space**,
+bringing the flexibility of smartphone applications to satellite software.
+Just like on a smartphone, Apps can be installed, started, stopped and updated at any time,
+including after the satellite has been launched.
+
+Apps interact with spacecraft payloads and subsystems through the NMF services,
+allowing developers to focus on application functionality rather than the underlying hardware.
+This approach enables modular, reusable software and allows the same App to run across different satellite platforms.
+
+NMF has demonstrated its capabilities in orbit on two ESA missions:
+**OPS-SAT (2019–2024)** and **ɸ-Sat-2 (since 2024)**.
 
 <p align="center">
   <img src="docs/source/images/cubesat-iberia.png" alt="The simulated CubeSat over the Atlantic, near the Iberian Peninsula, rendered in Celestia" width="840"/>
   <br/>
-  <em>The simulated spacecraft flying over the Atlantic, near the Iberian Peninsula, shown in <a href="celestia">Celestia</a>.</em>
+  <em>Simulated spacecraft flying over the Atlantic, near the Iberian Peninsula, visualised in <a href="celestia">Celestia</a>.</em>
 </p>
 
-A Software Development Kit (SDK) is available in order to facilitate the development with the [NanoSat MO Framework].
+## Key Capabilities
 
-Wikipedia page: https://en.wikipedia.org/wiki/NanoSat_MO_Framework
+NMF provides the software infrastructure and development ecosystem
+needed to build flexible, secure and intelligent satellite systems.
 
-Documentation: https://nanosat-mo-framework.readthedocs.io/en/latest/
+### Software-Defined Satellites
 
-Interfaces of the services: https://dmarszk.github.io/MOWebViewer4NMF/
+- Deploy new functionality in orbit through independently managed Apps,
+  without modifying the underlying spacecraft software.
+- Install, start, stop and update Apps remotely.
+- Chain Apps together, allowing one App to process or build upon the results of another.
+- Apply delta updates (beta), transferring only the differences between software versions.
+  For example, the [delta package](core/nmf-package-delta) between NMF 5.1 and 6.0 is approximately 0.4 MB,
+  compared to 16 MB for the complete package.
+- Update not only Apps, but also the NanoSat MO Framework, mission software and Java runtime.
+  If a new NMF version fails to start, the bootloader can revert to the last working version.
 
-Research Work Dissertation: https://www.researchgate.net/publication/321825076
+### Cybersecurity
 
-[![][ESAImage]][website]
+- Isolate Apps from one another and from the underlying system through sandboxing or containerisation.
+- Control access to spacecraft functionality through explicitly declared services and ground-approved permissions.
+- Enforce package integrity through SHA-256 checksums and signed ground commands.
+  By default, the Supervisor rejects unsigned commands and packages without an approved checksum.
+  The development environment described in [Getting Started](#getting-started) accepts both, to simplify testing.
+- Continuously validate security through automated [security tests](security-toolkit),
+  executed as part of the development workflow.
 
-The research was carried by Graz University of Technology in partnership with the European Space Agency.
+### On-Board Intelligence and AI
 
-## Release
-The latest NMF SDK release tag can be downloaded in [Releases]. However, the currently recommended distribution channel is directly from Git repository.
+- Run AI models on board, processing data locally and transmitting only relevant results to ground.
+- Support intelligent data-processing chains.
+  On ESA's ɸ-Sat-2 mission, for example, one App classified image tiles
+  while another processed only those identified as cloud-free.
+- Integrate ground-based AI assistants with spacecraft functionality
+  through the [MCP adapter](sdk/mcp-adapter) (prototype),
+  enabling assistants to inspect parameters, execute actions, install packages and access camera imagery.
 
-## Building Prerequisites
+### Distributed and Swarm Operations
 
-1. Install Java SDK 21 (will work with higher SDKs but 21 is the recommended)
-```bash
-sudo apt-get install openjdk-21-jdk
+- Enable Apps to interact with services provided by Apps on other satellites through inter-satellite links (ISL).
+- Support distributed satellite applications and multi-spacecraft operations.
+- Simulate complete satellite constellations on a single computer
+  using the [Constellation Management Tool](nmf-mission-swarms),
+  including the deployment and execution of Apps across simulated spacecraft.
+
+### Open Standards and Interoperability
+
+- Build on the CCSDS Mission Operations (MO) standards,
+  providing standardised interfaces for satellite applications and ground systems.
+- Allow ground software and on-board Apps to interact through the same service interfaces.
+- Decouple application functionality from the underlying transport protocol, supporting flexible system integration.
+
+### Software Development Ecosystem
+
+- Develop and test Apps on a standard computer before deploying them to a spacecraft.
+- Provide a spacecraft simulator, example Apps and ground software tools as part of the SDK.
+- Support mission integration through reusable components and a common software architecture.
+
+## Architecture Overview
+
+NMF is built around three fundamental elements: the Supervisor, Apps and the NMF Services.
+
+```mermaid
+flowchart LR
+    ground[Ground software,<br/>ground tools,<br/>AI assistants]
+
+    subgraph satellite [Satellite]
+        supervisor[Supervisor]
+        app1[App]
+        app2[App]
+        hardware[Camera, GPS, ADCS,<br/>radio, AI processor, ...]
+    end
+
+    subgraph other [Another satellite]
+        app3[App]
+    end
+
+    ground <--> app1
+    ground <--> supervisor
+    supervisor <--> app1
+    supervisor <--> app2
+    supervisor <--> hardware
+    app2 <--> app3
 ```
-2. Install Apache Maven
-```bash
-sudo apt-get install maven
-```
 
-## Building Instructions
+**Supervisor**
 
-3. Clone this repository
-```bash
-git clone https://github.com/esa/nanosat-mo-framework.git
-```
+The Supervisor is the central on-board component responsible for managing the lifecycle of Apps.
+It installs, starts and stops Apps and provides controlled access to spacecraft payloads and subsystems.
 
-4. Build the cloned NanoSat MO Framework project:
-```bash
-mvn clean install
-```
+**Apps**
 
-Note that the errors about missing module descriptors during Javadoc generation are to be expected and non-breaking.
+Apps are independent software processes that implement mission-specific functionality.
+They expose parameters, actions and alerts that can be accessed by ground systems and other Apps.
 
-In order to produce independently runnable Java executables (JAR artifacts with dependencies - equivalent of statically linked executables), use `mvn install -P assembly-with-dependencies`
+**NMF Services**
+
+The framework provides services based on CCSDS Mission Operations standards.
+These services define how Apps and ground systems interact with the spacecraft,
+abstracting the underlying hardware and communication infrastructure.
+
+### On-Board Requirements
+
+The concept of NMF is not bound to a programming language: it can also be implemented in others, such as C.
+This repository contains the Java implementation, which needs the following on board:
+
+- Linux (x86-64 or ARM).
+- Java 21 or later.
+- 128 MB of free RAM for the Supervisor and one small App.
+  Each further App needs 50 MB or more.
+- 15 MB of disk space, without the Java runtime.
+
+The only external library, SQLite, is included.
 
 ## Getting Started
 
-### SDK and examples
+The following steps will build NMF, launch the spacecraft simulator and start the Consumer Test Tool (CTT),
+providing an initial environment to explore the framework.
 
-More documentation about code examples, SDK packaging and usage is available under [sdk](sdk) directory.
+### Prerequisites
 
-### Logging
+- Java Development Kit (JDK) 21 or later.
+- Apache Maven.
+- Linux environment (x86-64 or ARM).
 
-This project uses the default Java logger (java.util.Logger) to generate log messages. The verbosity of these log messages can be changed by configuring the ``logging.properties`` file inside the Supervisor's working directory.
+On Debian/Ubuntu, the prerequisites can be installed using:
 
-## Source Code
+```bash
+sudo apt-get install openjdk-21-jdk maven
+```
 
-The source code of the NanoSat MO Framework can be found on [GitHub].
+### Build the Framework
 
-## Bugs Reporting
+Clone the repository and build the project:
 
-Bug Reports can be submitted on: [Issues]
+```bash
+git clone https://github.com/esa/nanosat-mo-framework.git
+cd nanosat-mo-framework
+mvn clean install
+```
 
-Or directly in the respective source code repository.
+### Run the Development Environment
 
-## License
+Start the Supervisor and spacecraft simulator:
 
-The NanoSat MO Framework is **licensed** under:
+```bash
+sdk/sdk-playground-environment/run_Supervisor.sh
+```
 
-**[European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]**.
+In a separate terminal, start the Consumer Test Tool:
 
-[![][ESAImage]][website]
+```bash
+sdk/sdk-playground-environment/run_CTT.sh
+```
 
-[ESAImage]: http://www.esa.int/esalogo/images/logotype/img_colorlogo_darkblue.gif
-[European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]: https://github.com/esa/nanosat-mo-framework/blob/master/LICENCE.md
-[GitHub]: https://github.com/esa/nanosat-mo-framework
-[Releases]: https://github.com/esa/nanosat-mo-framework/releases
-[Issues]: https://github.com/esa/nanosat-mo-framework/issues
-[website]: http://www.esa.int/
-[NanoSat MO Framework]: https://nanosat-mo-framework.github.io/
+The [Quick Start Guide](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#quickstart/index) explains how to connect the Consumer Test Tool
+to the Supervisor and start your first example App.
+
+## Documentation and Resources
+
+The [NMF documentation](https://nanosat-mo-framework.github.io/sphinx-docs/index.html) provides guidance for users, developers and mission integrators.
+
+| Documentation                                                                                                         | Description                                                                 |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [Quick Start](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#quickstart/index)                         | Build and run NMF and deploy your first App                                 |
+| [Concepts](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#concepts/index)                              | Core concepts, including the Supervisor, Apps, NMF Packages and MO Services |
+| [App Development](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#development-app/index)                | Develop and test satellite Apps                                             |
+| [Ground Software Development](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#development-ground/index) | Develop software that interacts with NMF                                    |
+| [Mission Development](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#development-mission/index)        | Integrate NMF into a new satellite mission                                  |
+| [Tools](https://nanosat-mo-framework.github.io/sphinx-docs/index.html#tooling/index)                                  | Simulator, Consumer Test Tool, command-line tools and Celestia              |
+| [MO Service Definitions](core/mo-services-xml)                                                                        | Definition of the framework's Mission Operations services                   |
+| [Release Notes](RELEASE_NOTES.md)                                                                                     | Changes and improvements across releases                                    |
+
+Additional resources:
+
+- [Official NMF Website](https://nanosat-mo-framework.github.io/)
+- [GitHub Releases](https://github.com/esa/nanosat-mo-framework/releases)
+- [Maven Central](https://central.sonatype.com/artifact/int.esa.nmf/nanosat-mo-framework)
+- [Wikipedia](https://en.wikipedia.org/wiki/NanoSat_MO_Framework)
+- [Research Dissertation](https://www.researchgate.net/publication/321825076) underlying the research project
+  initiated at Graz University of Technology in partnership with ESA.
+
+## Repository Structure
+
+The repository is organised into the following main components:
+
+| Directory                                                    | Description                                                                                          |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| [core](core)                                                 | Framework implementation, including services, Supervisor, App interfaces, packages and Maven plugins |
+| [sdk](sdk)                                                   | Ground tools, example Apps, ground software examples and development environment                     |
+| [nmf-mission-simulator-orekit](nmf-mission-simulator-orekit) | Spacecraft simulator with orbit, attitude and payload models, based on Orekit                        |
+| [nmf-mission-simulator-lite](nmf-mission-simulator-lite)     | Spacecraft simulator with a simplified orbit model                                                   |
+| [nmf-mission-raspberry-pi](nmf-mission-raspberry-pi)         | NMF implementation for Raspberry Pi                                                                  |
+| [nmf-mission-swarms](nmf-mission-swarms)                     | Satellite constellation and swarm functionality                                                      |
+| [nmf-mission-barebone](nmf-mission-barebone)                 | Minimal mission implementation and starting point for new missions                                   |
+| [celestia](celestia)                                         | 3D visualisation of simulated spacecraft                                                             |
+| [security-toolkit](security-toolkit)                         | Security tests and advisories                                                                        |
+| [testbeds](testbeds)                                         | Integration and system-level tests                                                                   |
+| [docs](docs)                                                 | Project documentation                                                                                |
+
+## Releases and Support
+
+Official releases are published on [GitHub Releases](https://github.com/esa/nanosat-mo-framework/releases)
+and [Maven Central](https://central.sonatype.com/artifact/int.esa.nmf/nanosat-mo-framework).
+
+### Bug Reporting
+
+Bug reports and feature requests can be submitted through [GitHub Issues](https://github.com/esa/nanosat-mo-framework/issues).
+
+Please do not report security vulnerabilities through GitHub Issues.
+Refer to the [Security Policy](SECURITY.md) for the appropriate reporting procedure.
+
+### Licence
+
+The NanoSat MO Framework is licensed under the
+**European Space Agency Public License (ESA-PL), Weak Copyleft, Version 2.4**.
+
+See the [full licence text](LICENCE.md) for details.
+
