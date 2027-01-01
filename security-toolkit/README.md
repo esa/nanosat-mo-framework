@@ -46,6 +46,33 @@ In all of them, the calls from ground must be answered, and the Supervisor must 
 with a heap of 64 MB.
 CI runs them together with the security tests, in a job of their own.
 
+#### Planned cases
+
+The loads above are the cases 1 to 3 of `DenialOfServiceTest`.
+Four more cases are planned for version 6.1, and have no test yet:
+
+| Case | Load | What must hold |
+|---|---|---|
+| 4 | Many connections, and many requests without waiting for the answers | The calls from ground are still answered within a time limit |
+| 5 | Updates that are published faster than a subscriber reads them | The other subscribers still get theirs, such as the heartbeat |
+| 6 | Requests for a large part of the Archive | The Supervisor does not run out of memory |
+| 7 | Many processes and threads, and all the memory and processor time that the App can get | The Supervisor and the other Apps keep working |
+
+The load of the cases 4 to 6 can also come from a client on ground.
+It must not stop the Supervisor from serving the other clients and the Apps.
+No test checks yet that a second App keeps working, and these cases need that as well.
+
+Where to start:
+
+* Cases 4 and 5: the queues of the MAL for received messages and for messages to send, in mo-services-java.
+* Case 6: `retrieve`, `query` and `count` in `ArchiveProviderServiceImpl`, which load all the objects that match before they answer.
+  There is only a maximum if the caller sends a `PaginationFilter`.
+* Case 7: Docker limits the processes and the memory of an App, and its processor time only if `esa.mo.nmf.packagemanager.docker.cpus` is set.
+  The other isolation modes have none of these limits.
+
+To add a case, add its load to `DosLoadApp` and its test to `DenialOfServiceTest`.
+Run the test before you change anything else, as it shows if a fix is needed.
+
 ### Static analysis
 
 Two free tools look for security weaknesses in the code without running it:
