@@ -49,7 +49,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * NMF-2026-021: holds that a caller cannot fill the log and the Archive of the
+ * Holds that a caller cannot fill the log and the Archive of the
  * Supervisor with calls that it may not make. Of the calls of the same caller
  * to the same operation, only the first in a minute is logged and recorded, and
  * the texts that the caller chooses, such as its address, are shortened.

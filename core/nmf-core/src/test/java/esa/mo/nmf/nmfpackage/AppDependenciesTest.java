@@ -56,7 +56,7 @@ import org.junit.rules.TemporaryFolder;
  * the packages in the same folder, but ground approves only the package of the
  * App. These tests hold that nothing is installed with an App but the libraries
  * that it lists, that they replace nothing, and that an App with a library that
- * is refused changes nothing on board (NMF-2026-020).
+ * is refused changes nothing on board (NMF-2026-018).
  */
 public class AppDependenciesTest {
 

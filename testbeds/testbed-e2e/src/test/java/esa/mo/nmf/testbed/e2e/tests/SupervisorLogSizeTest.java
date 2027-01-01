@@ -42,7 +42,7 @@ import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.LOGGER;
 import static esa.mo.nmf.testbed.e2e.tests.SharedOutput.SEP;
 
 /**
- * NMF-2026-021: a caller without a credential must not be able to fill the
+ * A caller without a credential must not be able to fill the
  * storage with the log of the Supervisor. The MAL logs each message that it
  * cannot deliver or decode, whoever sent it, so the log of a day has a maximum
  * size.
@@ -87,7 +87,7 @@ public class SupervisorLogSizeTest {
         String log = filesystem.readLogs(LOGS);
         LOGGER.info("The log has " + log.length() + " characters, and ends with: "
                 + log.substring(Math.max(0, log.length() - 600)));
-        Assert.assertTrue("NMF-2026-021: a caller without a credential made the log grow to " + log.length()
+        Assert.assertTrue("A caller without a credential made the log grow to " + log.length()
                 + " bytes, with a maximum of " + MAXIMUM_KB + " KB", log.length() <= MAXIMUM_KB * 1024 + MARGIN);
         Assert.assertEquals("The log must say once that it reached the maximum",
                 2, log.split("has reached its maximum size", -1).length);

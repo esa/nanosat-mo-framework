@@ -37,7 +37,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * What the Supervisor (NMF-2026-021), or an App, writes into its log in a day has
+ * What the Supervisor, or an App, writes into its log in a day has
  * a maximum size. The log is all that the process writes: the messages of the
  * loggers, and what Java itself writes.
  */

@@ -36,7 +36,7 @@ import java.util.logging.SimpleFormatter;
  * Limits how much the Supervisor, or an App, writes into its log in a day, so
  * that a flood of messages cannot fill the storage. The Supervisor logs some
  * messages for every caller, whether it has a credential or not, such as the
- * ones that the MAL cannot decode (NMF-2026-021). An App can have a fault that
+ * ones that the MAL cannot decode. An App can have a fault that
  * prints the same text again and again.
  * <p>
  * The log is what the process writes to its standard output and its standard

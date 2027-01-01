@@ -57,7 +57,7 @@ import org.junit.rules.TemporaryFolder;
 import org.junit.rules.Timeout;
 
 /**
- * NMF-2026-022: tests that a write that fails takes no other objects with it,
+ * Tests that a write that fails takes no other objects with it,
  * and that every stored object stays in its domain, with its type and its
  * provider. What is stored is read with a second connection, as another process
  * or the next start of the Archive sees it.
