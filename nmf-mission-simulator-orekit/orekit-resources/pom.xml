@@ -55,8 +55,8 @@
     </scm>
 
     <issueManagement>
-        <system>Gitlab</system>
-        <url>https://gitlab.com/esa/NMF/nmf-issues/-/issues</url>
+        <system>GitHub</system>
+        <url>https://github.com/esa/nanosat-mo-framework/issues</url>
     </issueManagement>
 
     <developers>

@@ -39,8 +39,8 @@
         </license>
     </licenses>
     <issueManagement>
-        <system>Gitlab</system>
-        <url>https://gitlab.com/esa/NMF/nmf-issues/-/issues</url>
+        <system>GitHub</system>
+        <url>https://github.com/esa/nanosat-mo-framework/issues</url>
     </issueManagement>
     <scm>
         <connection>scm:git:https://github.com/esa/nanosat-mo-framework.git</connection>

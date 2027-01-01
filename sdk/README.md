@@ -1,6 +1,6 @@
 # NanoSat MO Framework - SDK
 
-**Note that most of the following documentation is deprecated. Please refer to the [ReadTheDocs documentation](https://nanosat-mo-framework.readthedocs.io/en/latest/) for up to date information.**
+**Note that most of the following documentation is deprecated. Please refer to the [NMF documentation](https://nanosat-mo-framework.github.io/sphinx-docs/index.html) for up to date information.**
 
 The SDK contains a set of tools and example projects in order to facilitate quicker development of applications by the framework users.
 
@@ -98,11 +98,11 @@ Bug Reports can be submitted on: [Issues]
 
 The NanoSat MO Framework is **licensed** under the **[European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]**.
 
-[![][ESAImage]][website]
+[![NanoSat MO Framework][NMFImage]][website]
 
-[ESAImage]: http://www.esa.int/esalogo/images/logotype/img_colorlogo_darkblue.gif
+[NMFImage]: https://nanosat-mo-framework.github.io/img/NMF_logo_1124_63.png
 [European Space Agency Public License (ESA-PL) Weak Copyleft – v2.4]: https://github.com/esa/nanosat-mo-framework/blob/master/LICENCE.md
 [GitHub]: https://github.com/esa
 [Issues]: https://github.com/esa/nanosat-mo-framework/issues
-[website]: http://www.esa.int/
+[website]: https://nanosat-mo-framework.github.io/
 [NanoSat MO Framework]: https://nanosat-mo-framework.github.io/
