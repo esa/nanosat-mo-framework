@@ -24,9 +24,7 @@ import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import esa.mo.nmf.composites.NanoSatMOSupervisor;
 import esa.mo.platform.impl.util.PlatformServicesConsumer;
-import esa.mo.platform.impl.util.PlatformServicesProviderInterface;
 import esa.mo.platform.impl.util.PlatformServicesProviderRaspberryPi;
-import esa.mo.platform.impl.util.PlatformServicesProviderSoftSim;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
@@ -38,8 +36,8 @@ import org.ccsds.moims.mo.mal.MALException;
  */
 public final class NanoSatMOSupervisorRaspberryPiImpl extends NanoSatMOSupervisor {
 
-    //  private PlatformServicesProviderSoftSim platformServicesProviderSoftSim;
-    private PlatformServicesProviderInterface platformServicesRaspberryPi;
+    private final PlatformServicesProviderRaspberryPi platformServicesRaspberryPi
+            = new PlatformServicesProviderRaspberryPi();
 
     /**
      * Main command line entry point.
@@ -63,14 +61,7 @@ public final class NanoSatMOSupervisorRaspberryPiImpl extends NanoSatMOSuperviso
     @Override
     public void initPlatformServices(COMServicesProvider comServices) {
         try {
-            // TODO: choose based on system properties
-            if (true) {
-                platformServicesRaspberryPi = new PlatformServicesProviderRaspberryPi();
-            } else {
-                platformServicesRaspberryPi = new PlatformServicesProviderSoftSim();
-            }
             platformServicesRaspberryPi.init(comServices);
-
         } catch (MALException ex) {
             Logger.getLogger(NanoSatMOSupervisorRaspberryPiImpl.class.getName()).log(
                     Level.SEVERE, "Something went wrong!", ex);

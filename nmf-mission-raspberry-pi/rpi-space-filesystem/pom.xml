@@ -54,11 +54,6 @@
             <groupId>int.esa.nmf.core</groupId>
             <artifactId>nmf-core</artifactId>
         </dependency>
-        <dependency>
-            <groupId>int.esa.nmf</groupId>
-            <artifactId>nmf-platform-impl-sim</artifactId>
-            <version>6.1-SNAPSHOT</version>
-        </dependency>
         <!-- We need this to run the supervisor: -->
         <dependency>
             <groupId>int.esa.nmf</groupId>

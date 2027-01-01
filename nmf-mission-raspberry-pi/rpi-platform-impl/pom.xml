@@ -45,6 +45,12 @@
             <groupId>int.esa.nmf.core</groupId>
             <artifactId>nmf-core</artifactId>
         </dependency>
+        <!-- The simulated GPS: -->
+        <dependency>
+            <groupId>int.esa.nmf</groupId>
+            <artifactId>lite-platform-impl</artifactId>
+            <version>6.1-SNAPSHOT</version>
+        </dependency>
     </dependencies>
 
     <build>

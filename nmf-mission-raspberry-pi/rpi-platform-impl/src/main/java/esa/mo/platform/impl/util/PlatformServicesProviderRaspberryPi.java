@@ -29,15 +29,17 @@ import esa.mo.platform.impl.provider.gen.AutonomousADCSProviderServiceImpl;
 import esa.mo.platform.impl.provider.gen.OpticalDataReceiverProviderServiceImpl;
 import esa.mo.platform.impl.provider.gen.SoftwareDefinedRadioProviderServiceImpl;
 import esa.mo.platform.impl.provider.raspberrypi.CameraSingleImageAdapter;
-import esa.mo.platform.impl.provider.raspberrypi.GPSUnavailableAdapter;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.ccsds.moims.mo.mal.MALException;
 import org.ccsds.moims.mo.platform.artificialintelligence.provider.ArtificialIntelligenceInheritanceSkeleton;
 
 /**
- *
- *
+ * The Platform services of the Raspberry Pi mission.
+ * <p>
+ * A Raspberry Pi has no GNSS receiver, so the GPS service is the one of the
+ * lite simulator, which calculates the position of a spacecraft in orbit. The
+ * Camera service returns a stored picture.
  */
 public class PlatformServicesProviderRaspberryPi implements PlatformServicesProviderInterface {
 
@@ -52,8 +54,8 @@ public class PlatformServicesProviderRaspberryPi implements PlatformServicesProv
     private final CameraProviderServiceImpl cameraService
             = new CameraProviderServiceImpl();
 
-    private final GPSProviderServiceImpl gpsService
-            = new GPSProviderServiceImpl();
+    private final PlatformServicesProviderLite simulator
+            = new PlatformServicesProviderLite();
 
     private final OpticalDataReceiverProviderServiceImpl optrxService
             = new OpticalDataReceiverProviderServiceImpl();
@@ -67,7 +69,7 @@ public class PlatformServicesProviderRaspberryPi implements PlatformServicesProv
     @Override
     public void init(COMServicesProvider comServices) throws MALException {
         try {
-            gpsService.init(comServices, new GPSUnavailableAdapter());
+            simulator.init(comServices);
             cameraService.init(comServices, new CameraSingleImageAdapter());
         } catch (UnsatisfiedLinkError | NoClassDefFoundError | NoSuchMethodError error) {
             LOGGER.log(Level.SEVERE, "Could not load platform adapters "
@@ -77,7 +79,7 @@ public class PlatformServicesProviderRaspberryPi implements PlatformServicesProv
 
     @Override
     public GPSProviderServiceImpl getGPSService() {
-        return this.gpsService;
+        return this.simulator.getGPSService();
     }
 
     @Override

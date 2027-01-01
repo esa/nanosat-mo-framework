@@ -55,11 +55,6 @@
             <artifactId>rpi-platform-impl</artifactId>
             <version>6.1-SNAPSHOT</version>
         </dependency>
-        <dependency>
-            <groupId>int.esa.nmf</groupId>
-            <artifactId>nmf-platform-impl-sim</artifactId>
-            <version>6.1-SNAPSHOT</version>
-        </dependency>
     </dependencies>
 
     <build>

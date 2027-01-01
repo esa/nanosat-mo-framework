@@ -1,6 +1,9 @@
 # NanoSat MO Framework - Mission: Raspberry Pi
 This repository contains the implementation of the NanoSat MO Framework to run on a Raspberry Pi.
-The NMF on the Raspberry Pi can be configured to run with or without a simulator attached to it. The simulator provides most of the platform functionalities accessible to the experimenter. The simulator allows running NMF applications without an access to a real satellite hardware.
+
+A Raspberry Pi has no GNSS receiver, so the GPS service takes the position from the [lite simulator](../nmf-mission-simulator-lite), as if the Raspberry Pi were a spacecraft in orbit.
+The Camera service returns a stored picture.
+The other Platform services are not available.
 
 The project must be compiled in the development machine and will be transfered to the Raspberry Pi (testing machine) via scp during compilation. Then, one must install it, and run it.
 The file transfer is directly part of the compilation in order to facilitate the delivery of the files to the Raspberry Pi during the development process: **Develop, Compile, Run!**
@@ -79,6 +82,12 @@ root then has no password, and nobody can log in as root over SSH with a passwor
    ```
    cd /nanosat-mo-framework/
    sudo -u nmf-admin ./start_supervisor.sh
+   ```
+
+   To show the spacecraft in [Celestia](../celestia), set the environment variables of the
+   [lite simulator](../nmf-mission-simulator-lite/README.md#celestia) in the same command:
+   ```
+   sudo -u nmf-admin CELESTIA=true CELESTIA_HOST=<development machine> ./start_supervisor.sh
    ```
 
 # Bugs Reporting
