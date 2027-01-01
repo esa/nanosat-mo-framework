@@ -25,6 +25,8 @@ import esa.mo.nmf.testbed.e2e.AppHarness;
 import esa.mo.nmf.testbed.e2e.SupervisorHarness;
 import java.io.IOException;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.sm.structures.AppEventType;
 import org.ccsds.moims.mo.sm.structures.AppStopped;
@@ -131,6 +133,29 @@ public class AppLifecycleNonNominalTest {
                 AppEventType.KILLED.equals(((AppStopped) r.getObject()).getStopReason()));
         Assert.assertTrue("A hung app must be force-killed by the Supervisor and recorded as KILLED"
                 + (!killed ? app.getDiagnostics() : ""), killed);
+    }
+
+    /**
+     * The value of a periodic report can come from a device, or from a service
+     * of the Supervisor. The reports must end before the app closes either of
+     * them, or a value that is just being read turns into an error.
+     */
+    @Test
+    public void testReportsEndBeforeTheAppCloses() throws Exception {
+        LOGGER.info(SEP + "\nRunning: testReportsEndBeforeTheAppCloses()\n" + SEP);
+        app.start();
+        app.enableParameterReporting("Slow_Parameter", true); // A value is always being read from now on
+        Thread.sleep(1_000);
+
+        Assert.assertTrue("The app must stop cleanly" + app.getDiagnostics(), app.stop(25_000, null));
+        Assert.assertTrue("The process must be gone after a graceful stop", app.waitProcessGone(10_000));
+
+        Matcher reads = Pattern.compile("Reads of Slow_Parameter: (\\d+) begun, (\\d+) ended")
+                .matcher(app.getLogOfTheLastRun());
+        Assert.assertTrue("onClose() must be called" + app.getDiagnostics(), reads.find());
+        Assert.assertNotEquals("The parameter must have been read", "0", reads.group(1));
+        Assert.assertEquals("All the reads must have ended when onClose() is called" + app.getDiagnostics(),
+                reads.group(1), reads.group(2));
     }
 
 }

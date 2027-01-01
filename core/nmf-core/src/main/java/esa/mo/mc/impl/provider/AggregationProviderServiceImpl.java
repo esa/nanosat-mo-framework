@@ -132,12 +132,7 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
      * Closes all running threads and releases the MAL resources.
      */
     public void close() {
-        if (periodicReportingManager != null) {
-            periodicReportingManager.close();
-        }
-        if (periodicSamplingManager != null) {
-            periodicSamplingManager.close();
-        }
+        this.holdPeriodicReporting();
 
         try {
             if (null != aggregationServiceProvider) {
@@ -835,19 +830,15 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             active = false;
         }
 
-        public void hold() {
+        public void hold(final long endOfWait) {
             held = true;
+            updateTimers.stopAll(endOfWait);
+            filterTimeoutTimers.stopAll(endOfWait);
         }
 
         public void release() {
             held = false;
             this.refreshAll();
-        }
-
-        public void close() {
-            held = true;
-            updateTimers.stopIf(id -> true);
-            filterTimeoutTimers.stopIf(id -> true);
         }
 
         public void start() {
@@ -1011,18 +1002,14 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             active = false;
         }
 
-        public void hold() {
+        public void hold(final long endOfWait) {
             held = true;
+            sampleTimers.stopAll(endOfWait);
         }
 
         public void release() {
             held = false;
             this.refreshAll();
-        }
-
-        public void close() {
-            held = true;
-            sampleTimers.stopIf(parameterSet -> true);
         }
 
         public void start() {
@@ -1105,10 +1092,18 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
      * loaded, and definitions added, but nothing is reported or sampled until
      * {@link #releasePeriodicReporting()} is called. Used while a provider
      * starts, when its parameters cannot be read yet.
+     * <p>
+     * Also used by a provider that closes: it waits until the reports and the
+     * samples that have begun end, but not longer than one second.
      */
     public void holdPeriodicReporting() {
-        periodicReportingManager.hold();
-        periodicSamplingManager.hold();
+        long endOfWait = PeriodicTasks.getEndOfWait();
+        if (periodicReportingManager != null) { // A provider can close while it starts
+            periodicReportingManager.hold(endOfWait);
+        }
+        if (periodicSamplingManager != null) {
+            periodicSamplingManager.hold(endOfWait);
+        }
     }
 
     /**

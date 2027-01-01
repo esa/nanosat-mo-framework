@@ -87,7 +87,8 @@ public class MCServicesProviderNMF {
     /**
      * Holds the periodic reporting of parameters and aggregations, until
      * {@link #releasePeriodicReporting()} is called. The services must be
-     * initialized.
+     * initialized. It waits until the reports that have begun end, but not
+     * longer than two seconds.
      */
     public void holdPeriodicReporting() {
         parameterService.holdPeriodicReporting();

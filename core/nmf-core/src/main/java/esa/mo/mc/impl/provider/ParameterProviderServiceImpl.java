@@ -119,9 +119,7 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
      * Closes all running threads and releases the MAL resources.
      */
     public void close() {
-        if (periodicReportingManager != null) {
-            periodicReportingManager.close();
-        }
+        this.holdPeriodicReporting();
 
         try {
             if (null != parameterServiceProvider) {
@@ -559,9 +557,14 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
      * {@link #releasePeriodicReporting()} is called. Used while a provider
      * starts, when its parameters cannot be read yet: a report would carry no
      * value, and would be archived as the latest one of the parameter.
+     * <p>
+     * Also used by a provider that closes: it waits until the reports that have
+     * begun end, but not longer than one second.
      */
     public void holdPeriodicReporting() {
-        periodicReportingManager.hold();
+        if (periodicReportingManager != null) { // A provider can close while it starts
+            periodicReportingManager.hold();
+        }
     }
 
     /**
@@ -701,16 +704,12 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
 
         public void hold() {
             held = true;
+            timers.stopAll(PeriodicTasks.getEndOfWait());
         }
 
         public void release() {
             held = false;
             this.refreshAll();
-        }
-
-        public void close() {
-            held = true;
-            timers.stopIf(id -> true);
         }
 
         public void init() {   // Refresh all the Parameter Definitions on the Manager

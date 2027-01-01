@@ -459,6 +459,8 @@ public abstract class NanoSatMOSupervisor extends NMFProvider {
             ShutdownGuard.start();
             long timestamp = System.currentTimeMillis();
 
+            this.endPeriodicReports();
+
             // Close the app...
             // Make a call on the app layer to close nicely...
             if (this.closeAppAdapter != null) {

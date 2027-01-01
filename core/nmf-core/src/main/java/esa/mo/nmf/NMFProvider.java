@@ -229,6 +229,17 @@ public abstract class NMFProvider implements ReconfigurableProvider, NMFInterfac
     }
 
     /**
+     * Ends the periodic reports of a provider that closes. It has to be called
+     * before the provider closes anything that the values can come from, such
+     * as a device or the connection to the Supervisor.
+     */
+    protected final void endPeriodicReports() {
+        if (mcServices != null) {
+            mcServices.holdPeriodicReporting();
+        }
+    }
+
+    /**
      * Sets the transport dispatcher executor threads configurations.
      */
     public void configureTransportThreads() {

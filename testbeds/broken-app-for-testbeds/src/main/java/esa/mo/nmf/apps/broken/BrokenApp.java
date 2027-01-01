@@ -32,6 +32,8 @@ import java.util.logging.Logger;
  * <li>a parameter, an action and an aggregation that always fail on retrieval
  * (see {@link BrokenMCAdapter}), each paired with a healthy counterpart used as
  * a control;</li>
+ * <li>a parameter that takes long to read, so the end of the reports during a
+ * shutdown can be observed;</li>
  * <li>a {@code shutdown.hang} action that arms the app to block during its next
  * shutdown, so the Supervisor's stop-timeout and force-kill path can be
  * observed;</li>
@@ -57,6 +59,8 @@ public class BrokenApp {
         connector.setCloseAppListener(new CloseAppListener() {
             @Override
             public Boolean onClose() {
+                LOGGER.log(Level.INFO, "onClose() was called. Reads of Slow_Parameter: {0} begun, {1} ended",
+                        new Object[]{adapter.getSlowReadsBegun(), adapter.getSlowReadsEnded()});
                 long delayMs = adapter.getShutdownDelayMs();
                 if (delayMs > 0) {
                     LOGGER.log(Level.WARNING, "onClose() blocking for {0} ms to simulate a slow "

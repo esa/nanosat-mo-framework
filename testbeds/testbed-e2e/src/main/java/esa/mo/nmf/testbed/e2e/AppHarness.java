@@ -789,6 +789,16 @@ public class AppHarness {
     }
 
     /**
+     * Returns what the app has logged since its last start.
+     *
+     * @return the part of its log that begins with the start banner.
+     */
+    public String getLogOfTheLastRun() {
+        String log = readAppLog();
+        return log.substring(Math.max(0, log.lastIndexOf("NanoSat MO Framework")));
+    }
+
+    /**
      * Reads the most recent log file written by the app's start script, or
      * returns a fallback message.
      */

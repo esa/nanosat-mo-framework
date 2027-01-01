@@ -41,6 +41,9 @@ import java.util.function.Predicate;
  */
 final class PeriodicTasks<K> {
 
+    /** Long enough to read the values of a report and to store them. */
+    private static final long MAX_WAIT_MS = 1_000;
+
     private final String name;
     private final Map<K, ScheduledExecutorService> tasks = new HashMap<>();
 
@@ -51,6 +54,17 @@ final class PeriodicTasks<K> {
      */
     PeriodicTasks(final String name) {
         this.name = name;
+    }
+
+    /**
+     * Returns the time until which a service waits at most when it stops its
+     * tasks. All the tasks of a service have the same limit, because a provider
+     * must also close when a device does not answer.
+     *
+     * @return the time, as a value of {@link System#nanoTime()}
+     */
+    static long getEndOfWait() {
+        return System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MAX_WAIT_MS);
     }
 
     /**
@@ -92,6 +106,28 @@ final class PeriodicTasks<K> {
             if (condition.test(key)) {
                 this.stop(key);
             }
+        }
+    }
+
+    /**
+     * Stops all the tasks, and waits until the runs that have begun end.
+     *
+     * @param end the time until which it waits at most, as a value of
+     * {@link System#nanoTime()}
+     */
+    void stopAll(final long end) {
+        List<ScheduledExecutorService> stopped;
+        synchronized (this) {
+            stopped = List.copyOf(tasks.values());
+            this.stopIf(key -> true);
+        }
+        // Not in the synchronized block: a run that starts another task could not end
+        try {
+            for (ScheduledExecutorService executor : stopped) {
+                executor.awaitTermination(end - System.nanoTime(), TimeUnit.NANOSECONDS);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 }

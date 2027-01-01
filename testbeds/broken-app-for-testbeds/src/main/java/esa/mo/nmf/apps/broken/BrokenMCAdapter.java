@@ -24,6 +24,7 @@ import esa.mo.nmf.MCRegistration;
 import esa.mo.nmf.MCRegistration.RegistrationMode;
 import esa.mo.nmf.MonitorAndControlNMFAdapter;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,6 +47,9 @@ import org.ccsds.moims.mo.mc.structures.*;
  * <li>{@code Broken_Aggregation} — aggregates {@code Broken_Parameter}, so its
  * samples come back INVALID_RAW; {@code Healthy_Aggregation} aggregates
  * {@code Healthy_Parameter}.</li>
+ * <li>{@code Slow_Parameter} — a read takes longer than the interval of its
+ * reports: while its reporting is on, a value is always being read. The
+ * reporting is off when the app starts.</li>
  * </ul>
  * The {@code shutdown.hang} action arms the app to block during its next
  * shutdown (see {@link BrokenApp}). The {@code output.flood} action prints about
@@ -57,6 +61,7 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
 
     public static final String PARAM_HEALTHY = "Healthy_Parameter";
     public static final String PARAM_BROKEN = "Broken_Parameter";
+    public static final String PARAM_SLOW = "Slow_Parameter";
     public static final String AGG_HEALTHY = "Healthy_Aggregation";
     public static final String AGG_BROKEN = "Broken_Aggregation";
     public static final String ACTION_HEALTHY = "Healthy_Action";
@@ -69,6 +74,8 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
     private static final long HANG_MS = 300_000;
     /** A finite, still-graceful delay used to prove a slow shutdown completes. */
     private static final long DELAY_MS = 8_000;
+    /** How long a read of the slow parameter takes. */
+    private static final long SLOW_READ_MS = 400;
     /** How many times the text is printed, each time with a logger and directly. */
     private static final int FLOOD_TIMES = 1_000;
     private static final String FLOOD_TEXT
@@ -76,6 +83,8 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
 
     // How long onClose() should block during the next shutdown. 0 = close immediately.
     private final AtomicLong shutdownDelayMs = new AtomicLong(0);
+    private final AtomicInteger slowReadsBegun = new AtomicInteger();
+    private final AtomicInteger slowReadsEnded = new AtomicInteger();
 
     /**
      * How long the app's {@code onClose()} should block during its next
@@ -86,6 +95,24 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
      */
     public long getShutdownDelayMs() {
         return shutdownDelayMs.get();
+    }
+
+    /**
+     * How many reads of the slow parameter have begun since the app started.
+     *
+     * @return the number of reads.
+     */
+    public int getSlowReadsBegun() {
+        return slowReadsBegun.get();
+    }
+
+    /**
+     * How many reads of the slow parameter have ended since the app started.
+     *
+     * @return the number of reads.
+     */
+    public int getSlowReadsEnded() {
+        return slowReadsEnded.get();
     }
 
     @Override
@@ -104,6 +131,15 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
                 "A parameter whose read always throws, by design.",
                 AttributeType.DOUBLE, "unit", false, new Duration(2), null, false));
         LongList brokenParamIds = registration.registerParameters(brokenParams);
+
+        ParameterDefinitionList slowParams = new ParameterDefinitionList();
+        slowParams.add(new ParameterDefinition(new Identifier(PARAM_SLOW),
+                "A parameter that takes longer to read than its report interval.",
+                AttributeType.DOUBLE, "unit", false, new Duration(0.2), null, false));
+        // Switches its reporting off again, if it was on in the last run
+        registration.setMode(RegistrationMode.UPDATE_IF_EXISTS);
+        registration.registerParameters(slowParams);
+        registration.setMode(RegistrationMode.DONT_UPDATE_IF_EXISTS);
 
         // ------------------ Aggregations ------------------
         AggregationDefinitionList aggs = new AggregationDefinitionList();
@@ -156,6 +192,15 @@ public class BrokenMCAdapter extends MonitorAndControlNMFAdapter {
                 return (Attribute) Attribute.javaType2Attribute(42.0);
             case PARAM_BROKEN:
                 throw new IOException("Broken_Parameter always fails to read, by design.");
+            case PARAM_SLOW:
+                slowReadsBegun.incrementAndGet();
+                try {
+                    Thread.sleep(SLOW_READ_MS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                slowReadsEnded.incrementAndGet();
+                return (Attribute) Attribute.javaType2Attribute(42.0);
             default:
                 return null;
         }

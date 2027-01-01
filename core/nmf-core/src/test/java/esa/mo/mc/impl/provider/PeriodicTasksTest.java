@@ -104,6 +104,48 @@ public class PeriodicTasksTest {
         assertThreadsLeft(0);
     }
 
+    @Test
+    public void stopAllWaitsForARunThatHasBegun() throws Exception {
+        CountDownLatch begun = new CountDownLatch(1);
+        AtomicBoolean ended = new AtomicBoolean();
+        tasks.start(1L, () -> {
+            begun.countDown();
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException ex) {
+                return;
+            }
+            ended.set(true);
+        }, 0, 1000);
+        tasks.start(2L, () -> { }, 1000, 1000);
+        Assert.assertTrue(begun.await(5, TimeUnit.SECONDS));
+        tasks.stopAll(PeriodicTasks.getEndOfWait());
+        Assert.assertTrue("The run must have ended", ended.get());
+        assertThreadsLeft(0);
+    }
+
+    @Test(timeout = 20_000)
+    public void stopAllDoesNotWaitLongerThanTheTimeout() throws Exception {
+        CountDownLatch begun = new CountDownLatch(1);
+        CountDownLatch released = new CountDownLatch(1);
+        tasks.start(1L, () -> {
+            begun.countDown();
+            try {
+                released.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }, 0, 1000);
+        Assert.assertTrue(begun.await(5, TimeUnit.SECONDS));
+        long start = System.nanoTime();
+        tasks.stopAll(start + TimeUnit.MILLISECONDS.toNanos(50));
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        Assert.assertTrue("It waited for " + waited + " ms", waited >= 50 && waited < 5_000);
+        assertThreadsLeft(1); // The run goes on
+        released.countDown();
+        assertThreadsLeft(0);
+    }
+
     private static void assertThreadsLeft(final long expected) throws InterruptedException {
         for (int i = 0; i < 250 && threads() != expected; i++) {
             Thread.sleep(20);

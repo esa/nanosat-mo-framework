@@ -391,6 +391,8 @@ public class NanoSatMOConnectorImpl extends NMFProvider {
         try {
             long time = System.currentTimeMillis();
 
+            this.endPeriodicReports();
+
             // Close the monitorEvents subscription to the Supervisor
             if (supervisorRunning && supervisorAppsLauncher != null) {
                 supervisorAppsLauncher.closeConnection();

@@ -170,6 +170,8 @@ public abstract class NanoSatMOMonolithic extends NMFProvider {
             ShutdownGuard.start();
             long time = System.currentTimeMillis();
 
+            this.endPeriodicReports();
+
             // Close the app...
             // Make a call on the app layer to close nicely...
             if (this.closeAppAdapter != null) {

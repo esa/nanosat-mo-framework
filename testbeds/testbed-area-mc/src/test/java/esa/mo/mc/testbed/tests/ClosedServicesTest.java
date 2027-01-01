@@ -23,7 +23,13 @@ package esa.mo.mc.testbed.tests;
 import esa.mo.mc.testbed.PeriodicThreads;
 import esa.mo.mc.testbed.SetUpProvidersAndConsumers;
 import esa.mo.mc.testbed.backends.SimpleParameterBackend;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
+import org.ccsds.moims.mo.mal.structures.Attribute;
 import org.ccsds.moims.mo.mal.structures.AttributeType;
 import org.ccsds.moims.mo.mal.structures.Duration;
 import org.ccsds.moims.mo.mal.structures.Identifier;
@@ -98,10 +104,159 @@ public class ClosedServicesTest {
         harness.tearDown();
     }
 
+    // Test — Once the reports are held, a provider can close what its values come from
+
+    @Test
+    public void testNoValueIsReadOnceTheReportsAreHeld() throws Exception {
+        LOGGER.info("Running: testNoValueIsReadOnceTheReportsAreHeld()");
+        ReadCounter backend = new ReadCounter();
+        SetUpProvidersAndConsumers harness = new SetUpProvidersAndConsumers();
+        harness.setUp(false, false, true, false, backend);
+
+        addParameter(harness, ReadCounter.PARAMETER, 0.2);
+        backend.waitForAPeriodicRead();
+        harness.getParameterProvider().holdPeriodicReporting();
+        backend.assertNothingIsRead();
+        harness.tearDown();
+    }
+
+    @Test
+    public void testNoSampleIsTakenOnceTheReportsAreHeld() throws Exception {
+        LOGGER.info("Running: testNoSampleIsTakenOnceTheReportsAreHeld()");
+        ReadCounter backend = new ReadCounter();
+        SetUpProvidersAndConsumers harness = new SetUpProvidersAndConsumers();
+        harness.setUp(false, false, true, true, backend);
+
+        AggregationParameterSetList sets = new AggregationParameterSetList();
+        sets.add(new AggregationParameterSet(null, addParameter(harness, ReadCounter.PARAMETER, 0),
+                new Duration(0.2), null));
+        AggregationDefinitionList aggregations = new AggregationDefinitionList();
+        aggregations.add(new AggregationDefinition(new Identifier("HeldAggregation"), "A test aggregation",
+                AggregationCategory.GENERAL, new Duration(0.4), true, false, new Duration(0), true, sets));
+        harness.getAggregationProvider().addAggregation(aggregations, null);
+        backend.waitForAPeriodicRead();
+        harness.getAggregationProvider().holdPeriodicReporting();
+        backend.assertNothingIsRead();
+        harness.tearDown();
+    }
+
+    // Test — A device that does not answer cannot keep a provider from closing
+
+    @Test
+    public void testTheWaitForReadsThatHangIsLimited() throws Exception {
+        LOGGER.info("Running: testTheWaitForReadsThatHangIsLimited()");
+        HangingReads backend = new HangingReads();
+        SetUpProvidersAndConsumers harness = new SetUpProvidersAndConsumers();
+        harness.setUp(false, false, true, true, backend);
+
+        for (boolean sampled : new boolean[]{true, false}) {
+            AggregationParameterSetList sets = new AggregationParameterSetList();
+            sets.add(new AggregationParameterSet(null, addParameter(harness, "HangingParam-" + sampled, 0),
+                    new Duration(sampled ? 0.2 : 0), new ThresholdFilter(ThresholdType.DELTA, new Union(5))));
+            AggregationDefinitionList aggregations = new AggregationDefinitionList();
+            aggregations.add(new AggregationDefinition(new Identifier("HangingAggregation-" + sampled),
+                    "A test aggregation", AggregationCategory.GENERAL, new Duration(0.4), true,
+                    !sampled, new Duration(sampled ? 0 : 0.4), true, sets));
+            harness.getAggregationProvider().addAggregation(aggregations, null);
+        }
+        backend.hang();
+        long start = System.nanoTime();
+        harness.getAggregationProvider().holdPeriodicReporting();
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        backend.release();
+        Assert.assertTrue("It must wait for one second, not for one second per thread, but it waited for "
+                + waited + " ms", waited < 2_000);
+        harness.tearDown();
+    }
+
     private static LongList addParameter(SetUpProvidersAndConsumers harness, String name) throws Exception {
+        return addParameter(harness, name, 60);
+    }
+
+    private static LongList addParameter(SetUpProvidersAndConsumers harness, String name,
+            double reportInterval) throws Exception {
         ParameterDefinitionList definitions = new ParameterDefinitionList();
         definitions.add(new ParameterDefinition(new Identifier(name), "A test parameter",
-                AttributeType.INTEGER, true, new Duration(60), true));
+                AttributeType.INTEGER, true, new Duration(reportInterval), true));
         return harness.getParameterProvider().addParameters(definitions, null);
+    }
+
+    /**
+     * A backend whose reads hang, as if a device did not answer any more.
+     */
+    private static class HangingReads extends SimpleParameterBackend {
+
+        private final Set<String> threads = ConcurrentHashMap.newKeySet();
+        private final CountDownLatch released = new CountDownLatch(1);
+        private volatile boolean hanging = false;
+
+        private HangingReads() {
+            super(42);
+        }
+
+        @Override
+        public Attribute onGetValue(Identifier identifier) {
+            if (hanging) {
+                threads.add(Thread.currentThread().getName());
+                try {
+                    released.await();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return super.onGetValue(identifier);
+        }
+
+        private void hang() throws InterruptedException {
+            hanging = true;
+            for (int i = 0; i < 500 && threads.size() < 3; i++) {
+                Thread.sleep(10);
+            }
+            Assert.assertEquals("The report, the timeout of its filter, and the sample must hang: " + threads,
+                    3, threads.size());
+        }
+
+        private void release() {
+            released.countDown();
+        }
+    }
+
+    /**
+     * Counts the reads of a parameter, which take 300 ms each.
+     */
+    private static class ReadCounter extends SimpleParameterBackend {
+
+        private static final String PARAMETER = "HeldParam";
+
+        private final AtomicInteger begun = new AtomicInteger();
+        private final AtomicInteger ended = new AtomicInteger();
+
+        private ReadCounter() {
+            super(42);
+            this.delay(PARAMETER, 300);
+        }
+
+        @Override
+        public Attribute onGetValue(Identifier identifier) {
+            begun.incrementAndGet();
+            Attribute value = super.onGetValue(identifier);
+            ended.incrementAndGet();
+            return value;
+        }
+
+        private void waitForAPeriodicRead() throws InterruptedException {
+            // The first reads come from the request that starts the reports
+            for (int i = 0; i < 1000 && (begun.get() < 4 || begun.get() == ended.get()); i++) {
+                Thread.sleep(5);
+            }
+            Assert.assertTrue("A value must be being read", begun.get() > ended.get());
+        }
+
+        private void assertNothingIsRead() throws InterruptedException {
+            int reads = begun.get();
+            Assert.assertEquals("No value must be being read any more", reads, ended.get());
+            Thread.sleep(600);
+            Assert.assertEquals("No other value must be read", reads, begun.get());
+        }
     }
 }
