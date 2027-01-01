@@ -73,3 +73,41 @@ jobs:
           -Pgenerate-filesystem -Dgenerate-filesystem.appsIsolation=linux-userspace
       - name: Run the denial-of-service testbed
         run: mvn --batch-mode test -f security-toolkit/pom.xml -pl dos-tests
+
+  # It only reports: the warnings are in the tab "Security" of GitHub, under "Code scanning"
+  spotbugs-jdk21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Cache Maven local repository
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-spotbugs-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-spotbugs-jdk21-
+      - name: Build the framework
+        run: mvn --batch-mode --update-snapshots -DskipTests install
+      - name: List the libraries of each module
+        run: >-
+          mvn --batch-mode dependency:build-classpath
+          -DincludeScope=compile -Dmdep.outputFile=target/spotbugs-classpath.txt
+      - name: Get SpotBugs and Find Security Bugs
+        run: >-
+          mvn --batch-mode -f security-toolkit/spotbugs/pom.xml
+          dependency:copy-dependencies -DoutputDirectory=target/lib
+      - name: Check the code
+        run: python3 security-toolkit/spotbugs/run_spotbugs.py
+      - name: Show the warnings on GitHub
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-toolkit/spotbugs/target/spotbugs.sarif
+          category: spotbugs

@@ -60,6 +60,7 @@ They use the JARs in `~/.m2`, so without `mvn install` they test the old code.
 - Tests of the App isolation are also skipped, without bubblewrap or without Docker and its image `eclipse-temurin:21-jre`.
 - The tests of `testbed-e2e` share one generated filesystem: a test that changes it must restore it.
 - CI runs all of them: `testbeds.yml` with JDK 21 and 25, and `security.yml` with JDK 21.
+- `security.yml` also runs SpotBugs (`security-toolkit/spotbugs/`). Its warnings, and those of CodeQL, are under "Code scanning" on GitHub, and do not make the CI fail.
 
 ## Where to Find Things
 

@@ -17,6 +17,7 @@ Security projects for the NanoSat MO Framework.
 * `app-dos/` — a benign NMF app that runs one bounded load, chosen by a file in its working
   directory, then stops.
 * `dos-tests/` — the denial-of-service tests, which use `app-dos` (see below).
+* `spotbugs/` — the check of the code with SpotBugs and Find Security Bugs (see below).
 * Further projects will be added, such as a malicious app used to exercise the framework's
   defences.
 
@@ -45,9 +46,35 @@ In all of them, the calls from ground must be answered, and the Supervisor must 
 with a heap of 64 MB.
 CI runs them together with the security tests, in a job of their own.
 
+### Static analysis
+
+Two free tools look for security weaknesses in the code without running it:
+
+| Tool | When | What it checks |
+|---|---|---|
+| CodeQL | Each push to `master` and to a protected branch, and once a week | The source code |
+| [SpotBugs](https://spotbugs.github.io/) with [Find Security Bugs](https://find-sec-bugs.github.io/) | Each push, as a job of "NMF Security" | The compiled code, without tests and generated APIs |
+
+Both show their warnings on GitHub in the tab "Security", under "Code scanning", to the people with write access.
+A warning is not always a weakness: after a check, it is either fixed, or dismissed there with a reason.
+Warnings do not make the CI fail.
+
+`spotbugs/filter.xml` selects the rules, and `spotbugs/pom.xml` has the versions of both tools.
+To run SpotBugs, from the repository root:
+
+```
+mvn -DskipTests install
+mvn dependency:build-classpath -DincludeScope=compile -Dmdep.outputFile=target/spotbugs-classpath.txt
+mvn -f security-toolkit/spotbugs/pom.xml dependency:copy-dependencies -DoutputDirectory=target/lib
+python3 security-toolkit/spotbugs/run_spotbugs.py
+```
+
+The result is in `security-toolkit/spotbugs/target/spotbugs.sarif`.
+
 ### Requirements
 
 * JDK 21
+* Python 3, for SpotBugs only
 * A running Docker daemon for the container tests ([Testcontainers](https://java.testcontainers.org/))
 
 ### Running

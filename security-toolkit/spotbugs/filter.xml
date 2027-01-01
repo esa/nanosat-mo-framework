@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The warnings that are reported: all security rules, except the ones about file paths.
+     Those report nearly every file name that comes from a variable, and CodeQL checks the same
+     topic more precisely, because it follows where the name comes from. -->
+<FindBugsFilter>
+    <Match>
+        <Bug category="SECURITY"/>
+        <Not>
+            <Bug pattern="PATH_TRAVERSAL_IN,PATH_TRAVERSAL_OUT"/>
+        </Not>
+    </Match>
+</FindBugsFilter>
