@@ -54,7 +54,7 @@ needed to build flexible, secure and intelligent satellite systems.
 - Control access to spacecraft functionality through explicitly declared services and ground-approved permissions.
 - Enforce package integrity through SHA-256 checksums and signed ground commands.
   By default, the Supervisor rejects unsigned commands and packages without an approved checksum.
-  The development environment described in [Getting Started](#getting-started) accepts both, to simplify testing.
+  The playground environment described in [Getting Started](#getting-started) accepts both, to simplify testing.
 - Continuously validate security through automated [security tests](security-toolkit),
   executed as part of the development workflow.
 
@@ -220,7 +220,7 @@ The repository is organised into the following main components:
 | [nmf-mission-simulator-lite](nmf-mission-simulator-lite)     | Spacecraft simulator with a simplified orbit model                                                   |
 | [nmf-mission-simulator-orekit](nmf-mission-simulator-orekit) | Spacecraft simulator with orbit, attitude and payload models, based on Orekit                        |
 | [nmf-mission-swarms](nmf-mission-swarms)                     | Satellite constellation and swarm functionality                                                      |
-| [sdk](sdk)                                                   | Ground tools, example Apps, ground software examples and development environment                     |
+| [sdk](sdk)                                                   | Ground tools, example Apps, ground software examples and playground environment                      |
 | [security-toolkit](security-toolkit)                         | Security tests and advisories                                                                        |
 | [testbeds](testbeds)                                         | Integration and system-level tests                                                                   |
 
