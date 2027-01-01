@@ -43,8 +43,7 @@ before, during and after it.
 
 In all of them, the calls from ground must be answered, and the Supervisor must not run out of memory
 with a heap of 64 MB.
-These tests have their own CI job, [`dos.yml`](../.github/workflows/dos.yml): a new case can fail there
-until its defence is in place.
+CI runs them together with the security tests, in a job of their own.
 
 ### Requirements
 
