@@ -76,22 +76,25 @@ public abstract class SharedTablePanel extends javax.swing.JPanel {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    // Get from the list of objects the one we want and display
-                    ArchivePersistenceObject comObject = comObjects.get(getSelectedRow());
-                    try {
-                        COMObjectWindow comObjectWindow = new COMObjectWindow(comObject,
-                                false, archiveService.getArchiveStub());
-                    } catch (IOException ex) {
-                        Logger.getLogger(SharedTablePanel.class.getName()).log(
-                                Level.SEVERE, null, ex);
-                    }
+                if (e.getClickCount() == 2 && getSelectedRow() != -1) {
+                    showSelectedRow();
                 }
             }
         });
 
         TableRowSorter<TableModel> sorter = new TableRowSorter<>(table.getModel());
         table.setRowSorter(sorter);
+    }
+
+    /**
+     * Shows the COM object of the selected row in a window. A double click on a row calls this.
+     */
+    protected void showSelectedRow() {
+        try {
+            new COMObjectWindow(getSelectedCOMObject(), false, archiveService.getArchiveStub());
+        } catch (IOException ex) {
+            Logger.getLogger(SharedTablePanel.class.getName()).log(Level.SEVERE, null, ex);
+        }
     }
 
     /**

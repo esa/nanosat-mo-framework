@@ -16,7 +16,7 @@ The different versions and respective updates are the following:
 * Writes all the objects that wait for the Archive in one transaction and limits them to 4 MB: many quick changes, such as a repeated Directory entry, no longer fill the memory or delay the queries from ground
 * Fixes the storing of objects in the Archive service: a write that fails, for example with a full disk, no longer makes the Archive lose other objects
 * Fixes the threads that stayed in memory after each App, each command and each change of a periodic report, and the last value of a report that could get lost when it was switched off
-* CTT: Fixes the table of the Package Management service, which could no longer be used after it was sorted by type
+* CTT: Fixes the table of the Package Management service: it could no longer be used after it was sorted by type, and a double click on a package caused an exception
 
 ### Version 6.0 (20 December 2026)
 * Upgrades to CCSDS MO services v15.1, whose consumer stubs throw the declared error classes instead of MALInteractionException

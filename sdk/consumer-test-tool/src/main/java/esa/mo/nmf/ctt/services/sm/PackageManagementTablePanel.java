@@ -49,6 +49,11 @@ public class PackageManagementTablePanel extends SharedTablePanel {
     }
 
     @Override
+    protected void showSelectedRow() {
+        // A package is not a COM object, so there is none to show
+    }
+
+    @Override
     public synchronized void removeAllEntries() {
         // Synchronized as the method it overrides is: the rest of the table is
         // guarded on this panel, and an override that is not takes the rows

@@ -165,7 +165,7 @@ public class SortTablesTest {
                 new ArchiveCOMObjectsOutput(domain, OBJECT_TYPE, details, null), null)));
     }
 
-    private static PackageManagementTablePanel packages() {
+    static PackageManagementTablePanel packages() {
         PackageManagementTablePanel panel = new PackageManagementTablePanel();
         addPackages(panel);
         return panel;
@@ -181,7 +181,7 @@ public class SortTablesTest {
                 new PackageContent(new Identifier("without-type"), "1.0", null, null));
     }
 
-    private static SharedTablePanel fill(final SharedTablePanel panel, final Element... objects) {
+    static SharedTablePanel fill(final SharedTablePanel panel, final Element... objects) {
         for (int i = 0; i < objects.length; i++) {
             long id = objects.length - i;
             panel.addEntry(new ArchivePersistenceObject(OBJECT_TYPE, new IdentifierList(), id,
@@ -225,7 +225,7 @@ public class SortTablesTest {
         return null;
     }
 
-    private static void onSwingThread(final Runnable test) throws Exception {
+    static void onSwingThread(final Runnable test) throws Exception {
         try {
             SwingUtilities.invokeAndWait(test);
         } catch (InvocationTargetException ex) {
