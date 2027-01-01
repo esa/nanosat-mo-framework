@@ -20,15 +20,14 @@
  */
 package esa.mo.nmf.accesscontrol;
 
+import esa.mo.helpertools.misc.RepeatedCalls;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -93,9 +92,6 @@ public final class AccessControlAuthority {
      * Supervisor hold.
      */
     private static final int MAX_SESSIONS = 64;
-
-    /** How many characters of a text that the caller chooses are logged and recorded. */
-    private static final int MAX_TEXT_LENGTH = 200;
 
     /** A known caller: an App with what it was granted, or ground. */
     private static final class Caller {
@@ -166,8 +162,7 @@ public final class AccessControlAuthority {
     private volatile boolean ready;
     private final AtomicLong refusedWhileStarting = new AtomicLong();
     private volatile Recorder recorder;
-    private final UnauthorisedCalls unauthorisedCalls
-            = new UnauthorisedCalls(CompletableFuture.delayedExecutor(1, TimeUnit.MINUTES));
+    private final RepeatedCalls repeatedCalls = new RepeatedCalls();
     private final Map<String, Caller> callers = new ConcurrentHashMap<>();
     private final Map<String, String> credentialOfApp = new ConcurrentHashMap<>();
     /**
@@ -375,7 +370,7 @@ public final class AccessControlAuthority {
             caller = null;
         }
         String app = (caller == null) ? null : caller.app;
-        String name = loggable(entry);
+        String name = RepeatedCalls.loggable(entry);
         String what;
 
         if (supervisorsOwn) {
@@ -712,17 +707,19 @@ public final class AccessControlAuthority {
 
     /** Returns the address of a caller, which it chooses itself, as it is logged and recorded. */
     private static String addressOfCaller(final MALMessageHeader header) {
-        return loggable(String.valueOf(header.getFromURI().getValue()));
+        return RepeatedCalls.loggable(String.valueOf(header.getFromURI().getValue()));
     }
 
     /**
-     * Returns a text that the caller chose, such as its address, so that it can
-     * be logged and recorded: not longer than {@value #MAX_TEXT_LENGTH}
-     * characters, and without line breaks and other control characters.
+     * What the unauthorised calls that count as one have in common.
+     *
+     * @param app the App that called, or null for a caller that is no App
+     * @param call the service and the operation called
+     * @param entry true if the call tried to add or remove the entry of another
+     * provider in the Directory
+     * @param refused true if the call was refused, false if it was only audited
      */
-    private static String loggable(final String text) {
-        String start = text.length() <= MAX_TEXT_LENGTH ? text : text.substring(0, MAX_TEXT_LENGTH) + "...";
-        return start.replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]", "?");
+    private record Kind(String app, String call, boolean entry, boolean refused) {
     }
 
     /**
@@ -734,7 +731,8 @@ public final class AccessControlAuthority {
     private boolean record(AccessControlMode mode, String what, String app, Call call,
             MALMessageHeader header, String entry) {
         boolean refused = (mode != AccessControlMode.AUDIT);
-        if (!unauthorisedCalls.add(new UnauthorisedCalls.Kind(app, call.kind(), entry != null, refused), what)) {
+        String text = (refused ? "Refused: " : "Audit: ") + what;
+        if (!repeatedCalls.add(new Kind(app, call.kind(), entry != null, refused), text)) {
             return refused; // Only counted
         }
         Recorder r = recorder;
@@ -746,10 +744,10 @@ public final class AccessControlAuthority {
             }
         }
         if (!refused) {
-            LOGGER.log(Level.WARNING, "Audit: {0}; enforce mode would refuse it", what);
+            LOGGER.log(Level.WARNING, "{0}; enforce mode would refuse it", text);
             return false;
         }
-        LOGGER.log(Level.WARNING, "Refused: {0}", what);
+        LOGGER.warning(text);
         if (HINT_LOGGED.compareAndSet(false, true)) {
             LOGGER.log(Level.INFO, "Access control is enforcing: a call from ground must present the "
                     + "supervisor secret (CLI: --credential-file), and an App may call only the services it "

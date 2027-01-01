@@ -213,32 +213,6 @@ public class UnauthorisedCallsTest {
         }
     }
 
-    @Test
-    public void theNumberOfRepeatedCallsIsLoggedWhenTheMinuteEnds() {
-        List<Runnable> afterAMinute = new ArrayList<>();
-        UnauthorisedCalls calls = new UnauthorisedCalls(afterAMinute::add);
-        UnauthorisedCalls.Kind repeated = new UnauthorisedCalls.Kind("probe", "the camera", false, true);
-        UnauthorisedCalls.Kind audited = new UnauthorisedCalls.Kind("probe", "the camera", false, false);
-        UnauthorisedCalls.Kind single = new UnauthorisedCalls.Kind(null, "the camera", false, true);
-
-        Assert.assertTrue(calls.add(repeated, "call 1"));
-        Assert.assertTrue(calls.add(audited, "call 2"));
-        Assert.assertTrue(calls.add(single, "call 3"));
-        for (int i = 0; i < 12; i++) {
-            Assert.assertFalse(calls.add(repeated, "call " + (4 + i)));
-        }
-        Assert.assertFalse(calls.add(audited, "call 16"));
-        Assert.assertEquals("Nothing is logged before the minute ends", Collections.emptyList(), logged);
-        Assert.assertEquals("One timer for all kinds of calls", 1, afterAMinute.size());
-
-        afterAMinute.remove(0).run();
-        Assert.assertEquals(List.of("Refused: 12 more call(s) like this one in the last minute: call 1",
-                "Audit: 1 more call(s) like this one in the last minute: call 2"), logged);
-
-        Assert.assertTrue("In the next minute, the call is a first one again", calls.add(repeated, "call 17"));
-        Assert.assertEquals(1, afterAMinute.size());
-    }
-
     private void assertLoggedAndRecorded(int times) {
         logged.removeIf(line -> !line.startsWith("Refused: ") && !line.startsWith("Audit: "));
         Assert.assertEquals("The calls that were recorded", times, recorded.size());

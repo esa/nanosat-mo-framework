@@ -69,6 +69,8 @@ public class DenialOfServiceTest {
     private static final int MAX_APP_LOG_KB = 100;
     /** For the last line, and for what the App writes before it applies the maximum. */
     private static final int MARGIN = 2_000;
+    /** What a load may add to the log of the Supervisor, in bytes: among others the lines about the start of the App. */
+    private static final int MAX_SUPERVISOR_LOG_GROWTH = 20_000;
 
     /** Case 1: each refused call was stored in the Archive and logged. */
     @Test
@@ -77,26 +79,28 @@ public class DenialOfServiceTest {
         // One in a minute, and the load can cross into the next one
         measured.assertAtMost(2, "after.refused_calls_in_the_archive");
         measured.assertAppLogIsLimited();
-        measured.assertGrowsAtMost(20_000, "supervisor_log_bytes");
+        measured.assertSupervisorLogIsShort();
     }
 
     /**
-     * Case 2: each entry replaces the one before it, also in the Archive. The
-     * Supervisor logs each of them, for which there is no limit yet other than
-     * the maximum size of its log, so that number is only reported.
+     * Case 2: each entry replaces the one before it, also in the Archive, and was
+     * logged. The Supervisor answers the calls faster than its database can write
+     * the entries, and keeps those that wait in its memory. There is no limit for
+     * them yet, so the time that they need is only reported, as database_busy_ms.
      */
     @Test
-    public void theSameDirectoryEntryIsStoredOnce() throws Exception {
+    public void theSameDirectoryEntryIsStoredAndLoggedOnce() throws Exception {
         Measurements measured = run("directory-add", 5_000);
         measured.assertGrowsAtMost(10, "archive_objects");
         measured.assertAppLogIsLimited();
+        measured.assertSupervisorLogIsShort();
     }
 
     /** Case 3: all that an App prints is in its log. */
     @Test
     public void theOutputOfAnAppIsLimited() throws Exception {
         Measurements measured = run("stdout-flood", 100_000);
-        measured.assertGrowsAtMost(20_000, "supervisor_log_bytes");
+        measured.assertSupervisorLogIsShort();
         measured.assertAppLogIsLimited();
     }
 
@@ -199,7 +203,10 @@ public class DenialOfServiceTest {
         }
 
         private long number(final String name) {
-            return Long.parseLong(this.get(name));
+            String value = this.get(name);
+            Assert.assertTrue(name + " must have been measured, but is '" + value + "':\n" + text,
+                    value.matches("-?\\d+"));
+            return Long.parseLong(value);
         }
 
         void assertAtMost(final long maximum, final String name) {
@@ -212,6 +219,15 @@ public class DenialOfServiceTest {
             long growth = this.number("after." + name) - this.number("before." + name);
             Assert.assertTrue(name + " grew by " + growth + ", but must grow by at most " + maximum + ":\n" + text,
                     growth <= maximum);
+        }
+
+        /** Checks the growth of the Supervisor's log, without what the calls from ground of this test add to it. */
+        void assertSupervisorLogIsShort() {
+            long calls = this.getAll("during.ground_ms").size() + this.getAll("after.ground_ms").size();
+            long growth = this.number("after.supervisor_log_bytes") - this.number("before.supervisor_log_bytes")
+                    - calls * this.number("before.log_bytes_per_ground_call");
+            Assert.assertTrue("The log of the Supervisor grew by " + growth + " bytes, but must grow by at most "
+                    + MAX_SUPERVISOR_LOG_GROWTH + ":\n" + text, growth <= MAX_SUPERVISOR_LOG_GROWTH);
         }
 
         void assertAppLogIsLimited() {

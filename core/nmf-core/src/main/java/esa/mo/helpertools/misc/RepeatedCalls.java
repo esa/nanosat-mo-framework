@@ -18,37 +18,26 @@
  * limitations under the License.
  * ----------------------------------------------------------------------------
  */
-package esa.mo.nmf.accesscontrol;
+package esa.mo.helpertools.misc;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * The calls of this minute that the Supervisor refused, or would refuse in
- * enforce mode. Only the first call of each kind in a minute is logged and
- * recorded. The others are counted, so that a caller that repeats a call cannot
- * fill the log and the Archive.
+ * The calls that a service logs, such as the ones that it refuses. Only the
+ * first call of each kind in a minute is logged. The others are counted, and the
+ * log then says how many there were, so that a caller that repeats a call cannot
+ * fill the log.
  */
-final class UnauthorisedCalls {
+public final class RepeatedCalls {
 
-    private static final Logger LOGGER = Logger.getLogger(UnauthorisedCalls.class.getName());
-
-    /**
-     * What the calls that count as one have in common. Nothing in it may be
-     * chosen by the caller, such as its address, or the caller could make a new
-     * kind with every call.
-     *
-     * @param app the App that called, or null for a caller that is no App
-     * @param call the service and the operation called
-     * @param entry true if the call tried to add or remove the entry of another
-     * provider in the Directory
-     * @param refused true if the call was refused, false if it was only audited
-     */
-    record Kind(String app, String call, boolean entry, boolean refused) {
-    }
+    private static final Logger LOGGER = Logger.getLogger(RepeatedCalls.class.getName());
+    private static final int MAX_TEXT_LENGTH = 200;
 
     /** The first call of a kind in this minute, and how many more there were. */
     private static final class Repeated {
@@ -62,26 +51,35 @@ final class UnauthorisedCalls {
     }
 
     private final Executor afterAMinute;
-    private Map<Kind, Repeated> thisMinute = new LinkedHashMap<>();
+    private Map<Object, Repeated> thisMinute = new LinkedHashMap<>();
+
+    /**
+     * Creates an empty list of calls.
+     */
+    public RepeatedCalls() {
+        this(CompletableFuture.delayedExecutor(1, TimeUnit.MINUTES));
+    }
 
     /**
      * Creates an empty list of calls.
      *
      * @param afterAMinute runs what it is given one minute later
      */
-    UnauthorisedCalls(final Executor afterAMinute) {
+    RepeatedCalls(final Executor afterAMinute) {
         this.afterAMinute = afterAMinute;
     }
 
     /**
      * Adds a call.
      *
-     * @param kind the kind of the call
+     * @param kind what the calls that count as one have in common. Nothing in it
+     * may be chosen by the caller, such as its address, or the caller could make
+     * a new kind with every call
      * @param what the text that describes the call in the log
-     * @return true if it is the first call of its kind in this minute, false if
-     * it was only counted
+     * @return true if it is the first call of its kind in this minute, so the
+     * service has to log it, false if it was only counted
      */
-    synchronized boolean add(final Kind kind, final String what) {
+    public synchronized boolean add(final Object kind, final String what) {
         if (thisMinute.isEmpty()) {
             afterAMinute.execute(this::endMinute);
         }
@@ -96,16 +94,29 @@ final class UnauthorisedCalls {
 
     /** Logs how many calls were only counted. The next call of each kind is then a first one again. */
     private void endMinute() {
-        Map<Kind, Repeated> ended;
+        Map<Object, Repeated> ended;
         synchronized (this) {
             ended = thisMinute;
             thisMinute = new LinkedHashMap<>();
         }
-        ended.forEach((kind, repeated) -> {
+        for (Repeated repeated : ended.values()) {
             if (repeated.more > 0) {
-                LOGGER.log(Level.WARNING, "{0}: {1} more call(s) like this one in the last minute: {2}",
-                        new Object[]{kind.refused() ? "Refused" : "Audit", repeated.more, repeated.first});
+                LOGGER.log(Level.WARNING, "{0} more call(s) like this one in the last minute: {1}",
+                        new Object[]{repeated.more, repeated.first});
             }
-        });
+        }
+    }
+
+    /**
+     * Returns a text that the caller chose, such as its address, so that it can
+     * be logged: not longer than {@value #MAX_TEXT_LENGTH} characters, and without
+     * line breaks and other control characters.
+     *
+     * @param text the text
+     * @return the text as it can be logged
+     */
+    public static String loggable(final String text) {
+        String start = text.length() <= MAX_TEXT_LENGTH ? text : text.substring(0, MAX_TEXT_LENGTH) + "...";
+        return start.replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]", "?");
     }
 }

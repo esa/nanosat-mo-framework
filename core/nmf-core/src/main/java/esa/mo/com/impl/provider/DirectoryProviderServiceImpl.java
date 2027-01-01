@@ -23,6 +23,7 @@ package esa.mo.com.impl.provider;
 import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.com.impl.util.HelperCOM;
+import esa.mo.helpertools.misc.RepeatedCalls;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -75,6 +76,7 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
     /** The names of the providers whose entries this service added for itself. */
     private final Set<String> ownEntries = ConcurrentHashMap.newKeySet();
     private volatile EntryCheck entryCheck;
+    private final RepeatedCalls repeatedCalls = new RepeatedCalls();
 
     /**
      * Checks that a consumer may add or remove the entry of a provider, such as
@@ -207,9 +209,9 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
         if (check != null) {
             check.check(interaction.getMessageHeader(), entry, operation, own);
         } else if (own) {
-            LOGGER.log(Level.WARNING, "Refused: {0} tried to {1} the entry of ''{2}'', which this "
-                    + "Directory added for itself", new Object[]{interaction.getMessageHeader().getFromURI(),
-                        operation, entry});
+            String caller = String.valueOf(interaction.getMessageHeader().getFromURI().getValue());
+            this.logCall("refused", "Refused: " + RepeatedCalls.loggable(caller) + " tried to " + operation
+                    + " the entry of '" + entry + "', which this Directory added for itself");
             throw new AuthorisationFailException("Only the provider '" + entry
                     + "' may " + operation + " its entry in the Directory");
         }
@@ -383,8 +385,9 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
             for (Long key : new HashMap<>(providersAvailable).keySet()) {
                 Provider provider = this.providersAvailable.get(key);
                 if (serviceProviderName.getValue().equals(provider.getProviderName().getValue())) {
-                    LOGGER.warning("There was already a provider with the same name in the "
-                            + "Directory service. Replacing it with the new one...");
+                    this.logCall("replaced", "There was already a provider with the name '"
+                            + RepeatedCalls.loggable(serviceProviderName.getValue())
+                            + "' in the Directory service. Replacing it with the new one...");
                     removeEntry(key);
                 }
             }
@@ -410,6 +413,16 @@ public class DirectoryProviderServiceImpl extends DirectoryInheritanceSkeleton {
             checkEntry(this.providersAvailable.get(providerObjectKey).getProviderName().getValue(),
                     "remove", interaction);
             removeEntry(providerObjectKey);
+        }
+    }
+
+    /**
+     * Logs a call, unless one of the same kind was already logged in this
+     * minute, so that a consumer that repeats a call cannot fill the log.
+     */
+    private void logCall(final String kind, final String what) {
+        if (repeatedCalls.add(kind, what)) {
+            LOGGER.warning(what);
         }
     }
 

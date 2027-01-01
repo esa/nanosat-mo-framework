@@ -77,6 +77,20 @@ ground() {
 
 bytes_of() { cat "$@" 2>/dev/null | wc -c; }
 
+# Waits until the Supervisor has written all that is waiting for its database: as
+# long as it writes, the file is locked and the CLI cannot read it. SQLite keeps
+# a journal next to the file during each transaction.
+wait_for_database() {
+    _start=$(date +%s%N)
+    _last=$(( $(date +%s) + 120 ))
+    _quiet=0
+    while [ $_quiet -lt 10 ] && [ "$(date +%s)" -lt $_last ]; do
+        if [ -f "$1-journal" ]; then _quiet=0; else _quiet=$((_quiet+1)); fi
+        sleep 0.1
+    done
+    _busy_ms=$(( ($(date +%s%N) - _start) / 1000000 ))
+}
+
 # What the Supervisor uses, and what is on the storage
 resources() {
     echo "$1.supervisor_memory_kb=$(awk '/VmRSS/{print $2}' "/proc/$SUP_PID/status")"
@@ -86,10 +100,19 @@ resources() {
     echo "$1.out_of_memory_errors=$(cat "$NMF"/logs/supervisor/*.log | grep -c OutOfMemoryError)"
     # The Supervisor's Archive is read from its database file, so that no MO call is needed
     _db=$(find /home -path "*nanosat-mo-supervisor*" -name "comArchive*.db" 2>/dev/null | head -1)
+    wait_for_database "$_db"
+    echo "$1.database_busy_ms=$_busy_ms"
     rm -f /tmp/archive.json
-    java -jar "$CLI" archive dump /tmp/archive.json -l "$_db" > /dev/null 2>&1 || true
-    echo "$1.archive_objects=$(grep -c '"instanceId"' /tmp/archive.json)"
-    echo "$1.refused_calls_in_the_archive=$(grep -c "org.ccsds.moims.mo.sm.structures.UnauthorisedCall" /tmp/archive.json)"
+    java -jar "$CLI" archive dump /tmp/archive.json -l "$_db" > /tmp/dump.log 2>&1 || true
+    # The Supervisor stores objects when it starts, so without any object the dump has failed
+    _objects=$(grep -c '"instanceId"' /tmp/archive.json 2>/dev/null || true)
+    _refused=$(grep -c "org.ccsds.moims.mo.sm.structures.UnauthorisedCall" /tmp/archive.json 2>/dev/null || true)
+    if [ "${_objects:-0}" -eq 0 ] || grep -q SQLITE_BUSY /tmp/dump.log; then
+        _objects="UNKNOWN: $(grep -m 1 "SQLITE\|Exception" /tmp/dump.log || true)"
+        _refused=$_objects
+    fi
+    echo "$1.archive_objects=$_objects"
+    echo "$1.refused_calls_in_the_archive=$_refused"
 }
 
 # The Supervisor requires the checksum approved on ground, as in flight
@@ -106,6 +129,12 @@ chmod 644 "$NMF/apps/$APP_NAME/dos-load"
 
 echo "---MEASURE---"
 ground before
+# How much one call from ground adds to the log of the Supervisor: the calls
+# during the load are made by this script, so the test leaves them out
+LOG_BYTES=$(bytes_of "$NMF"/logs/supervisor/*.log)
+ground before
+sleep 1
+echo "before.log_bytes_per_ground_call=$(( $(bytes_of "$NMF"/logs/supervisor/*.log) - LOG_BYTES ))"
 resources before
 java -jar "$CLI" apps-launcher run "$APP_NAME" $CRED -r "$URI" 2>&1 | grep -i "error\|severe" | head -5 || true
 LAST=$(( $(date +%s) + 60 ))
