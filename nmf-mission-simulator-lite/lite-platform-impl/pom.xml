@@ -57,6 +57,11 @@ under the License. -->
             <groupId>int.esa.nmf.core</groupId>
             <artifactId>nmf-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build>
         <resources></resources>

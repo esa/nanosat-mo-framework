@@ -27,6 +27,7 @@ import esa.mo.nmf.mission.lite.simulator.OrbitParameters;
 import esa.mo.nmf.mission.lite.simulator.Vector;
 import org.ccsds.moims.mo.platform.structures.Position;
 import org.ccsds.moims.mo.platform.structures.PositionExtraDetails;
+import org.ccsds.moims.mo.platform.structures.PositionSourceType;
 import org.ccsds.moims.mo.platform.structures.SatelliteInfoList;
 
 /**
@@ -70,7 +71,7 @@ public class GPSLiteAdapter implements GPSAdapterInterface {
         return new Position((float) parameters.getLatitude(),
                 (float) parameters.getLongitude(),
                 (float) parameters.getAltitude() * METRES_PER_KILOMETRE,
-                new PositionExtraDetails());
+                new PositionExtraDetails(PositionSourceType.GNSS));
     }
 
     @Override
