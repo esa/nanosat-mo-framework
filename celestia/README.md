@@ -77,7 +77,7 @@ Its settings are described in its [README](../nmf-mission-simulator-lite/README.
 - The spacecraft on its orbit, with its current attitude.
   It is drawn about 210 km wide, because it would not be visible at its real size.
   The lite simulator does not send an attitude, so its spacecraft has a fixed orientation.
-- Arrows on the first spacecraft: the X axis (red), the Y axis (green), the Z axis (blue),
+- Arrows on the first spacecraft: the X axis (red), the Y axis (green), the Z axis (blue), the velocity (violet),
   and the directions to the Earth (cyan), the Sun (yellow) and the Moon (grey).
 - The name and the attitude mode of each spacecraft, and the time of its latest position, as text in the window.
 
@@ -225,8 +225,6 @@ Notes about Celestia 1.6:
 
 ### Known limitations
 
-- The violet arrow on the first spacecraft should show the velocity, but it points in a wrong direction.
-  The Lua function that it needs, `RealTimePropOrbit`, does not exist.
 - `darmstadt.ssc` shows the coverage of the Kiruna station, because there is no 3D model for Darmstadt.
 - The axes of the ground stations cannot be shown, because their 3D models are missing
   (`x-vector.3ds`, `y-vector.3ds` and `z-vector.3ds`).

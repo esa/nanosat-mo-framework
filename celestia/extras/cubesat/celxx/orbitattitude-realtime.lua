@@ -824,6 +824,31 @@ function RealTimeOrbit(parameters)
     return orbit
 end
 
+--- Creates the orbit of an invisible object ahead of a spacecraft, for the ScriptedOrbit
+--- entry of cubesat.ssc. The arrow of the velocity points to this object.
+-- luacheck: globals RealTimePropOrbit
+function RealTimePropOrbit(parameters)
+    local orbit = {}
+    local slot = slotOf(parameters)
+
+    orbit.boundingRadius = 50000
+
+    -- Celestia calls the method with this name, see RealTimeOrbit().
+    function orbit:position(tjd)
+        pollOnce()
+        local x, y, z = positionNow(slot)
+        local newest = slot.buffer[#slot.buffer]
+
+        -- Without a velocity, any place will do, except the one of the spacecraft.
+        if newest == nil or (newest.vx == 0 and newest.vy == 0 and newest.vz == 0) then
+            return x, y, z + 100
+        end
+        return x + newest.vx * 100, y + newest.vy * 100, z + newest.vz * 100
+    end
+
+    return orbit
+end
+
 --- Creates the attitude of a spacecraft, for the ScriptedRotation entry of cubesat.ssc.
 -- luacheck: globals RealTimeRotation
 function RealTimeRotation(parameters)
@@ -845,5 +870,6 @@ end
 -- Celestia looks for the functions in the table that the module returns.
 return {
     RealTimeOrbit = RealTimeOrbit,
+    RealTimePropOrbit = RealTimePropOrbit,
     RealTimeRotation = RealTimeRotation
 }
