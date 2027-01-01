@@ -34,7 +34,6 @@ The Supervisor's working directory contains:
 - ``etc/mission.properties`` — the mission and spacecraft identity (see :doc:`../development-mission/mission-properties`).
 - ``bootloader/config.properties`` — the bootloader configuration and the security settings.
 - ``platformsim.properties`` — settings for the simulated Camera; written by the simulator itself.
-- ``providerURIs.properties`` — written at runtime; lists the URIs of the Supervisor's services.
 - ``centralDirectoryService.uri`` — written at runtime; the URI of the Directory Service.
 
 The Supervisor has no ``provider.properties`` or ``transport.properties``: these belong to the apps.

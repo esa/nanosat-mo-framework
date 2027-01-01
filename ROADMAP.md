@@ -12,9 +12,9 @@ The NanoSat MO Framework is an end-to-end software framework for small satellite
 * [ ] **Logs service**: Add Logs service to the Software Management area.
 * [ ] **ArchiveHistory service**: Add ArchiveHistory service to COM area.
 * [ ] **File Transfer Integration**: Add built-in File Transfer capabilities.
-* [ ] **NMF Package Deltas**: Add the capability for creating delta packages,
-  in order to reduce the bandwidth on the ground to space link when exchanging NMF Packages.
-  Until then, packages of type `delta` are refused.
+* [ ] **NMF Package Deltas**: Make the delta packages an official feature.
+  They reduce the bandwidth on the ground to space link when exchanging NMF Packages.
+  A beta version is available since 6.1.
 * [ ] **COM Objects removal**: The NMF will eventually remove the concept of COM Object.
   Alternative still to be designed.
 

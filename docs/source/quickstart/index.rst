@@ -38,16 +38,11 @@ From the repository root, run:
 This compiles the framework, generates the MO Java APIs from the XML service definitions, and assembles the
 SDK Playground Environment. The first build downloads dependencies and takes a few minutes.
 
-For a faster intermediate build that skips Javadoc and the slow assembly step:
+For a faster build, skip the tests:
 
 .. code-block:: bash
 
-   mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true
-
-.. note::
-
-   Javadoc generation produces non-breaking warnings about missing module
-   descriptors. These are expected and may be ignored.
+   mvn install -DskipTests
 
 Run the SDK Playground Environment
 ----------------------------------

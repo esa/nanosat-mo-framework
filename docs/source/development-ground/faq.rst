@@ -13,10 +13,9 @@ See the App Development Guide FAQ — the mapping is the same on both sides.
 How do I change the transport layer?
 ------------------------------------
 
-The transport is selected through ``transport.properties`` in the working
-directory. For ground applications, the default is ``maltcp``. To talk to a space provider through SPP, use a
-Ground MO Proxy (see :doc:`ground-mo-proxy`) rather than reconfiguring the ground application to speak SPP
-directly.
+The URI of the provider selects the transport, for example ``maltcp://host:port/...``.
+The file ``consumer.properties`` in the working directory has the settings of each transport (see :doc:`project-setup`).
+To talk to a space provider through SPP, use a Ground MO Proxy (see :doc:`ground-mo-proxy`) rather than reconfiguring the ground application to speak SPP directly.
 
 The CTT does not see my app — what's wrong?
 -------------------------------------------

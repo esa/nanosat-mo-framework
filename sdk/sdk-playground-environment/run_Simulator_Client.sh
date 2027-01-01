@@ -8,7 +8,7 @@
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 NMF_DIR="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
 if [ ! -d "$NMF_DIR" ]; then
-    echo "Playground environment not built. Run: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
+    echo "Playground environment not built. Run: mvn install"
     exit 1
 fi
 JARS_NMF=$(ls -d "$NMF_DIR"/jars-nmf/*/ 2>/dev/null | head -1)

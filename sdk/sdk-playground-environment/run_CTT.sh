@@ -7,13 +7,13 @@
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 NMF_DIR="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
 if [ ! -d "$NMF_DIR" ]; then
-    echo "Playground environment not built. Run: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
+    echo "Playground environment not built. Run: mvn install"
     exit 1
 fi
 CTT_DIR="$SCRIPT_DIR/../consumer-test-tool"
 CTT_JAR=$(ls "$CTT_DIR/target/consumer-test-tool-"*"-jar-with-dependencies.jar" 2>/dev/null | head -1)
 if [ -z "$CTT_JAR" ]; then
-    echo "CTT jar not found. Build the project first with: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
+    echo "CTT jar not found. Build the project first with: mvn install"
     exit 1
 fi
 cd "$CTT_DIR" || exit 1

@@ -7,12 +7,12 @@
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 NMF_DIR="$SCRIPT_DIR/target/space-filesystem/nanosat-mo-framework"
 if [ ! -d "$NMF_DIR" ]; then
-    echo "Playground environment not built. Run: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
+    echo "Playground environment not built. Run: mvn install"
     exit 1
 fi
 CLI_JAR=$(ls "$SCRIPT_DIR/../cli-tool/target/cli-tool-"*"-jar-with-dependencies.jar" 2>/dev/null | head -1)
 if [ -z "$CLI_JAR" ]; then
-    echo "CLI jar not found. Build the project first with: mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true"
+    echo "CLI jar not found. Build the project first with: mvn install"
     exit 1
 fi
 # The playground's tools present the supervisor secret to its Supervisor

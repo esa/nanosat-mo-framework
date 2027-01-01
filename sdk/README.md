@@ -10,13 +10,13 @@ The SDK depends on the NMF Mission - Software Simulator.
 
 ### Tools
 
-- [Consumer Test Tool](tools/consumer-test-tool) - allows consuming all of the services exposed by NMF through an user-friendly GUI
+- [Consumer Test Tool](consumer-test-tool) - allows consuming all of the services exposed by NMF through an user-friendly GUI
 
-### [Space Examples](examples/space)
+### [Space Examples](examples-apps)
 
 Various space applications demonstrating the uses of the on-board framework.
 
-### [Ground Examples](examples/ground)
+### [Ground Examples](examples-ground)
 
 Various ground applications demonstrating the uses of the ground framework.
 
@@ -29,7 +29,7 @@ Various supporting documents, including design documents and development guides.
 1. Invoke `mvn clean install` from the repository root.
 2. The SDK Playground Environment is assembled under `sdk-playground-environment/target/space-filesystem/nanosat-mo-framework/`.
 
-For a faster build: `mvn install -Dmaven.javadoc.skip=true -Desa.nmf.sdk.assembly.quickbuild=true`
+For a faster build, skip the tests: `mvn install -DskipTests`
 
 ## Running the SDK
 
@@ -63,7 +63,7 @@ sdk/sdk-playground-environment/run_CTT.sh
 ```
 
 In the CTT, connect using the `maltcp://` Directory Service URI printed in the Supervisor log (also written to
-`providerURIs.properties` in the Supervisor working directory). The same directory also provides
+`centralDirectoryService.uri` in the Supervisor working directory). The same directory also provides
 `run_Simulator_Client.sh` (simulator GUI client) and `run_CLI.sh` (command-line interface).
 
 
