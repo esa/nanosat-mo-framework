@@ -51,9 +51,11 @@ public final class PeriodicThreads {
      * @throws InterruptedException if the wait is interrupted
      */
     public static long countLeft(final long before) throws InterruptedException {
-        for (int i = 0; i < 100 && count() > before; i++) {
+        long now = count();
+        for (int i = 0; i < 100 && now > before; i++) {
             Thread.sleep(20);
+            now = count();
         }
-        return Math.max(0, count() - before);
+        return Math.max(0, now - before);
     }
 }

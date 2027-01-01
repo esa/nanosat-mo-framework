@@ -329,8 +329,9 @@ public class AggregationTest {
                 .filter(report -> report.getGenerationMode() == GenerationMode.PERIODIC).count();
         Assert.assertTrue("Each crossed filter must trigger a report, but there were only " + periodic,
                 periodic >= 5);
-        Assert.assertTrue("The aggregation needs at most one thread for its reports, and one for its timeout",
-                PeriodicThreads.count() <= threads + 2);
+        // The timeout has just started again, so the thread that it had before may still be ending
+        Assert.assertEquals("The aggregation needs at most one thread for its reports, and one for its timeout",
+                0, PeriodicThreads.countLeft(threads + 2));
         removeAggregation(aggId);
         Assert.assertEquals("The threads of the reports must end with them",
                 0, PeriodicThreads.countLeft(threads));
