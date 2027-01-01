@@ -71,7 +71,6 @@
         <dependency>
             <groupId>org.orekit</groupId>
             <artifactId>orekit</artifactId>
-            <version>11.3.2</version>
             <type>jar</type>
         </dependency>
         <dependency>
