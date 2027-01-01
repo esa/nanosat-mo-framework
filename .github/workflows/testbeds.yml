@@ -223,12 +223,6 @@ jobs:
           docker pull eclipse-temurin:21-jre
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl broken-app-for-testbeds,chaining-app-for-testbeds
           mvn --batch-mode test -f testbeds/testbed-e2e/pom.xml
-      - name: Run example Apps testbed
-        run: |
-          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
-          mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
-      - name: Run NMF Packages testbed
-        run: mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
 
   testbed-e2e-jdk25:
     runs-on: ubuntu-latest
@@ -258,12 +252,111 @@ jobs:
           docker pull eclipse-temurin:21-jre
           mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl broken-app-for-testbeds,chaining-app-for-testbeds
           mvn --batch-mode test -f testbeds/testbed-e2e/pom.xml
+
+  testbed-example-apps-jdk21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build-jdk21
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      # The cache of the e2e job, whose harness this testbed uses. Only that job saves it
+      - name: Restore Maven local repository
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-e2e-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk21-
+            ${{ runner.os }}-maven-mo-services-java-jdk21-
+      - name: Install NMF framework
+        run: mvn --batch-mode -DskipTests install
       - name: Run example Apps testbed
         run: |
-          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e -am
           mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
+
+  testbed-example-apps-jdk25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build-jdk25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+      # The cache of the e2e job, whose harness this testbed uses. Only that job saves it
+      - name: Restore Maven local repository
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-e2e-jdk25-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk25-
+            ${{ runner.os }}-maven-mo-services-java-jdk25-
+      - name: Install NMF framework
+        run: mvn --batch-mode -DskipTests install
+      - name: Run example Apps testbed
+        run: |
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e -am
+          mvn --batch-mode test -f testbeds/testbed-example-apps/pom.xml
+
+  testbed-nmf-packages-jdk21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build-jdk21
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      # The cache of the e2e job, whose harness this testbed uses. Only that job saves it
+      - name: Restore Maven local repository
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-e2e-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk21-
+            ${{ runner.os }}-maven-mo-services-java-jdk21-
+      - name: Install NMF framework
+        run: mvn --batch-mode -DskipTests install
       - name: Run NMF Packages testbed
-        run: mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
+        run: |
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e -am
+          mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
+
+  testbed-nmf-packages-jdk25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build-jdk25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+      # The cache of the e2e job, whose harness this testbed uses. Only that job saves it
+      - name: Restore Maven local repository
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-e2e-jdk25-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-e2e-jdk25-
+            ${{ runner.os }}-maven-mo-services-java-jdk25-
+      - name: Install NMF framework
+        run: mvn --batch-mode -DskipTests install
+      - name: Run NMF Packages testbed
+        run: |
+          mvn --batch-mode -DskipTests install -f testbeds/pom.xml -pl testbed-e2e -am
+          mvn --batch-mode test -f testbeds/testbed-nmf-packages/pom.xml
+
   testbed-performance-jdk21:
     runs-on: ubuntu-latest
     timeout-minutes: 15
