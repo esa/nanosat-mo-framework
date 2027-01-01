@@ -20,12 +20,14 @@
  */
 package esa.mo.mc.impl.provider;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
@@ -119,7 +121,7 @@ public class PeriodicTasksTest {
         }, 0, 1000);
         tasks.start(2L, () -> { }, 1000, 1000);
         Assert.assertTrue(begun.await(5, TimeUnit.SECONDS));
-        tasks.stopAll(PeriodicTasks.getEndOfWait());
+        PeriodicTasks.stopAll(List.of(tasks), 5_000);
         Assert.assertTrue("The run must have ended", ended.get());
         assertThreadsLeft(0);
     }
@@ -138,11 +140,30 @@ public class PeriodicTasksTest {
         }, 0, 1000);
         Assert.assertTrue(begun.await(5, TimeUnit.SECONDS));
         long start = System.nanoTime();
-        tasks.stopAll(start + TimeUnit.MILLISECONDS.toNanos(50));
+        PeriodicTasks.stopAll(List.of(tasks), 50);
         long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         Assert.assertTrue("It waited for " + waited + " ms", waited >= 50 && waited < 5_000);
         assertThreadsLeft(1); // The run goes on
         released.countDown();
+        assertThreadsLeft(0);
+    }
+
+    @Test(timeout = 20_000)
+    public void stopAllStopsEverythingBeforeItWaits() throws Exception {
+        PeriodicTasks<Long> others = new PeriodicTasks<>("Other" + NAME);
+        others.start(1L, () -> { }, 0, 1);
+        CountDownLatch begun = new CountDownLatch(1);
+        tasks.start(1L, () -> { // Like a report that waits for the lock of a sample
+            begun.countDown();
+            while (threads("Other" + NAME) > 0) {
+                LockSupport.parkNanos(1_000_000);
+            }
+        }, 0, 1000);
+        Assert.assertTrue(begun.await(5, TimeUnit.SECONDS));
+        long start = System.nanoTime();
+        PeriodicTasks.stopAll(List.of(tasks, others), 10_000);
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        Assert.assertTrue("It waited for " + waited + " ms", waited < 5_000);
         assertThreadsLeft(0);
     }
 
@@ -154,7 +175,11 @@ public class PeriodicTasksTest {
     }
 
     private static long threads() {
+        return threads(NAME);
+    }
+
+    private static long threads(final String name) {
         return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.getName().startsWith(NAME + "_")).count();
+                .filter(thread -> thread.getName().startsWith(name + "_")).count();
     }
 }

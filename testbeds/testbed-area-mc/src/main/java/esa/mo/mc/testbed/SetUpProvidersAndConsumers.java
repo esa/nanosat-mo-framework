@@ -121,11 +121,12 @@ public class SetUpProvidersAndConsumers {
         if (alertProvider != null) {
             alertProvider.getConnectionProvider().closeAll();
         }
+        // The periodic reports must end, or they go on during the next tests
         if (parameterProvider != null) {
-            parameterProvider.getConnectionProvider().closeAll();
+            parameterProvider.close();
         }
         if (aggregationProvider != null) {
-            aggregationProvider.getConnectionProvider().closeAll();
+            aggregationProvider.close();
         }
         if (comServicesProvider != null) {
             comServicesProvider.closeAll();

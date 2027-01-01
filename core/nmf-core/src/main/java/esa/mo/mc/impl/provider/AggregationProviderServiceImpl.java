@@ -24,6 +24,8 @@ import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.com.impl.util.HelperArchive;
 import esa.mo.reconfigurable.service.ConfigurationChangeListener;
 import esa.mo.reconfigurable.service.ReconfigurableService;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -830,10 +832,14 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             active = false;
         }
 
-        public void hold(final long endOfWait) {
+        /**
+         * From now on, no task is started until {@link #release()} is called.
+         *
+         * @return the tasks that have to be stopped
+         */
+        public List<PeriodicTasks<?>> hold() {
             held = true;
-            updateTimers.stopAll(endOfWait);
-            filterTimeoutTimers.stopAll(endOfWait);
+            return List.of(updateTimers, filterTimeoutTimers);
         }
 
         public void release() {
@@ -1002,9 +1008,14 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
             active = false;
         }
 
-        public void hold(final long endOfWait) {
+        /**
+         * From now on, no task is started until {@link #release()} is called.
+         *
+         * @return the tasks that have to be stopped
+         */
+        public List<PeriodicTasks<?>> hold() {
             held = true;
-            sampleTimers.stopAll(endOfWait);
+            return List.of(sampleTimers);
         }
 
         public void release() {
@@ -1097,13 +1108,14 @@ public class AggregationProviderServiceImpl extends AggregationInheritanceSkelet
      * samples that have begun end, but not longer than one second.
      */
     public void holdPeriodicReporting() {
-        long endOfWait = PeriodicTasks.getEndOfWait();
+        List<PeriodicTasks<?>> tasks = new ArrayList<>();
         if (periodicReportingManager != null) { // A provider can close while it starts
-            periodicReportingManager.hold(endOfWait);
+            tasks.addAll(periodicReportingManager.hold());
         }
         if (periodicSamplingManager != null) {
-            periodicSamplingManager.hold(endOfWait);
+            tasks.addAll(periodicSamplingManager.hold());
         }
+        PeriodicTasks.stopAll(tasks, PeriodicTasks.MAX_WAIT_MS);
     }
 
     /**

@@ -140,6 +140,32 @@ public class ClosedServicesTest {
         harness.tearDown();
     }
 
+    // Test — The samples are stopped too while the provider still waits for a report
+
+    @Test(timeout = 30_000)
+    public void testNoSampleBeginsWhileAReportIsWaitedFor() throws Exception {
+        LOGGER.info("Running: testNoSampleBeginsWhileAReportIsWaitedFor()");
+        HangingReads backend = new HangingReads();
+        SetUpProvidersAndConsumers harness = new SetUpProvidersAndConsumers();
+        harness.setUp(false, false, true, true, backend);
+        long threads = PeriodicThreads.count();
+
+        addAggregation(harness, "WaitingAggregation", new Duration(0.2), new Duration(0));
+        backend.hang(1); // The sample
+        PeriodicThreads.waitUntilBlocked("AggregationReport"); // It needs the lock that the sample has
+        int reads = backend.reads.get();
+        Thread closing = new Thread(harness.getAggregationProvider()::holdPeriodicReporting);
+        closing.start();
+        while (closing.getState() != Thread.State.TIMED_WAITING) {
+            Thread.sleep(5);
+        }
+        backend.release();
+        closing.join();
+        Assert.assertEquals("The threads must end", 0, PeriodicThreads.countLeft(threads));
+        Assert.assertEquals("No other sample must begin", reads, backend.reads.get());
+        harness.tearDown();
+    }
+
     // Test — A device that does not answer cannot keep a provider from closing
 
     @Test
@@ -148,25 +174,32 @@ public class ClosedServicesTest {
         HangingReads backend = new HangingReads();
         SetUpProvidersAndConsumers harness = new SetUpProvidersAndConsumers();
         harness.setUp(false, false, true, true, backend);
+        long threads = PeriodicThreads.count();
 
-        for (boolean sampled : new boolean[]{true, false}) {
-            AggregationParameterSetList sets = new AggregationParameterSetList();
-            sets.add(new AggregationParameterSet(null, addParameter(harness, "HangingParam-" + sampled, 0),
-                    new Duration(sampled ? 0.2 : 0), new ThresholdFilter(ThresholdType.DELTA, new Union(5))));
-            AggregationDefinitionList aggregations = new AggregationDefinitionList();
-            aggregations.add(new AggregationDefinition(new Identifier("HangingAggregation-" + sampled),
-                    "A test aggregation", AggregationCategory.GENERAL, new Duration(0.4), true,
-                    !sampled, new Duration(sampled ? 0 : 0.4), true, sets));
-            harness.getAggregationProvider().addAggregation(aggregations, null);
-        }
-        backend.hang();
+        addAggregation(harness, "SampledAggregation", new Duration(0.2), new Duration(0));
+        addAggregation(harness, "FilteredAggregation", new Duration(0), new Duration(0.4));
+        backend.hang(3); // The sample of the first one, and the report and the filter timeout of the second one
         long start = System.nanoTime();
         harness.getAggregationProvider().holdPeriodicReporting();
         long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         backend.release();
         Assert.assertTrue("It must wait for one second, not for one second per thread, but it waited for "
                 + waited + " ms", waited < 2_000);
+        Assert.assertEquals("The threads must end once the device answers",
+                0, PeriodicThreads.countLeft(threads));
         harness.tearDown();
+    }
+
+    private static void addAggregation(SetUpProvidersAndConsumers harness, String name,
+            Duration sampleInterval, Duration filterTimeout) throws Exception {
+        AggregationParameterSetList sets = new AggregationParameterSetList();
+        sets.add(new AggregationParameterSet(null, addParameter(harness, "ParamOf" + name, 0),
+                sampleInterval, new ThresholdFilter(ThresholdType.DELTA, new Union(5))));
+        AggregationDefinitionList aggregations = new AggregationDefinitionList();
+        aggregations.add(new AggregationDefinition(new Identifier(name), "A test aggregation",
+                AggregationCategory.GENERAL, new Duration(0.4), true,
+                filterTimeout.getInSeconds() != 0, filterTimeout, true, sets));
+        harness.getAggregationProvider().addAggregation(aggregations, null);
     }
 
     private static LongList addParameter(SetUpProvidersAndConsumers harness, String name) throws Exception {
@@ -187,6 +220,7 @@ public class ClosedServicesTest {
     private static class HangingReads extends SimpleParameterBackend {
 
         private final Set<String> threads = ConcurrentHashMap.newKeySet();
+        private final AtomicInteger reads = new AtomicInteger();
         private final CountDownLatch released = new CountDownLatch(1);
         private volatile boolean hanging = false;
 
@@ -196,6 +230,7 @@ public class ClosedServicesTest {
 
         @Override
         public Attribute onGetValue(Identifier identifier) {
+            reads.incrementAndGet();
             if (hanging) {
                 threads.add(Thread.currentThread().getName());
                 try {
@@ -207,13 +242,12 @@ public class ClosedServicesTest {
             return super.onGetValue(identifier);
         }
 
-        private void hang() throws InterruptedException {
+        private void hang(final int expected) throws InterruptedException {
             hanging = true;
-            for (int i = 0; i < 500 && threads.size() < 3; i++) {
+            for (int i = 0; i < 500 && threads.size() < expected; i++) {
                 Thread.sleep(10);
             }
-            Assert.assertEquals("The report, the timeout of its filter, and the sample must hang: " + threads,
-                    3, threads.size());
+            Assert.assertEquals("The threads whose reads hang: " + threads, expected, threads.size());
         }
 
         private void release() {

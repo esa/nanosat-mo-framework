@@ -20,6 +20,7 @@
  */
 package esa.mo.mc.impl.provider;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,7 @@ import java.util.function.Predicate;
 final class PeriodicTasks<K> {
 
     /** Long enough to read the values of a report and to store them. */
-    private static final long MAX_WAIT_MS = 1_000;
+    static final long MAX_WAIT_MS = 1_000;
 
     private final String name;
     private final Map<K, ScheduledExecutorService> tasks = new HashMap<>();
@@ -54,17 +55,6 @@ final class PeriodicTasks<K> {
      */
     PeriodicTasks(final String name) {
         this.name = name;
-    }
-
-    /**
-     * Returns the time until which a service waits at most when it stops its
-     * tasks. All the tasks of a service have the same limit, because a provider
-     * must also close when a device does not answer.
-     *
-     * @return the time, as a value of {@link System#nanoTime()}
-     */
-    static long getEndOfWait() {
-        return System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MAX_WAIT_MS);
     }
 
     /**
@@ -109,19 +99,31 @@ final class PeriodicTasks<K> {
         }
     }
 
+    private synchronized List<ScheduledExecutorService> stopAll() {
+        List<ScheduledExecutorService> stopped = List.copyOf(tasks.values());
+        this.stopIf(key -> true);
+        return stopped;
+    }
+
     /**
-     * Stops all the tasks, and waits until the runs that have begun end.
+     * Stops all the tasks of several objects, and waits until the runs that
+     * have begun end.
+     * <p>
+     * It stops all of them before it waits, because a run can wait for a lock
+     * that other tasks take again and again until they are stopped.
      *
-     * @param end the time until which it waits at most, as a value of
-     * {@link System#nanoTime()}
+     * @param groups the objects
+     * @param timeout the maximum time to wait for all of them together, in
+     * milliseconds
      */
-    void stopAll(final long end) {
-        List<ScheduledExecutorService> stopped;
-        synchronized (this) {
-            stopped = List.copyOf(tasks.values());
-            this.stopIf(key -> true);
+    static void stopAll(final List<PeriodicTasks<?>> groups, final long timeout) {
+        List<ScheduledExecutorService> stopped = new ArrayList<>();
+        for (PeriodicTasks<?> group : groups) {
+            stopped.addAll(group.stopAll());
         }
-        // Not in the synchronized block: a run that starts another task could not end
+
+        // Not in a synchronized block: a run that starts another task could not end
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
         try {
             for (ScheduledExecutorService executor : stopped) {
                 executor.awaitTermination(end - System.nanoTime(), TimeUnit.NANOSECONDS);

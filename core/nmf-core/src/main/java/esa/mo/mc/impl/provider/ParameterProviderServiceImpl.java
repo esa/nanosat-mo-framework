@@ -704,7 +704,7 @@ public class ParameterProviderServiceImpl extends ParameterInheritanceSkeleton i
 
         public void hold() {
             held = true;
-            timers.stopAll(PeriodicTasks.getEndOfWait());
+            PeriodicTasks.stopAll(List.of(timers), PeriodicTasks.MAX_WAIT_MS);
         }
 
         public void release() {
