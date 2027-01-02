@@ -117,7 +117,86 @@ All satellites that use the same image have the same credential.
   Two instances of the same App on different satellites have the same domain.
 - The option `--container-tool kubernetes` is not implemented.
 
-## Future scenarios: inter-satellite links
+## Future work
+
+This section describes planned functions.
+The goal is to simulate any group of spacecraft with a defined network topology, not only constellations.
+
+### Module structure
+
+The generic functions of the Constellation Management Tool will move to a new module, `swarm-core`.
+Each use case is then a separate module that uses `swarm-core`:
+
+| Module | Description |
+| --- | --- |
+| `swarm-core` (new) | Generic functions: nodes, links, contact plan, and management of the containers. |
+| `constellation-management-tool` | Use case: a constellation of satellites with the same software, which operate independently. The current commands do not change. |
+| `lunar-relay` (new, working name) | Use case: ground controls a satellite at the Moon over multiple hops. |
+
+The lunar use case has the following requirements for `swarm-core`:
+
+- Different types of nodes, for example ground station, relay satellite and lunar satellite, each with its own image.
+- A topology that does not depend on the simulated orbits, because the simulators support only orbits around the Earth.
+- Link delays of more than one second: the signal needs about 1.3 s from the Earth to the Moon.
+- Storage of data on a relay satellite until the next contact.
+
+The implementation is planned in three steps:
+
+1. Create `swarm-core` from the existing code, without a change of the functions.
+2. Add the links and the contact plan to `swarm-core`.
+3. Add the lunar use case.
+
+### Network topology
+
+The satellites and the ground are the nodes of a mesh network.
+The links between the nodes change with time:
+
+| Type of change | Cause | Example |
+| --- | --- | --- |
+| None | Constant distance between the satellites | Satellites in the same circular orbit |
+| Predictable | Orbits, and visibility of the ground stations | Satellites in different orbital planes |
+| Unpredictable | Failures, or changes in the group of satellites | A satellite fails, joins or leaves |
+
+The permanent and the predictable links are described in a contact plan.
+The terms are from the CCSDS standard [Schedule-Aware Bundle Routing](https://ccsds.org/Pubs/734x3b1.pdf) (CCSDS 734.3-B-1, section 2.3.1).
+A contact is a period of time in which one node can send data to another node.
+It has one direction, so a bidirectional link needs two contacts.
+
+The standard does not define a file format.
+The proposed format for the simulation is a CSV file with one contact per line:
+
+```
+# from;to;start[s];end[s];rate[kbit/s];delay[ms]
+ground;1;300;800;2000;4
+1;ground;300;800;2000;4
+1;2;0;;1000;5
+2;1;0;;1000;5
+2;3;600;1100;256;12
+3;2;600;1100;256;12
+```
+
+The times are relative to the start of the simulation.
+A contact without an end time is permanent.
+The delay is an addition to the contact of the standard, which defines the distance between two nodes separately, in light seconds.
+
+In this example, a complete path from ground to satellite 3 exists only between 600 s and 800 s.
+Data that ground sends at 300 s must be stored on satellite 2 until the contact with satellite 3 starts.
+The network therefore needs store-and-forward, for example with Delay-Tolerant Networking (DTN), and a reply can take minutes or hours.
+
+The planned responsibilities are:
+
+- The network layer routes and stores the data.
+- The NMF provides the contact plan to the Apps, for example the start of the next contact with a satellite.
+- `swarm-core` reads the contact plan from a file, and enables and disables the links of the simulation.
+
+The following points are open:
+
+- Definition of a use case: only with files for the nodes and the contact plan, or also with Java code.
+- Calculation of the contact plan: on ground or on board.
+- Distribution of the contact plan to the satellites, which the standard does not define.
+- Detection of unpredictable changes.
+
+### Scenarios for inter-satellite links
 
 An inter-satellite link (ISL) is a direct communication link between two satellites.
 The following scenarios are planned:
@@ -130,7 +209,7 @@ The following scenarios are planned:
 | 4 | One to many | A satellite exchanges data with a group of satellites. | Each satellite publishes its position to the other satellites of the swarm. |
 | 5 | Bulk data transfer | Large files are transferred between satellites. | Ground uploads an NMF Package to satellite 1, which distributes it to the other satellites. |
 
-Each scenario must support permanent links and links that are available only during contact windows.
+Each scenario must support permanent and predictable links.
 Scenarios 1, 3, 4 and 5 must also support multi-hop paths.
 
 The current support and the missing functions are:
@@ -138,7 +217,7 @@ The current support and the missing functions are:
 | # | Current support | Missing functions |
 | --- | --- | --- |
 | 1 | Supported if the Directory service URI of the other satellite is known. | Discovery of satellites, and recovery after a link interruption. |
-| 2 | Not supported. | Simulation of separate links, and routing between satellites. |
+| 2 | Not supported. | Simulation of the contact plan, routing between satellites, and store-and-forward. |
 | 3 | Supported in the access control modes `audit` and `off`. Rejected in `enforce` mode. | Permissions for Apps of other satellites. |
 | 4 | Partially supported: an App can connect to each satellite individually. | Group communication, and management of the satellites in a group. |
 | 5 | Not supported. | File transfer with resume and priority. |
