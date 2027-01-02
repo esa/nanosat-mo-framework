@@ -106,26 +106,31 @@ Isolation mode: linux-userspace
 Each NMF App runs under a dedicated Linux user account. The account is created automatically by the Package
 Management service when the ``*.nmfpack`` file is installed; the username is derived from the app name.
 
-The Supervisor launches each app via ``sudo su - <appuser> -c <start-script>``, which gives each app a
+The Supervisor launches each app via ``sudo nmf-app-run <appuser> <start-command>``, which gives each app a
 separate home directory and file-permission boundary enforced by the OS kernel.
 
 **Requirements:**
 
 - The Supervisor user, ``nmf-admin``, may run only three commands as root, through ``sudo``:
-  ``su - app-<name>``, to start an app,
+  the root-owned helper ``/usr/local/sbin/nmf-app-run``, which runs a command as the user of an app, to start it,
   the root-owned helper ``/usr/local/sbin/nmf-app-account``, which creates and deletes the account of an app
   and gives the app's own directories to its group,
   and the root-owned helper ``/usr/local/sbin/nmf-set-clock``, which shifts the clock by a delta
   (see :ref:`setting-the-clock`).
-  The account helper refuses any account that is not an app's and any other directory;
+  The run helper refuses any user that is not an app's, and any option;
+  the account helper refuses any account that is not an app's and any other directory;
   the clock helper refuses anything but an integer number of milliseconds.
-  The account helper does not go through the files in the home and in the logs directory of an app as root,
-  because the app can replace them with links at any time.
+  The account helper does not go through the files in the directories of an app as root,
+  because the app or the Supervisor can replace them with links at any time.
+  It gives only the installation directory itself to the app's group, which keeps the other apps out.
+  The installed files in it are readable for everybody who can enter the directory.
   When an app is uninstalled without keeping its data, the helper also ends all processes of its user.
-  Generic commands such as ``adduser``, ``chgrp`` or ``chmod`` must not be allowed,
+  Generic commands such as ``su``, ``adduser``, ``chgrp`` or ``chmod`` must not be allowed,
   because they accept any argument and would make the Supervisor equivalent to root.
   ``setup_linux_userspace.sh`` installs the helpers and writes these rules to ``/etc/sudoers.d/nmf-admin``.
-  An update of the NMF does not replace the helpers, because they belong to root.
+  An update of the NMF does not replace them, because they belong to root.
+  On a host that was set up for NMF 6.0, the Supervisor starts the apps with ``su`` until they are replaced:
+  see NMF-2026-020 in the security advisories.
 - The ``nmf-admin`` account has no password and is locked, so nobody can log in as it.
   It is started by root, for example from a service unit.
   Operators who need a shell as ``nmf-admin`` use their own account and ``sudo -iu nmf-admin``.

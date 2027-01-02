@@ -98,12 +98,16 @@ public class BootloaderGeneratorTest {
         Assert.assertTrue("the account of an App must get a home directory",
                 setup.contains("adduser --system --home \"/home/$user\""));
 
-        // Its sudo rights must be the App account helper and su to an App user only.
+        // Its sudo rights must be the helpers only, and not su, which takes more options (NMF-2026-020).
         Assert.assertTrue("the setup script must install the App account helper",
                 setup.contains("helper_path=\"/usr/local/sbin/nmf-app-account\""));
         Assert.assertTrue("nmf-admin must be allowed the App account helper",
                 setup.contains("NOPASSWD: $helper_path\n"));
-        for (String generic : new String[]{"NOPASSWD:/usr/sbin/adduser", "NOPASSWD:/usr/sbin/deluser",
+        Assert.assertTrue("the setup script must install the App run helper",
+                setup.contains("run_helper_path=\"/usr/local/sbin/nmf-app-run\""));
+        Assert.assertTrue("nmf-admin must be allowed the App run helper",
+                setup.contains("NOPASSWD: $run_helper_path\n"));
+        for (String generic : new String[]{"NOPASSWD:/bin/su", "NOPASSWD: /bin/su", "NOPASSWD:/usr/sbin/adduser", "NOPASSWD:/usr/sbin/deluser",
             "NOPASSWD:/bin/chmod", "NOPASSWD:/bin/chgrp", "$rule_"}) {
             Assert.assertFalse("nmf-admin must not be given a generic command: " + generic,
                     setup.contains(generic));

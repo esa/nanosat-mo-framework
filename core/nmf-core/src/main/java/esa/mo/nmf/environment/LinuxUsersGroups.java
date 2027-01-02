@@ -55,6 +55,13 @@ public class LinuxUsersGroups {
     public static final String APP_ACCOUNT_HELPER = "/usr/local/sbin/nmf-app-account";
 
     /**
+     * The root-owned helper, installed by setup_linux_userspace.sh, that runs a
+     * command as the user of an App. A host that was set up for NMF 6.0 does not
+     * have it, and allows su instead.
+     */
+    public static final String APP_RUN_HELPER = "/usr/local/sbin/nmf-app-run";
+
+    /**
      * Adds the Linux system account of an App, with a group of its own. The
      * account has no password, so nobody can log in as it: the Supervisor
      * switches to it with su.
@@ -77,9 +84,9 @@ public class LinuxUsersGroups {
     }
 
     /**
-     * Gives one of an App's own directories to the App's group: its
-     * installation directory with all its files, or its logs directory without
-     * its content, which the App can change at any time.
+     * Gives one of an App's own directories (its installation or its logs
+     * directory) to the App's group. Only the directory itself is given, and not
+     * its content.
      *
      * @param username The username of the App, which must be app-&lt;name&gt;.
      * @param path The App's directory.

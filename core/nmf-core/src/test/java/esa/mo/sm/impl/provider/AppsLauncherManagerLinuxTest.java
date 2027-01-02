@@ -42,7 +42,9 @@ import org.junit.rules.TemporaryFolder;
 public class AppsLauncherManagerLinuxTest {
 
     // The manager needs no COM archive for command assembly.
-    private final AppsLauncherManagerLinux manager = new AppsLauncherManagerLinux(null);
+    // The host has no run helper here, whatever computer the tests run on.
+    private final AppsLauncherManagerLinux manager
+            = new AppsLauncherManagerLinux(null, new File("/no/such/helper"));
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -62,6 +64,17 @@ public class AppsLauncherManagerLinuxTest {
         Assert.assertEquals("-c", cmd.get(suIdx + 3));
         Assert.assertTrue("the app script must run inside the su -c argument",
                 cmd.get(suIdx + 4).contains("./start_app.sh"));
+    }
+
+    @Test
+    public void theRunHelperIsUsedInsteadOfSuIfTheHostHasIt() throws Exception {
+        File helper = tmp.newFile("nmf-app-run");
+        List<String> cmd = Arrays.asList(new AppsLauncherManagerLinux(null, helper)
+                .assembleCommand("/w", "MyApp", "app-MyApp", new String[0]));
+
+        // The sudo rules allow the helper only, and not su (NMF-2026-020)
+        Assert.assertEquals(Arrays.asList("sudo", "-n", helper.getPath(), "app-MyApp",
+                "cd '/w' && ./start_app.sh"), cmd);
     }
 
     @Test

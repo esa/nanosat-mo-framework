@@ -22,6 +22,8 @@ package esa.mo.sm.impl.provider;
 
 import esa.mo.com.impl.util.COMServicesProvider;
 import esa.mo.helpertools.misc.Const;
+import esa.mo.nmf.environment.LinuxUsersGroups;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +39,8 @@ public class AppsLauncherManagerLinux extends AppsLauncherManager {
 
     private static final Logger LOGGER = Logger.getLogger(AppsLauncherManagerLinux.class.getName());
 
+    private final File runHelper;
+
     private boolean sudoAvailable = false;
 
     /**
@@ -45,7 +49,19 @@ public class AppsLauncherManagerLinux extends AppsLauncherManager {
      * @param comServices the COM services
      */
     public AppsLauncherManagerLinux(COMServicesProvider comServices) {
+        this(comServices, new File(LinuxUsersGroups.APP_RUN_HELPER));
+    }
+
+    /**
+     * Creates a new {@code AppsLauncherManagerLinux} with another location of
+     * the helper that runs a command as the user of an App.
+     *
+     * @param comServices the COM services
+     * @param runHelper the helper, which does not have to exist
+     */
+    AppsLauncherManagerLinux(COMServicesProvider comServices, File runHelper) {
         super(comServices);
+        this.runHelper = runHelper;
         try {
             String[] params = new String[]{"sh", "-c", "sudo --help"};
             Process p = Runtime.getRuntime().exec(params, null, null);
@@ -67,7 +83,13 @@ public class AppsLauncherManagerLinux extends AppsLauncherManager {
             final String runAs, final String[] env) {
         ArrayList<String> ret = new ArrayList<>();
 
-        if (runAs != null) {
+        if (runAs != null && runHelper.isFile()) {
+            ret.add("sudo");
+            ret.add("-n");
+            ret.add(runHelper.getPath());
+            ret.add(runAs);
+        } else if (runAs != null) {
+            // A host that was set up for NMF 6.0 has no helper, and allows su
             if (sudoAvailable) {
                 ret.add("sudo");
             }

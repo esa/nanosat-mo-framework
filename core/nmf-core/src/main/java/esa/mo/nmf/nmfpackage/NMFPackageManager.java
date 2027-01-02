@@ -188,7 +188,7 @@ public class NMFPackageManager {
 
                     // Give the appDir to the App's group...
                     // Usually something like: /nanosat-mo-framework/apps/my-app
-                    changeGroupAndSetPermissions(appDir, username, "750");
+                    giveInstallationDirToApp(appDir, username);
 
                     giveLogDirToApp(logDir, username);
                 } catch (IOException ex) {
@@ -429,7 +429,7 @@ public class NMFPackageManager {
             logDir.mkdirs();
 
             if (OS.isUnix() && linuxUserspace) { // Change Group owner of the appDir
-                changeGroupAndSetPermissions(appDir, username, "750");
+                giveInstallationDirToApp(appDir, username);
                 giveLogDirToApp(logDir, username);
             }
         }
@@ -1284,14 +1284,27 @@ public class NMFPackageManager {
         return USER_NMF_APP_PREFIX + appName;
     }
 
-    private static void changeGroupAndSetPermissions(File file,
-            String appUser, String permissions) throws IOException {
-        if (appUser != null) {
-            LinuxUsersGroups.giveToAppGroup(appUser, file.getAbsolutePath());
+    /**
+     * Lets an App read its installed files, and keeps the other Apps out. Only
+     * the directory itself is given to the App's group, as this needs root, and
+     * root must not go through files that the Supervisor can change. Its content
+     * is readable for everybody who can enter the directory, and only the App
+     * and the Supervisor can.
+     */
+    static void giveInstallationDirToApp(File appDir, String appUser) throws IOException {
+        if (!LinuxUsersGroups.hasGroup(appDir, appUser)) {
+            LinuxUsersGroups.giveToAppGroup(appUser, appDir.getAbsolutePath());
         }
 
-        // chmod the installation directory with recursive
-        LinuxUsersGroups.chmod(true, permissions, file.getAbsolutePath());
+        // The directory is closed for the other Apps before its content is opened
+        LinuxUsersGroups.chmod(false, "750", appDir.getAbsolutePath());
+        File[] content = appDir.listFiles();
+        if (content == null) {
+            throw new IOException("The directory could not be read: " + appDir);
+        }
+        for (File file : content) {
+            LinuxUsersGroups.chmod(true, "755", file.getAbsolutePath());
+        }
     }
 
     /**

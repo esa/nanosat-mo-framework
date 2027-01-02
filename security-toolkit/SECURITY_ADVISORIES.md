@@ -31,6 +31,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
 | [NMF-2026-018](#nmf-2026-018-an-app-is-installed-together-with-packages-that-ground-has-not-approved) | An App is installed together with packages that ground has not approved | Fixed | >= 3.0.0, < 6.1 | 6.1 | — |
 | [NMF-2026-019](#nmf-2026-019-an-app-can-change-the-group-of-files-of-root-while-it-is-updated) | An App can change the group of files of root while it is updated | Fixed | 6.0 | 6.1 | GHSA-rh7f-qhf3-hp83 |
+| [NMF-2026-020](#nmf-2026-020-the-nmf-admin-account-can-still-become-root-with-its-sudo-rights) | The nmf-admin account can still become root with its sudo rights | Fixed | 6.0 | 6.1 | — |
 
 ---
 
@@ -565,7 +566,8 @@ Operators who need a shell as `nmf-admin` use their own account and `sudo -iu nm
 
 `nmf-admin` may now run only two commands as root:
 
-* `su - app-<name>`, to start an app as its own user;
+* `su - app-<name>`, to start an app as its own user
+  (the rule for it accepted more than that, see [NMF-2026-020](#nmf-2026-020-the-nmf-admin-account-can-still-become-root-with-its-sudo-rights));
 * `/usr/local/sbin/nmf-app-account`, a root-owned helper that the setup script installs.
   It creates and deletes the account of an app,
   and gives the files of the app's own installation and log directories to the app's group.
@@ -1580,7 +1582,7 @@ Root no longer goes through the content of a directory that an App can change:
 
 * `own` changes only the logs directory itself.
   What the App writes in it has the App's group already.
-  The installation directory is still changed with all its files, as the App cannot write in it.
+  The same holds for the installation directory, see [NMF-2026-020](#nmf-2026-020-the-nmf-admin-account-can-still-become-root-with-its-sudo-rights).
 * `create` changes only the home directory itself.
 * `delete` ends all the processes of the App's user, and deletes the files as this user.
   Root only removes the home directory once it is empty.
@@ -1589,9 +1591,7 @@ Root no longer goes through the content of a directory that an App can change:
 
 **An update of the NMF does not replace the helper, because it belongs to root.**
 With the Supervisor of 6.1 and the helper of 6.0, a usual update of an App is safe, but `create` and `delete` are not fixed.
-To fix them on an existing host, replace `/usr/local/sbin/nmf-app-account` as root with the one of 6.1, with the owner `root:root` and the mode 755.
-To get it, run the `setup_linux_userspace.sh` of 6.1 on a test computer that has the NMF in the same directory as the host.
-Do not run this script again on a host in use: it deletes the home directory of `nmf-admin`, with the data of the Supervisor.
+To fix them on an existing host, replace the helper as described in [NMF-2026-020](#nmf-2026-020-the-nmf-admin-account-can-still-become-root-with-its-sudo-rights).
 
 #### References
 
@@ -1602,3 +1602,77 @@ Do not run this script again on a host in use: it deletes the home directory of 
 [3] Tests: `Nmf2026019Test` (`security-toolkit`), which runs the generated helper in a container,
 and checks that root leaves the content of these directories as it is;
 and `AppLogDirTest` (`nmf-core`), for the part of the Supervisor.
+
+---
+
+### NMF-2026-020: The nmf-admin account can still become root with its sudo rights
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | Not published |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-linux-maven-plugin` (the generated `setup_linux_userspace.sh`) and `int.esa.nmf.core:nmf-core` |
+| Affected versions | 6.0; the fix of [NMF-2026-007](#nmf-2026-007-default-password-and-root-equivalent-sudo-rights-for-the-nmf-admin-account) in 6.0 was not complete |
+| Fixed in | 6.1 |
+| Reported | Found by the NMF maintainers, while fixing [NMF-2026-019](#nmf-2026-019-an-app-can-change-the-group-of-files-of-root-while-it-is-updated) |
+| Severity | Medium (requires code already running as the Supervisor, or the permission for the CommandExecutor service) |
+| CVSS | 6.7, `CVSS:3.0/AV:L/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H` |
+| Weaknesses | CWE-269: Improper Privilege Management; CWE-88: Improper Neutralization of Argument Delimiters in a Command ('Argument Injection'); CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition |
+
+#### Impact
+
+Under linux-userspace isolation, the Supervisor runs as the account `nmf-admin`, which must not be able to become root.
+Since 6.0, it may run only a few commands as root, through `sudo`.
+Two of them still allowed more than they should:
+
+* **The start of an App.**
+  The rule `su - app-*` is meant for the user of an App, but the `*` also accepts more options after the user.
+  With `su - app-<name> -g <group>`, `nmf-admin` could run a command with any group of the system.
+  The group `shadow` can read `/etc/shadow`, and the group `disk` can read and write the disks, which is enough to become root.
+  The `su` of BusyBox does not have this option.
+* **The command `own` of the helper `nmf-app-account`.**
+  It went through the installation directory of an App as root.
+  This directory belongs to `nmf-admin`, which could replace a directory in there with a link at the same time, as in NMF-2026-019.
+
+Whoever can run code as `nmf-admin` could use this.
+This includes ground users with the permission for the CommandExecutor service, as it runs its commands as the Supervisor.
+An App cannot use it, because its own user has no sudo rights.
+
+#### Workarounds
+
+* Give the permission for the CommandExecutor service only to users who may also have root on the spacecraft.
+
+#### Fix
+
+* `nmf-admin` may no longer run `su`.
+  A new helper that belongs to root, `/usr/local/sbin/nmf-app-run`, starts the Apps.
+  It takes exactly the user of an App and one command, and no options.
+* `own` changes only the directory itself, also for the installation directory.
+  The Supervisor makes the files in there readable for everybody, and the directory itself keeps the other Apps out.
+
+The Supervisor uses the new helper if the host has it, and `su` otherwise.
+
+**An update of the NMF does not replace the helpers and the sudo rules, because they belong to root.**
+An existing host stays affected until root replaces them:
+
+1. Run the `setup_linux_userspace.sh` of 6.1 on a test computer that has the NMF in the same directory as the host.
+   Do not run this script again on a host in use: it deletes the home directory of `nmf-admin`, with the data of the Supervisor.
+2. Update the NMF on the host to 6.1, and restart the Supervisor.
+3. Copy these files from the test computer to the host, with the owner `root:root`, and all at the same time:
+   * `/usr/local/sbin/nmf-app-account`, with the mode 755
+   * `/usr/local/sbin/nmf-app-run`, with the mode 755
+   * `/etc/sudoers.d/nmf-admin`, with the mode 440
+
+With the new files, NMF 6.0 can no longer start Apps.
+If the host can still fall back to NMF 6.0, either replace its factory version too, or keep the old files and stay affected.
+
+#### References
+
+[1] The helpers and the sudo rules: `setup_linux_userspace.sh` in `nmf-linux-maven-plugin`.
+
+[2] Their use: `AppsLauncherManagerLinux` and `NMFPackageManager.giveInstallationDirToApp`, in `nmf-core`.
+
+[3] Tests: `Nmf2026020Test` (`security-toolkit`), which tries these ways in a container as `nmf-admin`;
+`Nmf2026003Test`, which checks that the Supervisor still starts a real App as its own user;
+`AppsLauncherManagerLinuxTest` and `AppInstallationDirTest` (`nmf-core`), and `BootloaderGeneratorTest` (`nmf-linux-maven-plugin`).
