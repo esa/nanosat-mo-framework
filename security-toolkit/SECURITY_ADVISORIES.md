@@ -110,7 +110,7 @@ commit [e19b450](https://github.com/esa/nanosat-mo-framework/commit/e19b4501f2f8
 | Package | `int.esa.nmf.core:nmf-composites` (the deserialization helper is `HelperAttributes` in the MO library `int.esa.ccsds.mo:api-area001-v003-mal`) |
 | Affected versions | < 6.0 (every release, from the oldest tagged one, 1.2.0) |
 | Fixed in | 6.0 |
-| Reported | Thales, Hack CYSAT 2023 |
+| Reported | Thales, Hack CYSAT 2023; [DarioRQ](https://github.com/DarioRQ), reported privately |
 | Severity | High (unauthenticated, remote; full remote code execution where a gadget chain is on the classpath) |
 | Weaknesses | CWE-502: Deserialization of Untrusted Data |
 
