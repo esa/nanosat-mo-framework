@@ -37,8 +37,25 @@ import org.ccsds.moims.mo.mal.transport.MALTransport;
 import org.ccsds.moims.mo.mal.transport.MALTransportFactory;
 
 /**
- * The Protocol Bridge class.
+ * Forwards the MAL messages between two transports.
+ *
+ * @deprecated This class does not work: since version 4.0 of the NMF, it does not forward any
+ * message, because {@link #cloneForwardMessage} always throws an exception. It was a copy of the
+ * transport bridge of mo-services-java, which works again from MO services 16.0 on, as the class
+ * {@code esa.mo.mal.transport.bridge.TransportBridge} of the module {@code transport-bridge}.
+ * <p>
+ * The next steps, when the NMF uses MO services 16.0:
+ * <ol>
+ * <li>Move {@link #createTransport} and {@link #createEndpoint} to {@link ProtocolBridgeSPP}, and
+ * change its {@code onMessages}, which still calls {@link #cloneForwardMessage}, to forward the
+ * messages one by one with its {@code onMessage}.
+ * <li>Remove this class. Whoever needs a bridge between two transports uses
+ * {@code TransportBridge} instead.
+ * </ol>
+ * {@link ProtocolBridgeSPP} stays: {@code TransportBridge} cannot replace it, because an SPP address
+ * only holds numbers and not the address of another peer.
  */
+@Deprecated(since = "6.1", forRemoval = true)
 public class ProtocolBridge {
 
     private MALTransport transportA;

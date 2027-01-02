@@ -39,6 +39,7 @@ import org.ccsds.moims.mo.mal.transport.MALTransport;
 /**
  * The Protocol Bridge class for SPP.
  */
+@SuppressWarnings("removal") // See the next steps in ProtocolBridge
 public class ProtocolBridgeSPP extends ProtocolBridge {
 
     private static final Logger LOGGER = Logger.getLogger(ProtocolBridgeSPP.class.getName());

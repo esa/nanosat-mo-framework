@@ -19,6 +19,7 @@ The different versions and respective updates are the following:
 * Fixes the threads that stayed in memory after each App, each command and each change of a periodic report, and the last value of a report that could get lost when it was switched off
 * Replaces the Orekit simulator with the lite one in the Raspberry Pi mission: its GPS service now gives a simulated position, and the mission package is 28 MB smaller
 * Fixes the GPS service of the lite simulator: a request for the position was never answered
+* Deprecates the class ProtocolBridge, which has not forwarded any message since version 4.0: the class TransportBridge of MO services 16.0 will replace it
 * CTT: Fixes the table of the Package Management service: it could no longer be used after it was sorted by type, and a double click on a package caused an exception instead of showing its content
 * CTT: Fixes the deletion of objects in the Archive tab: after the first deletion, another object than the selected one was deleted
 
