@@ -119,9 +119,13 @@ separate home directory and file-permission boundary enforced by the OS kernel.
   (see :ref:`setting-the-clock`).
   The account helper refuses any account that is not an app's and any other directory;
   the clock helper refuses anything but an integer number of milliseconds.
+  The account helper does not go through the files in the home and in the logs directory of an app as root,
+  because the app can replace them with links at any time.
+  When an app is uninstalled without keeping its data, the helper also ends all processes of its user.
   Generic commands such as ``adduser``, ``chgrp`` or ``chmod`` must not be allowed,
   because they accept any argument and would make the Supervisor equivalent to root.
   ``setup_linux_userspace.sh`` installs the helpers and writes these rules to ``/etc/sudoers.d/nmf-admin``.
+  An update of the NMF does not replace the helpers, because they belong to root.
 - The ``nmf-admin`` account has no password and is locked, so nobody can log in as it.
   It is started by root, for example from a service unit.
   Operators who need a shell as ``nmf-admin`` use their own account and ``sudo -iu nmf-admin``.

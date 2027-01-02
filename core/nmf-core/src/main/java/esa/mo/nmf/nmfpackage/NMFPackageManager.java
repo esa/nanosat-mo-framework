@@ -190,12 +190,7 @@ public class NMFPackageManager {
                     // Usually something like: /nanosat-mo-framework/apps/my-app
                     changeGroupAndSetPermissions(appDir, username, "750");
 
-                    try {
-                        changeGroupAndSetPermissions(logDir, username, "770");
-                    } catch (IOException ex) {
-                        // The previous log files were created with a user that 
-                        // might no longer exist, so just ignore the exception!
-                    }
+                    giveLogDirToApp(logDir, username);
                 } catch (IOException ex) {
                     Logger.getLogger(NMFPackageManager.class.getName()).log(Level.INFO,
                             "The User could not be created: " + username, ex);
@@ -435,13 +430,7 @@ public class NMFPackageManager {
 
             if (OS.isUnix() && linuxUserspace) { // Change Group owner of the appDir
                 changeGroupAndSetPermissions(appDir, username, "750");
-
-                try {
-                    changeGroupAndSetPermissions(logDir, username, "770");
-                } catch (IOException ex) {
-                    // The previous log files were created with a user that
-                    // might no longer exist, so just ignore the exception!
-                }
+                giveLogDirToApp(logDir, username);
             }
         }
 
@@ -1303,6 +1292,25 @@ public class NMFPackageManager {
 
         // chmod the installation directory with recursive
         LinuxUsersGroups.chmod(true, permissions, file.getAbsolutePath());
+    }
+
+    /**
+     * Lets an App write into its logs directory. Only the directory itself is
+     * changed: the App can replace anything in it with a link while this runs,
+     * and its log files have its group already. A directory that has the App's
+     * group is not given to it again, so that an update of the App does not
+     * need root for it, whatever the version of the helper on board.
+     */
+    static void giveLogDirToApp(File logDir, String appUser) {
+        try {
+            if (!LinuxUsersGroups.hasGroup(logDir, appUser)) {
+                LinuxUsersGroups.giveToAppGroup(appUser, logDir.getAbsolutePath());
+            }
+            LinuxUsersGroups.chmod(false, "770", logDir.getAbsolutePath());
+        } catch (IOException ex) {
+            Logger.getLogger(NMFPackageManager.class.getName()).log(Level.WARNING,
+                    "The logs directory could not be given to the App: " + logDir, ex);
+        }
     }
 
     /**

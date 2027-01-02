@@ -21,9 +21,13 @@
 package esa.mo.nmf.environment;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -73,8 +77,9 @@ public class LinuxUsersGroups {
     }
 
     /**
-     * Gives the files of one of an App's own directories (its installation or
-     * its logs directory) to the App's group.
+     * Gives one of an App's own directories to the App's group: its
+     * installation directory with all its files, or its logs directory without
+     * its content, which the App can change at any time.
      *
      * @param username The username of the App, which must be app-&lt;name&gt;.
      * @param path The App's directory.
@@ -82,6 +87,19 @@ public class LinuxUsersGroups {
      */
     public static void giveToAppGroup(String username, String path) throws IOException {
         runAppAccountHelper("own", username, path);
+    }
+
+    /**
+     * Checks if a file or directory has the given group. A link is not followed.
+     *
+     * @param file The file or directory.
+     * @param group The name of the group.
+     * @return True if it has this group, false otherwise.
+     * @throws IOException if the group could not be read.
+     */
+    public static boolean hasGroup(File file, String group) throws IOException {
+        return Files.readAttributes(file.toPath(), PosixFileAttributes.class,
+                LinkOption.NOFOLLOW_LINKS).group().getName().equals(group);
     }
 
     private static void runAppAccountHelper(String... args) throws IOException {

@@ -107,6 +107,10 @@ cat <<'HELPER'
 #   nmf-app-account delete <user>        - deletes the account of an App
 #   nmf-app-account own <user> <dir>     - gives an App's directory to its group
 # <user> must be app-<name>, with the same name rule as an NMF package.
+#
+# An App can change its home and its logs directory at any time, also while this
+# helper runs: it can replace a directory in them with a link to any other place.
+# So root must never go through their content, only change the directory itself.
 set -eu
 
 fail() {
@@ -146,17 +150,24 @@ create)
 	else
 		adduser --system --home "/home/$user" --shell /bin/bash --group "$user"
 	fi
-	# The home directory belongs to the App, and to the Supervisor's group.
+	# The home directory belongs to the App, and to the Supervisor's group. Only
+	# the directory itself: the account of an App that was installed before may
+	# still exist, with its data.
 	home=$(home_of "$user")
 	if [ "$home" = "/home/$user" ] && [ -d "$home" ] && [ ! -L "$home" ]; then
-		chgrp -hR nmf-admin "$home"
-		chmod -R 770 "$home"
+		chgrp -h nmf-admin "$home"
+		chmod 770 "$home"
 	fi
 	;;
 delete)
 	[ -n "$(home_of "$user")" ] || fail "no such user: $user"
+	home="/home/$user"
+	# The App's own user ends its processes and deletes its files, not root. It
+	# may not delete the home directory itself, so the exit code says nothing.
+	su -s /bin/sh "$user" -c "kill -9 -1; chmod -R u+rwX '$home'; rm -rf '$home'" \
+		>/dev/null 2>&1 || true
 	deluser "$user"
-	rm -rf "/home/$user"
+	[ ! -d "$home" ] || rmdir "$home" || fail "not empty, so it was left: $home"
 	;;
 own)
 	[ $# -eq 3 ] || fail "usage: nmf-app-account own <user> <dir>"
@@ -170,7 +181,14 @@ own)
 	esac
 	[ -d "$3" ] && [ ! -L "$3" ] || fail "not a directory: $3"
 	cd "$3"
-	find . \( -user nmf-admin -o -user "$user" \) -exec chgrp -h "$user" {} +
+	case "$3" in
+		# The App can write here, so only the directory itself is changed. What
+		# the App writes in it has the App's group already.
+		"${dir_nmf}logs/"*) depth="-maxdepth 0" ;;
+		# The App cannot write here, and reads the files through its group
+		*) depth="" ;;
+	esac
+	find . $depth \( -user nmf-admin -o -user "$user" \) -exec chgrp -h "$user" {} +
 	;;
 *)
 	fail "unknown command: $command"

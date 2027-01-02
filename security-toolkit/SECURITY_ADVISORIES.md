@@ -30,6 +30,7 @@ it must be reported privately, not added to this file.
 | [NMF-2026-016](#nmf-2026-016-a-credential-sent-to-the-supervisor-can-be-captured-and-replayed) | A credential sent to the Supervisor can be captured and replayed | Fixed | 6.0 development snapshots | 6.0 | — |
 | [NMF-2026-017](#nmf-2026-017-the-supervisor-accepts-every-call-while-it-starts-before-its-access-control-is-set-up) | The Supervisor accepts every call while it starts, before its access control is set up | Fixed | 6.0 | 6.1 | — |
 | [NMF-2026-018](#nmf-2026-018-an-app-is-installed-together-with-packages-that-ground-has-not-approved) | An App is installed together with packages that ground has not approved | Fixed | >= 3.0.0, < 6.1 | 6.1 | — |
+| [NMF-2026-019](#nmf-2026-019-an-app-can-change-the-group-of-files-of-root-while-it-is-updated) | An App can change the group of files of root while it is updated | Fixed | 6.0 | 6.1 | GHSA-rh7f-qhf3-hp83 |
 
 ---
 
@@ -571,6 +572,8 @@ Operators who need a shell as `nmf-admin` use their own account and `sudo -iu nm
   It refuses any account that is not `app-<name>`, with the same name rule as a package,
   and any other directory.
   It changes the group only of files that `nmf-admin` or the app owns, and does not follow links.
+  In 6.0, an app could get around this last rule:
+  see [NMF-2026-019](#nmf-2026-019-an-app-can-change-the-group-of-files-of-root-while-it-is-updated).
 
 The Supervisor calls the helper in place of the generic commands.
 A second run of the setup script, as needed to provision an existing host again, no longer fails on Debian-based systems.
@@ -1520,3 +1523,82 @@ Ground must then install or update an App that needs this library.
 written by the `generate-nmf-package` goal of the `nmf-package-maven-plugin`.
 
 [3] Test: `AppDependenciesTest` (`nmf-core`).
+
+---
+
+### NMF-2026-019: An App can change the group of files of root while it is updated
+
+| Field | Value |
+|---|---|
+| Status | Fixed |
+| GHSA / CVE | GHSA-rh7f-qhf3-hp83 (not published) |
+| Ecosystem | Maven |
+| Package | `int.esa.nmf.core:nmf-linux-maven-plugin` (the generated `setup_linux_userspace.sh`) and `int.esa.nmf.core:nmf-core` |
+| Affected versions | 6.0; the helper was added in 6.0 (see [NMF-2026-007](#nmf-2026-007-default-password-and-root-equivalent-sudo-rights-for-the-nmf-admin-account)) |
+| Fixed in | 6.1 |
+| Reported | [atanasovmi](https://github.com/atanasovmi), through a GitHub security advisory |
+| Severity | High (an App under linux-userspace isolation can become root, but only while ground updates or installs it again) |
+| CVSS | 7.5, `CVSS:3.0/AV:L/AC:H/PR:L/UI:R/S:C/C:H/I:H/A:H` |
+| Weaknesses | CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition; CWE-59: Improper Link Resolution Before File Access ('Link Following') |
+
+#### Impact
+
+Under linux-userspace isolation, each App runs as its own user.
+The Supervisor manages these users with the helper `/usr/local/sbin/nmf-app-account`, which runs as root.
+
+When an App is installed or updated, the helper gives the App's directories to the App's group, with its command `own`.
+It listed the files in the directory, and then changed the group of each file by its path.
+The App can write in one of these directories, the one with its logs.
+Between the two steps, it could replace a directory in there with a link to another place, such as `/etc`.
+The helper then changed the group of a file in that place.
+
+The App could so get the access that the group of a file gives, for example to read `/etc/shadow`, or to read and write the device of a disk.
+This is enough to become root.
+
+For this, a process of the App must run during the update.
+The Supervisor stops the App and looks for its processes before the update,
+but it looks only at one moment, and a process that replaces itself all the time can be missed.
+
+Two other commands of the helper also went through a directory that the App can change, its home directory:
+
+* `delete`, when the App is uninstalled, deleted the home directory as root.
+  With BusyBox, the same race could delete files in another place.
+  The `rm` of GNU is not affected.
+* `create`, when an App is installed again after an uninstall that kept its data, set the mode of all the files in the home directory to 770.
+  The same race could set this mode on a file in another place.
+
+The other isolation modes do not use the helper.
+
+#### Workarounds
+
+* Before an App is updated, uninstalled or installed again, end all its processes as root: `pkill -KILL -u app-<name>`.
+  Repeat it until `pgrep -u app-<name>` finds none.
+
+#### Fix
+
+Root no longer goes through the content of a directory that an App can change:
+
+* `own` changes only the logs directory itself.
+  What the App writes in it has the App's group already.
+  The installation directory is still changed with all its files, as the App cannot write in it.
+* `create` changes only the home directory itself.
+* `delete` ends all the processes of the App's user, and deletes the files as this user.
+  Root only removes the home directory once it is empty.
+* The Supervisor does not call `own` for a logs directory that has the App's group already, as in a usual update.
+  It also no longer changes the mode of the files in there.
+
+**An update of the NMF does not replace the helper, because it belongs to root.**
+With the Supervisor of 6.1 and the helper of 6.0, a usual update of an App is safe, but `create` and `delete` are not fixed.
+To fix them on an existing host, replace `/usr/local/sbin/nmf-app-account` as root with the one of 6.1, with the owner `root:root` and the mode 755.
+To get it, run the `setup_linux_userspace.sh` of 6.1 on a test computer that has the NMF in the same directory as the host.
+Do not run this script again on a host in use: it deletes the home directory of `nmf-admin`, with the data of the Supervisor.
+
+#### References
+
+[1] The helper: `setup_linux_userspace.sh` in `nmf-linux-maven-plugin`.
+
+[2] Its use: `LinuxUsersGroups` and `NMFPackageManager.giveLogDirToApp`, in `nmf-core`.
+
+[3] Tests: `Nmf2026019Test` (`security-toolkit`), which runs the generated helper in a container,
+and checks that root leaves the content of these directories as it is;
+and `AppLogDirTest` (`nmf-core`), for the part of the Supervisor.
