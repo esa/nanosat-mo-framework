@@ -42,9 +42,9 @@ needed to build flexible, secure and intelligent satellite systems.
   without modifying the underlying spacecraft software.
 - Install, start, stop and update Apps remotely.
 - Chain Apps together, allowing one App to process or build upon the results of another.
-- Apply delta updates (beta), transferring only the differences between software versions.
-  For example, the [delta package](core/nmf-package-delta) between NMF 5.1 and 6.0 is approximately 0.4 MB,
-  compared to 16 MB for the complete package.
+- Provides [delta updates](core/nmf-package-delta) (beta): only the differences between two software versions are uploaded,
+  and the complete new version is generated on board.
+  The smaller upload allows updates of the Apps and of the framework to be delivered faster to satellites.
 - Update not only Apps, but also the NanoSat MO Framework, mission software and Java runtime.
   If a new NMF version fails to start, the bootloader can revert to the last working version.
 
